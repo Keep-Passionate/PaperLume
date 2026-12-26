@@ -173,6 +173,9 @@ export function RepoBrowser(){
     {limit<rows.length&&<button className="labMore" onClick={()=>more(limit+100)}>再显示 100 项</button>}
    </div>}
    {pair&&!file&&<SnapshotDiff pair={pair} close={()=>compare(undefined)} pick={(data,line)=>open({data,line})}/>}
-   {file&&tree&&<ExtractDialog workspace tree={{...tree,commit:file.data.commit}} file={file.data} initial={file.line} close={()=>open(undefined)} add={save}/>}
+   {file&&tree&&<ExtractDialog workspace tree={{...tree,commit:file.data.commit}} file={file.data} initial={file.line} close={()=>open(undefined)} add={save}
+     ask={m=>show({view:'capture',seed:{kind:'question',localOnly:true,link:m.link,quote:m.text,
+       title:('核对 '+file.data.path+' · '+m.range).slice(0,196),
+       body:'请结合这几行代码，说明输入、处理和输出。把可以直接证实的结论和仍需验证的假设分开，标明对应行号。'}})}/>}
  </Sheet>
 }

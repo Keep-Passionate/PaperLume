@@ -21,7 +21,7 @@ interface Props {extract:(item:Material)=>void;origin?:string;paper:Paper;route:
 type Tool='译文'|'批注'|'目录'|'研读'
 const emptyNote=(paperId:string,s:Source,color:string,comment=''):Note=>({id:'',paperId,...s,color,comment,createdAt:''})
 import {useDesk} from './lab/types'
-import {MessagesSquare,FolderPlus as ProjectFolder} from 'lucide-react'
+import {Paperclip,MessagesSquare,FolderPlus as ProjectFolder} from 'lucide-react'
 export default function Reader({extract,origin,paper:p,route,info,prefs,patch,show,back,setPref}:Props){
  const workspace=useDesk()
  const {catalog,graph}=useContext(Reading)
@@ -171,6 +171,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
     <button className="lineBtn reader-graph" onClick={()=>graph(p)}><Waypoints/>文献关系</button>
     <i className="divider reader-pref-divider"/>
     <Menu label="联动与链接" trigger={<Link2/>}>{()=> <>
+        <button onClick={()=>workspace.show({view:'resources',paper:p.id})}><Paperclip/>补充资料 {p.resourceCount||''}</button>
         {workspace.overview?.papers.includes(p.id)&&<button onClick={()=>workspace.show({view:'plan',first:{paper:p.id,page}})}><Waypoints/>从本页规划精读路线</button>}
         <button onClick={()=>workspace.show({view:'membership',papers:[p]})}><ProjectFolder/>所属科研项目</button>
         {workspace.active&&<button onClick={()=>workspace.show({view:'capture',seed:{kind:'question',paper:p.id,page}})}><MessagesSquare/>就本页向 Codex 提问</button>}

@@ -25,3 +25,12 @@
 .arrivalGuide code{color:var(--accent2);font-size:12px;min-width:41px;line-height:1.8;flex:none}
 .arrivalGuide footer{display:flex;gap:10px;margin-top:12px}
 .arrivalGuide footer button{height:33px;font-size:13px}
+.arrivalBatch summary{cursor:pointer;list-style:none}
+.arrivalBatch summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.arrivalBatch summary>svg{transition:transform .16s}
+.arrivalBatch[open] summary{background:var(--hover)}
+.arrivalBatch[open] summary>svg{transform:rotate(90deg)}
+.arrivalBatch>div{border-left:1px solid var(--stroke);margin:0 0 4px 24px;padding:4px 0 4px 16px;animation:labRise .16s var(--rise) both}
+.arrivalBatch .arrivalEntry .arrivalRow{padding-block:8px}
+.arrivalBatch .arrivalEntry b{font-size:13px;font-weight:505}
+.arrivalGroup:has(details[open])::after{display:none}

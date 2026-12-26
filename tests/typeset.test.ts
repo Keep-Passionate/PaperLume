@@ -201,3 +201,39 @@ describe('TeX suggestions',()=>{
    expect(available('\\fr{}',3)[0].text).toBe('\\frac')
  })
 })
+
+import {labelLocation,sectionTokens,tokenize} from '../web/src/tex/tokens'
+it('keeps TeX editor offsets stable for comments, percentages, math, escapes and multiple cite keys',()=>{
+ const raw='结果 20% 📖 \\cite{A, Missing} $x_t=1$ \\% % \\cite{Ignored}\n\\\\cite{AlsoIgnored}\n\\eqref{eq:name}'
+ const rows=tokenize(raw,new Map([['A',true]]))
+ const pick=(type:string)=>rows.filter(r=>r.role===type).map(r=>raw.slice(r.from,r.to))
+ expect(pick('missing')).toEqual(['Missing'])
+ expect(pick('key')).toEqual(['A'])
+ expect(pick('math')).toEqual(['$x_t=1$'])
+ expect(pick('comment')).toEqual(['% \\cite{Ignored}'])
+ expect(rows.filter(r=>r.hit).map(r=>r.hit?.key)).toEqual(['A','Missing','eq:name'])
+ expect(rows.every((r,i)=>i===0||rows[i-1].to<=r.from)).toBe(true)
+})
+it('finds a unique label only, with correct physical line numbers',()=>{
+ const here=draft('A \\% written percent.\n\\label{eq:name}\n% \\label{eq:name}').sections[0]
+ expect(labelLocation([here],'eq:name')).toEqual({id:here.id,line:2})
+ expect(labelLocation([here,here],'eq:name')).toBe('duplicate')
+ expect(labelLocation([here],'eq:other')).toBeUndefined()
+})
+it('bounds the cost of painting a very long manuscript near the caret',()=>{
+ const start='Some prose here.\n'.repeat(17500)
+ const rows=sectionTokens(start+'\\cite{A}',start.length,new Map([['A',true]]))
+ expect(rows.find(t=>t.role==='key')?.from).toBe(start.length+6)
+ expect(sectionTokens('\\ref{R}'.repeat(39000),81,new Map()).length).toBeLessThanOrEqual(600)
+})
+
+it('omits comments in the preview but keeps numeric percentages, protected URL symbols and original line numbers',()=>{
+ const source='We report 40% confidence and \\% notation. % Private comment\n% \\label{fake}\n\nSee \\url{https://example.org/a%20b} \\cite{missing}'
+ const preview=renderText({source,id:4,numbers:{}})
+ expect(preview.html).not.toContain('Private comment')
+ expect(preview.html).toContain('40% confidence and % notation.')
+ expect(preview.html).toContain('https://example.org/a%20b')
+ expect(preview.problems[0]?.line).toBe(4)
+ expect(preview.html).toContain('data-row="4"')
+ expect(editorBody(source)).toContain('% Private comment')
+})

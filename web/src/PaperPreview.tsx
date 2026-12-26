@@ -4,6 +4,8 @@ import {Reading,citation,sourceLink} from './catalog'
 import {call,copy,explain,start,useEvent,type Patch,type Preferences} from './bridge'
 import type {Paper} from './types'
 import {Button} from './ui'
+import {Paperclip} from 'lucide-react'
+import {useDesk} from './lab/types'
 
 interface Props{
  paper:Paper;rows:Paper[];peek:(p:Paper)=>void;dismiss:()=>void;patch:Patch
@@ -35,6 +37,7 @@ function Abstract({p,prefs}:{p:Paper;prefs:Preferences}){
 export function PaperPreview({paper:p,rows,peek,dismiss,open,patch,edit,attach,prefs}:Props){
  const box=useRef<HTMLDialogElement>(null),body=useRef<HTMLDivElement>(null)
  const {catalog,graph}=useContext(Reading)
+ const desk=useDesk()
  const i=rows.findIndex(item=>item.id===p.id)
  const guide=catalog[p.id],link=sourceLink(p,catalog)
  const move=(n:number)=>{if(rows[i+n])peek(rows[i+n])}
@@ -62,6 +65,7 @@ export function PaperPreview({paper:p,rows,peek,dismiss,open,patch,edit,attach,p
     {p.authors&&<p className="peekBy">{p.authors}</p>}
     <div className="peekLinks">
      {link&&<button onClick={()=>call('link',{url:link})}><ArrowUpRight/>原文</button>}
+     <button onClick={()=>{dismiss();desk.show({view:'resources',paper:p.id})}}><Paperclip/>补充资料 {p.resourceCount||''}</button>
      <button onClick={()=>{dismiss();graph(p)}}><Network/>查看关系</button>
      <button onClick={()=>copy('paperlume://paper/'+p.id)}><Copy/>复制链接</button>
      <button onClick={()=>{dismiss();edit(p)}}><PenLine/>编辑</button>

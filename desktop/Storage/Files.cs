@@ -76,6 +76,8 @@ public sealed partial class LibraryStore
             var fingerprint = CopyAndHash(absolutePath, staged);
             return Write(sql =>
             {
+                if(sql.Number("SELECT 1 FROM paper_resources WHERE fingerprint=@0",fingerprint)==1)
+                    throw new InvalidOperationException("此文件已作为补充资料保留，请核对正文 PDF。");
                 var sameFile = sql.Text("SELECT id FROM papers WHERE fingerprint=@0", fingerprint);
                 if (sameFile != null && attachTo != null && attachTo != sameFile)
                     throw new InvalidOperationException($"此文件已收录在《{Get(sql, sameFile).title}》中，未重复绑定。");
@@ -146,6 +148,7 @@ public sealed partial class LibraryStore
                         if (File.Exists(path)) RejectReparse(path);
                         sql.Run("INSERT INTO file_cleanup(id) VALUES(@0)", id);
                     }
+                    sql.Run("INSERT INTO file_cleanup(id) SELECT id FROM paper_resources WHERE paper=@0 AND fingerprint IS NOT NULL",id);
                     sql.Run("DELETE FROM papers WHERE id=@0", id);
                 }
                 PurgeSettings(sql, ids);
@@ -209,6 +212,7 @@ public sealed partial class LibraryStore
     {
         var ids = Read(sql => sql.List("""
             SELECT id FROM file_cleanup WHERE NOT EXISTS (SELECT 1 FROM papers p WHERE p.id=file_cleanup.id)
+            AND NOT EXISTS (SELECT 1 FROM paper_resources r WHERE r.id=file_cleanup.id)
             """, r => r.GetString(0)));
         if (ids.Count == 0) return;
         var done = new List<string>();
@@ -253,7 +257,7 @@ public sealed partial class LibraryStore
                     dest.Open();
                     db.BackupDatabase(dest);
                     using var cmd = dest.CreateCommand();
-                    cmd.CommandText = "SELECT id FROM papers WHERE fingerprint IS NOT NULL ORDER BY id";
+                    cmd.CommandText = "SELECT id FROM papers WHERE fingerprint IS NOT NULL UNION SELECT id FROM paper_resources WHERE fingerprint IS NOT NULL ORDER BY id";
                     using var reader = cmd.ExecuteReader();
                     while (reader.Read()) ids.Add(ValidId(reader.GetString(0)));
                 }

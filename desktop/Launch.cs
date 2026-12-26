@@ -17,7 +17,7 @@ internal record LaunchTarget(string Kind, string Value="", int Page=0, string Se
             if(trail.Success)return new("trail",trail.Groups[1].Value.ToLowerInvariant(),trail.Groups[2].Success?int.Parse(trail.Groups[2].Value):0);
             var draft=Regex.Match(argument,@"^paperlume://draft/([a-fA-F0-9]{32})/?(?:\?(?:section=([a-zA-Z0-9_-]{1,72})(?:&(tex=1))?|(tex=1)))?\z",RegexOptions.CultureInvariant);
             if(draft.Success)return new("draft",draft.Groups[1].Value.ToLowerInvariant(),0,draft.Groups[2].Value,draft.Groups[3].Success||draft.Groups[4].Success);
-            var m=Regex.Match(argument,@"^paperlume://(?:(home|library|writing|graph|zotero)/?|(paper|collection|record)/([a-f0-9]{32})/?(?:\?page=([1-9][0-9]{0,5}))?)\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+            var m=Regex.Match(argument,@"^paperlume://(?:(home|library|writing|graph|zotero)/?|(paper|collection|record|resource)/([a-f0-9]{32})/?(?:\?page=([1-9][0-9]{0,5}))?)\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
             if(!m.Success)return null;
             if(m.Groups[1].Success)return new(m.Groups[1].Value.ToLowerInvariant());
             var kind=m.Groups[2].Value.ToLowerInvariant();

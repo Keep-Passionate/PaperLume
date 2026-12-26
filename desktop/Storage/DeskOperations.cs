@@ -8,13 +8,25 @@ namespace PaperLume;
 public sealed partial class LibraryStore
 {
     internal static bool IsDeskRead(string op) => op is "projects" or "overview" or "search" or "page" or "records"
-        or "draft" or "drafts" or "papers" or "record" or "trails";
+        or "draft" or "drafts" or "papers" or "record" or "trails" or "resources";
 
     // The external process has no access to general settings, the credential store,
     // Git commands, arbitrary database methods, Zotero writes or deletion.
     internal object Workspace(JsonElement a,bool external=true)
     {
         var op=Need(a,"action",48);
+        if(op=="resources")return Read(s=>Resources(s,a,external?CheckProject(s,a):"",external));
+        if(op=="resource")return AddResource(a,external);
+        if(!external&&op=="resourcePaper")return Read(s=>s.Text("""
+             SELECT paper FROM paper_resources r JOIN papers p ON r.paper=p.id
+             WHERE r.id=@0 AND p.deletedAt=''
+             """,Id(a))??throw new InvalidOperationException("没有找到这份补充资料。"));
+        if(!external&&op=="archiveResource")return Write(s=>{
+            var paper=Id(a,"paper");
+            ResourcePaper(s,paper,"");
+            return Expect(s.Run("UPDATE paper_resources SET archived=@0 WHERE id=@1 AND paper=@2",Flag(a,"archived"),Id(a),paper),
+                          "未找到这份补充资料。");
+        });
         if(!external&&op=="locate")return Read(s=>{
             var id=Id(a);
             return Need(a,"type",10) switch {
@@ -40,12 +52,7 @@ public sealed partial class LibraryStore
             if(op=="projects")return new{projects=Projects(s,external),inbox=Inbox,active=s.Text("SELECT value FROM settings WHERE key='lab.active'")??""};
             var project=CheckProject(s,a);
             return op switch {
-                "overview" => new{
-                    project=Projects(s,external).Single(p=>p.Id==project),
-                    unseen=!external&&Unseen(s,project),
-                    papers=PaperIds(s,project),drafts=DraftList(s,project),trails=Routes(s,project,false,6),
-                    records=Records(s,a,project,external).Select(Summary).ToArray(),pending=Pending(s,project,external).Select(Summary).ToArray()
-                },
+                "overview" => Overview(s,a,Projects(s,external).Single(p=>p.Id==project),external),
                 "papers" or "search" => WorkspaceSearch(s,a,project),
                 "trails" => Str(a,"id",32)!=""?Trail(s,project,Id(a),external):Routes(s,project,!external&&Flag(a,"archived")),
                 "page" => ReadPage(s,a,project),
@@ -88,6 +95,34 @@ public sealed partial class LibraryStore
             return Receipt(s,a,project,result,external);
         });
     }
+
+    static object Overview(Session s,JsonElement a,ProjectInfo project,bool external) => new{
+        project,unseen=!external&&Unseen(s,project.Id),
+        papers=PaperIds(s,project.Id),drafts=DraftList(s,project.Id),trails=Routes(s,project.Id,false,6),
+        records=Records(s,a,project.Id,external).Select(Summary).ToArray(),
+        pending=Pending(s,project.Id,external).Select(Summary).ToArray()
+    };
+
+    // This snapshot is private to the local window. It is never available via
+    // the external workspace API. All components come from one read transaction.
+    internal sealed record OpeningPage(object Scene,string Title,bool Light);
+    internal OpeningPage ReadOpeningPage()=>Read(s=>{
+        var projects=Projects(s);
+        var selected=s.Text("SELECT value FROM settings WHERE key='lab.active'")??"";
+        var first=projects.FirstOrDefault(p=>p.Id==selected)??projects.FirstOrDefault();
+        var light=s.Text("SELECT value FROM settings WHERE key='theme'")=="light";
+        var args=JsonValueOf(new{limit=12});
+        // Prepare just the active project and one neighbour. Never preload
+        // manuscript text, PDF bodies or private repository files here.
+        var focus=projects.OrderByDescending(p=>p.Id==first?.Id).Take(2)
+            .Select(p=>Overview(s,args,p,false)).ToArray();
+        var scene=new{
+            library=Library(s,projects),focus,
+            catalog=s.Text("SELECT value FROM settings WHERE key='graph.catalog'")??"",
+            edges=first==null?"":s.Text("SELECT value FROM settings WHERE key='graph.edges'")??""
+        };
+        return new OpeningPage(scene,first?.Title??"",light);
+    });
 
     static object WorkspaceSearch(Session s,JsonElement a,string project)
     {

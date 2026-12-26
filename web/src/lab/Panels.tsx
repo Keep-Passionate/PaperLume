@@ -12,6 +12,7 @@ import {Capture,RecordList,RecordView,ToDraft,commandFor} from './Records'
 import {Arrivals} from './Arrivals'
 import {RepositoryConnect,RepoBrowser} from './Repository'
 import {Plan,Trails,TrailView} from './Trails'
+import {ResourcePanel} from './ResourcePanel'
 import './panels.css'
 
 type Row={label:string;meta:string;icon:typeof Search;action:()=>void}
@@ -114,6 +115,7 @@ export default function Panels({panel,papers}:PanelProps){
    case 'project':return <ProjectForm create={panel.create}/>
    case 'projects':return <Projects/>
    case 'search':return <SearchPanel papers={papers}/>
+   case 'resources':return <ResourcePanel key={panel.paper+(panel.id||'')+String(!!panel.create)} paper={papers.find(p=>p.id===panel.paper)} focus={panel.id} create={panel.create}/>
    case 'membership':return <Membership papers={panel.papers}/>
    case 'codex':return <Connector/>
  }

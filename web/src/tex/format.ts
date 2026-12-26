@@ -1,4 +1,5 @@
 import katex from 'katex'
+import {visibleSource} from './syntax'
 import {displayLabels,figureAt} from './figures'
 
 // Only KaTeX can generate markup from math, with trust disabled. Source text,
@@ -31,7 +32,7 @@ const renderTag:Record<string,string>={textbf:'strong',textit:'em',emph:'em',tex
 export function renderText({id,source,numbers}:RenderRequest):RenderReply{
  const started=performance.now()
  const problems:RenderReply['problems']=[]
- const lines=source.replace(/\r\n?/g,'\n').split('\n')
+ const lines=visibleSource(source.replace(/\r\n?/g,'\n')).split('\n')
  let n=0,no=0,mathCount=0,outputSize=0
  const {labels,captions}=displayLabels(lines)
  function problem(line:number,reason:string){

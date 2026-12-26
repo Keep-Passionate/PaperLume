@@ -19,6 +19,8 @@ internal static class WorkspaceChecks
         JsonElement Agent(object a)=>J(db.Workspace(J(a)));
         string K(JsonElement o,string key="id")=>o.GetProperty(key).GetString()!;
         int Count(string project)=>Agent(new{action="overview",project}).GetProperty("papers").GetArrayLength();
+        Is(J(db.ReadOpeningPage().Scene).GetProperty("focus").GetArrayLength()==0,"empty desk launch");
+        Reject(()=>Agent(new{action="startup",project="atlas"}),"no external startup data");
         Reject(()=>Agent(new{action="project",project="abc",title="a"}),"remote administrative calls");
         Reject(()=>Ui(new{action="project",project="../",title="a"}),"unsafe slug");
         Ui(new{action="project",project="atlas",title="星图",focus="核对事实。"});
@@ -262,6 +264,71 @@ internal static class WorkspaceChecks
         Is(Agent(readback).GetProperty("chosen").GetInt32()==2,"record of chosen alternative");
         Is(J(db.Handle("draftVersions",J(new{id=d}))).GetArrayLength()==3,"one new history snapshot");
         Reject(()=>Ui(adopt),"no repeat");
+        // An earlier membership test removed and re-linked this paper.
+        Turn("atlas",2);
+        Is(Bookmark("atlas")==2,"initial attachment test bookmark");
+        const string source="https://example.org/guide-slides.pdf";
+        object Extra(string url=source,string file="",string sha256="",string kind="slides",string ticket="",string project="atlas")=>
+            new{action="resource",project,kind,paper=id,file,sha256,url,ticket,title="演示稿",summary="对照方法图。"};
+        var requests=new{action="resources",project="atlas",paper=id};
+        Reject(()=>Agent(new{action="resources",project="map",paper=id}),"no foreign resources");
+        Reject(()=>Agent(Extra(project:"map")),"no foreign attachment");
+        Reject(()=>Agent(Extra("https://example.org/a?api_key=redacted")),"no URL credential");
+        Reject(()=>Agent(Extra(kind:"full")),"no resource as main article");
+        Reject(()=>Agent(Extra(file:"demo.pdf")),"resource requires digest");
+        var input=Path.Combine(db.Inbox,"guide-slides.pdf");
+        File.Copy("web/public/sample.pdf",input);
+        string Hash(string file)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file)));
+        Reject(()=>Agent(Extra(file:"demo.pdf",sha256:Hash(input))),"primary cannot become supplement");
+        File.AppendAllText(input,"\n% Synthetic slide fixture\n");
+        var fingerprint=Hash(input);
+        Reject(()=>Agent(Extra(file:"guide-slides.pdf",sha256:new string('0',64))),"wrong attachment hash");
+        Reject(()=>Agent(Extra(file:"guide-slides.pdf",sha256:fingerprint,kind:"code")),"links only for code");
+        Reject(()=>Agent(Extra(file:"../guide-slides.pdf",sha256:fingerprint)),"resource traversal rejected");
+        var added=K(Agent(Extra(ticket:"res-1")),"resource");
+        Is(Agent(requests).GetArrayLength()==1&&Agent(requests)[0].GetProperty("pages").GetInt32()==0,"link alone");
+        var plus=Extra(file:"guide-slides.pdf",sha256:fingerprint,ticket:"res-2");
+        var ready=Agent(plus);
+        Is(K(ready,"resource")==added&&ready.GetProperty("attached").GetBoolean(),"supplement can gain a PDF");
+        var resourcePath=Path.Combine(path,"papers",added+".pdf");
+        Is(Hash(resourcePath)==fingerprint&&Hash(input)==fingerprint,"attachment copied without altering source");
+        Is(K(Agent(plus),"resource")==added&&Agent(requests).GetArrayLength()==1,"exact resource replay");
+        Is(K(Agent(requests)[0],"sha256")==fingerprint.ToLowerInvariant(),"attachment fingerprint");
+        Reject(()=>Agent(Extra("https://example.org/other","guide-slides.pdf",fingerprint)),"no duplicate file at another link");
+        Reject(()=>db.ImportPdf(input),"supplement cannot become article");
+        var archive=new{action="archiveResource",id=added,paper=id,archived=true};
+        Reject(()=>Agent(archive),"archive local only");
+        Is(Ui(new{action="resourcePaper",id=added}).GetString()==id,"protocol target");
+        Ui(archive);
+        Is(Agent(requests).GetArrayLength()==0&&Ui(requests)[0].GetProperty("archived").GetBoolean(),"archive hidden");
+        var backup=Path.GetFullPath(Path.Combine(path,"supplements.zip"));
+        db.Backup(backup);
+        using(var zip=System.IO.Compression.ZipFile.OpenRead(backup))
+            Is(zip.GetEntry("papers/"+added+".pdf")?.Length==new FileInfo(input).Length,"backup includes resource file");
+        Ui(new{action="archiveResource",id=added,paper=id,archived=false});
+        Is(Agent(requests).GetArrayLength()==1&&Bookmark("atlas")==2,"restore preserves paper progress");
+        Ui(new{action="project",project="three",title="新方向",activate=true});
+        db.Handle("setting",J(new{key="theme",value="light"}));
+        var welcome=db.ReadOpeningPage();
+        var start=J(welcome.Scene);
+        Is(welcome.Light&&welcome.Title=="新方向","launch remembers selected theme and project");
+        var focus=start.GetProperty("focus");
+        Is(focus.GetArrayLength()==2&&K(focus[0].GetProperty("project"))=="three","two bounded startup projects");
+        Is(start.GetProperty("library").GetRawText()==J(db.Handle("library",J(new{}))).GetRawText(),"opening library parity");
+        foreach(var summary in focus.EnumerateArray()){
+            var project=K(summary.GetProperty("project"));
+            Is(summary.GetRawText()==Ui(new{action="overview",project,limit=12}).GetRawText(),"opening overview parity");
+        }
+        foreach(var k in new[]{"edges","catalog"})
+            Is(K(start,k)==(string)db.Handle("getSetting",J(new{key="graph."+k})),"opening relation metadata");
+        db.Handle("trash",J(new{ids=new[]{id}}));
+        Reject(()=>Agent(requests),"trashed parent hides supplemental links");
+        Is(File.Exists(resourcePath),"trash retains supplemental file");
+        db.Handle("restore",J(new{ids=new[]{id}}));
+        Is(Agent(requests).GetArrayLength()==1,"parent restores materials");
+        db.Handle("trash",J(new{ids=new[]{id}}));
+        db.Handle("purge",J(new{ids=new[]{id}}));
+        Is(!File.Exists(resourcePath)&&File.Exists(input),"purge only private copy");
         return n;
     }
 }

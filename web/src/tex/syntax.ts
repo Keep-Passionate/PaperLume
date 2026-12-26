@@ -3,6 +3,13 @@
 const markup=/\\(?:begin|end)\{(?:align(?:at|ed|edat)?|gather(?:ed)?|equation|multline|math|displaymath|array|[pbBvV]?matrix|smallmatrix|cases|split|tabular)\*?\}|\\(?:cite[pt]?|nocite|label|ref|eqref|pageref|bibitem|url)\{[^{}\n]*\}|\\.|\$\$?|\*\*[^*\n]+\*\*|[&#_%]/g
 const citers=/\\(cite[pt]?|nocite)\{([^{}\n]+)\}/g
 export const keysOf=(value:string)=>value.split(',').map(k=>k.trim()).filter(Boolean)
+// Preview, editor and reference discovery share the same convention for
+// escaped percent signs and numeric percentages in mixed prose/TeX input.
+// Retain physical line breaks so diagnostics point to the original source.
+export function visibleSource(text:string){
+ if(!text.includes('%'))return text
+ return text.replace(/\\url\{[^{}\n]*\}|\\.|\d%|%[^\n]*/g,token=>token[0]==='%'?'':token)
+}
 export function citationKeys(text:string){
  const keys:string[]=[]
  if(!text.includes('\\'))return keys

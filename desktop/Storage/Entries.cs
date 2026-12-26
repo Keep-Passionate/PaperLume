@@ -12,7 +12,7 @@ public sealed partial class LibraryStore
         string id, string title, string authors, string year, string venue, string doi,
         string arxiv, string @abstract, string[] tags, string[] collections, int pages,
         bool hasPdf, bool starred, string status, int page, string addedAt,
-        string openedAt, string deletedAt);
+        string openedAt, string deletedAt,int resourceCount);
 
     private sealed record Group(string id, string name, string color);
 
@@ -24,7 +24,8 @@ public sealed partial class LibraryStore
         SELECT p.id,p.title,p.authors,p.year,p.venue,p.doi,p.arxiv,p.abstract,p.tags,
                (SELECT json_group_array(c.name) FROM membership m JOIN collections c ON c.id=m.collectionId
                 WHERE m.paperId=p.id),p.pages,p.fingerprint IS NOT NULL,p.starred,p.status,
-               p.page,p.addedAt,p.openedAt,p.deletedAt
+               p.page,p.addedAt,p.openedAt,p.deletedAt,
+               (SELECT COUNT(*) FROM paper_resources a WHERE a.paper=p.id AND archived=0)
         FROM papers p
         """;
 
@@ -34,15 +35,17 @@ public sealed partial class LibraryStore
         r.GetString(8) == "[]" ? [] : JsonSerializer.Deserialize<string[]>(r.GetString(8))!,
         r.GetString(9) == "[]" ? [] : JsonSerializer.Deserialize<string[]>(r.GetString(9))!,
         r.GetInt32(10), r.GetBoolean(11), r.GetBoolean(12), r.GetString(13), r.GetInt32(14),
-        r.GetString(15), r.GetString(16), r.GetString(17));
+        r.GetString(15), r.GetString(16), r.GetString(17),r.GetInt32(18));
 
     private static Paper Get(Session sql, string id) =>
         sql.List(PapersSql + " WHERE p.id=@0", Content, id).SingleOrDefault()
         ?? throw new InvalidOperationException("未找到此文献。");
 
-    private static object Library(Session sql) => new
+    private static object Library(Session sql) => Library(sql,Projects(sql));
+
+    private static object Library(Session sql,List<ProjectInfo> projects) => new
     {
-        projects = Projects(sql),
+        projects,
         bookmarks = sql.List("""
             SELECT b.project,b.paper,b.page,b.opened FROM lab_bookmarks b
             JOIN papers p ON p.id=b.paper WHERE p.deletedAt=''

@@ -4,6 +4,7 @@ export interface Entry {
 }
 export interface ImportEntry extends Entry { attachment?:string; notes?:string[] }
 export interface Paper extends Entry {
+ resourceCount?:number;
  id:string; pages:number; hasPdf:boolean; starred:boolean; status:'unread'|'reading'|'read'; page:number;
  addedAt:string; openedAt:string; deletedAt:string; // empty if none
 }

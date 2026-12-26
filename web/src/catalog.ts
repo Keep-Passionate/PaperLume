@@ -5,7 +5,7 @@ export interface Jump {page:number;comment:string}
 export interface Guide {summary?:string;headline?:string;subtitle?:string;code:string;rank:number;url:string;edition:string;provenance:string;focus:string[];jumps:Jump[]|null}
 export type Catalog=Record<string,Guide>
 export interface Edge {from:string;to:string;kind:'cite'|'compare';origin:'verified'|'curated'|'candidate'|'manual';page?:number;quote?:string;basis:string}
-export const Reading=createContext<{catalog:Catalog;graph:(paper:Paper)=>void}>({catalog:{},graph:()=>{}})
+export const Reading=createContext<{catalog:Catalog;initialEdges?:Edge[];graph:(paper:Paper)=>void}>({catalog:{},graph:()=>{}})
 export async function readData<T>(key:string,fallback:T):Promise<T>{
  const raw=await call<string>('getSetting',{key})
  return raw?JSON.parse(raw):fallback

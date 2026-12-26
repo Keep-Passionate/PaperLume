@@ -1,7 +1,20 @@
 // The native textarea keeps its IME, undo, selection and screen-reader support.
-// Measure a transient copy only on explicit jumps or when a menu is visible.
+// Prefer native value ranges on newer WebView2 versions. The mirror is only
+// needed for older versions and positions with no measurable native box.
+export type NativeRange=AbstractRange&{getBoundingClientRect():DOMRect;disconnect():void}
+export type NativeField=HTMLTextAreaElement&{createValueRange?:(from:number,to:number)=>NativeRange}
 export function caretBox(el:HTMLTextAreaElement,pos:number){
  const rect=el.getBoundingClientRect()
+ const field=el as NativeField
+ if(field.createValueRange){
+   let range:NativeRange|undefined
+   try{
+      range=field.createValueRange(pos,pos)
+      const r=range.getBoundingClientRect()
+      if(r.height>0&&Number.isFinite(r.left)&&Number.isFinite(r.top))
+         return {x:r.left,y:r.top,height:r.height}
+   }catch{}finally{range?.disconnect()}
+ }
  const value=el.value
  const css=getComputedStyle(el)
  const height=parseFloat(css.lineHeight)||24

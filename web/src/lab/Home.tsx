@@ -7,6 +7,7 @@ import {Cover} from '../Shelf'
 import {prepareTex,prepareReader,graphScreen,deskScreen,panelScreen} from '../screens'
 import type {Paper} from '../types'
 import {useDesk,labels,age,type RecordItem} from './types'
+import {continueReading,readingOrder} from './readingOrder'
 import {usePageIntent} from './usePageIntent'
 import {Atlas,type GuideFocus} from './Atlas'
 import './home.css'
@@ -70,12 +71,9 @@ export default function ResearchHome({prefs,light,info,hidden,inspect,graph,impo
  },[])
  const recent=useMemo(()=>papers.filter(p=>p.openedAt&&p.hasPdf).sort((a,b)=>b.openedAt.localeCompare(a.openedAt)),[papers])
  const fresh=useMemo(()=>[...papers].sort((a,b)=>b.addedAt.localeCompare(a.addedAt)),[papers])
- const guide=useMemo(()=>{
-   const left=papers.filter(p=>p.status!=='read')
-   return [...left.filter(p=>p.starred),...left.filter(p=>!p.starred),...papers.filter(p=>p.status==='read')]
- },[papers])
+ const guide=useMemo(()=>readingOrder(papers),[papers])
  const queue=readingTab==='focus'?guide:readingTab==='recent'?recent:fresh
- const pending=recent.find(p=>p.status==='reading')||guide.find(p=>p.hasPdf)
+ const pending=continueReading(papers,guide)
  const draft=overview?.drafts[0]
  const trail=overview?.trails?.[0]
  const [low,compact]=useState(()=>matchMedia('(max-height:704px)').matches)
@@ -169,7 +167,7 @@ export default function ResearchHome({prefs,light,info,hidden,inspect,graph,impo
               <em>{clip(p)}</em></span>
            </button>
            <button className={'labStatus '+p.status} onClick={()=>inspect(p)} title="打开导读与精读页码">
-              {p.hasPdf?(p.status==='reading'?<><span>{p.page} / {p.pages} 页</span><i style={{backgroundSize:Math.min(100,p.page/p.pages*100)+'% 100%'}}/></>:p.status==='read'?'已读':'导读'):'题录'}<ChevronRight/>
+              {p.hasPdf?(p.status==='reading'?<><span>{p.page} / {p.pages} 页</span><i style={{backgroundSize:Math.min(100,p.page/p.pages*100)+'% 100%'}}/></>:p.status==='read'?'已读':'导读'):p.resourceCount?('资料 '+p.resourceCount):'题录'}<ChevronRight/>
            </button>
            <Button label={'速览 '+short(p,catalog)} cls="labPeek" onClick={()=>inspect(p)}><PanelRightOpen/></Button>
          </article>)}

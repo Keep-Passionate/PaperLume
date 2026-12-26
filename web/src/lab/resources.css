@@ -1,0 +1,44 @@
+.resourcePaper,.resourceList h3{font:600 20px/1.42 var(--editorial);text-wrap:pretty;overflow-wrap:anywhere;margin:0}
+.resourceIntro p,.resourceList p{margin:7px 0 0;line-height:1.8;color:var(--sub);font-size:14px;overflow-wrap:anywhere;white-space:pre-wrap;user-select:text}
+.resourceIntro p{font-size:13px;color:var(--muted)}
+.resourceList{display:grid;gap:14px}
+.resourceList article{padding:18px 19px 13px;background:var(--mild);outline:1px solid var(--hair);border-radius:12px;transition:background .2s ease}
+.resourceList article.target{outline-color:color-mix(in srgb,var(--accent) 46%,var(--hair))}
+.resourceList article.archived{background:transparent}
+.resourceType,.resourceList footer,.resourceType span,.resourceControls{display:flex;align-items:center;gap:8px}
+.resourceType{font-size:12px;color:var(--sub);margin-bottom:13px;line-height:1.5;overflow-wrap:anywhere}
+.resourceType i{width:3px;height:3px;border-radius:100%;background:var(--muted)}
+.resourceType>svg{color:var(--accent);width:18px;height:18px}
+.resourceType span{margin-left:auto;font-size:12px;white-space:nowrap;gap:5px}
+.resourceType span svg{color:var(--accent);width:13px;height:13px}
+.resourceList footer{margin-top:16px;gap:6px;flex-wrap:wrap}
+.resourceList footer .secondary,.resourceList footer .labOption{height:33px;padding-inline:9px;font-size:13px}
+.resourceList footer .secondary:focus-visible{outline:1px solid var(--accent)}
+.resourceList h3{font-family:var(--titleFace);font-size:17px}
+dialog.labSheet.expanded:has(.resourceViewer){inset:9px;width:min(1320px,100vw - 18px);margin:auto}
+dialog.labSheet:has(.resourceViewer) .labSheetBody{padding:0;overflow:hidden;scrollbar-gutter:auto}
+dialog.labSheet:has(.resourceViewer) .labSheetBar h2{line-height:1.45;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;font-size:19px}
+dialog.labSheet:has(.resourceViewer) .labSheetBar .labOption{flex:none}
+.resourceViewer{display:flex;flex-direction:column;min-height:0;flex:1;position:relative}
+.resourceViewer .pl-pdf{position:relative;flex:1}
+.resourceControls{border-bottom:1px solid var(--hair);padding:5px 20px;font:13px/1.4 var(--numeric)}
+.resourceControls>button:not(.icon){display:flex;align-items:center;gap:5px;padding:6px 8px}
+.resourceControls>button:not(.icon):hover{background:var(--soft)}
+.resourceControls svg{height:16px;width:16px}
+.resourceSource{font-size:13px;color:var(--sub);font-weight:450}
+
+.sourceSummary{position:relative;background:var(--mild);border:1px solid var(--hair);border-radius:14px;padding:17px 19px;margin-bottom:16px}
+.sourceSummary h3{font:600 18px/1.55 var(--titleFace)}
+.sourceSummary p{font-size:13px;line-height:1.8;color:var(--sub);margin:6px 0 11px;user-select:text}
+.sourceSummary>div{display:flex;align-items:center;flex-wrap:wrap;gap:7px;color:var(--sub);font-size:12px}
+.sourceSummary>div span{font-weight:580;overflow-wrap:anywhere}
+.sourceSummary>div svg{width:15px;height:15px;color:var(--muted)}
+.sourceSummary>div code{color:var(--accent);user-select:text}
+.sourceSummary>div small{margin-left:auto;font-size:12px;color:var(--muted)}
+.sourceSummary .sourceCue{display:inline;border-radius:3px;color:var(--accent);font:inherit;text-decoration:underline;text-underline-offset:3px;
+ text-decoration-color:color-mix(in srgb,var(--accent),transparent 60%);text-decoration-style:dotted;overflow-wrap:anywhere;white-space:normal}
+.sourceSummary .sourceCue:hover,.sourceSummary .sourceCue:focus-visible{text-decoration-style:solid;background:var(--hover)}
+.sourceSummary .sourceCue svg{display:inline-block;width:12px;height:12px;vertical-align:middle}
+.gitViewer .gitActions{display:flex;gap:10px;align-items:stretch}
+.gitViewer .gitActions>button{flex:1;min-width:0;white-space:nowrap}
+.labSheet .labCodeQuote{font-family:Consolas,"Microsoft YaHei UI",monospace;font-size:13px;white-space:pre;tab-size:4}

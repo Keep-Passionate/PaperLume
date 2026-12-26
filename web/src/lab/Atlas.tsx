@@ -13,11 +13,11 @@ import './atlas.css'
 export type GuideFocus={follow:(id:string,immediate?:boolean)=>void}
 type Props={anticipate:PageIntent;ref:Ref<GuideFocus>;light:boolean;papers:Paper[];pick:(p:Paper)=>void;graph:(p:Paper)=>void;hidden:boolean;children:ReactNode}
 export function Atlas({anticipate,ref,light,papers,pick,graph,hidden,children}:Props){
- const {catalog}=useContext(Reading)
+ const {catalog,initialEdges}=useContext(Reading)
  const {open,overview,active,navigate,show,revision,trailChange}=useDesk()
  const head=overview?.trails?.[0]
  const [focus,select]=useState('')
- const [edges,link]=useState<Edge[]>([])
+ const [edges,link]=useState<Edge[]>(initialEdges||[])
  const [visible,display]=useState(false)
  const [study,set]=useState<Study>()
  const delay=useRef(0)
@@ -28,11 +28,11 @@ export function Atlas({anticipate,ref,light,papers,pick,graph,hidden,children}:P
    else delay.current=window.setTimeout(()=>select(id),95)
  }}),[focus,visible,hidden])
  useEffect(()=>{
-    if(hidden)return
+    if(hidden||initialEdges)return
     let live=true
     void readData<Edge[]>('graph.edges',[]).then(rows=>{if(live)link(rows)}).catch(()=>{if(live)link([])})
     return ()=>{live=false;clearTimeout(delay.current)}
- },[hidden,revision])
+ },[hidden,revision,initialEdges])
  const {pins,connections}=useMemo(()=>neighborhood(papers,edges,focus),[papers,edges,focus])
  useEffect(()=>{
    if(!visible||hidden)return

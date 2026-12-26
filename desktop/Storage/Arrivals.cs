@@ -25,12 +25,13 @@ public sealed partial class LibraryStore
               AND t.author='codex' AND t.archived=0
          LEFT JOIN lab_drafts l ON a.kind='draft' AND l.project=a.project AND l.draft=a.target
          LEFT JOIN writing_drafts d ON d.id=l.draft AND d.archived=0
-         LEFT JOIN lab_papers lp ON a.kind IN ('paper','compare','cite') AND lp.project=a.project AND lp.paper=a.target
+         LEFT JOIN lab_papers lp ON a.kind IN ('paper','compare','cite','resource') AND lp.project=a.project AND lp.paper=a.target
+         LEFT JOIN paper_resources f ON a.kind='resource' AND f.paper=lp.paper AND f.id=a.related AND f.archived=0
          LEFT JOIN papers p ON p.id=lp.paper AND p.deletedAt=''
          LEFT JOIN lab_papers lp2 ON a.kind IN ('compare','cite') AND lp2.project=a.project AND lp2.paper=a.related
          LEFT JOIN papers p2 ON p2.id=lp2.paper AND p2.deletedAt=''
          WHERE a.project=@0 AND (r.id IS NOT NULL OR t.id IS NOT NULL OR d.id IS NOT NULL
-                OR (p.id IS NOT NULL AND (a.kind='paper' OR p2.id IS NOT NULL)))
+                OR (p.id IS NOT NULL AND (a.kind='paper' OR f.id IS NOT NULL OR p2.id IS NOT NULL)))
         """;
 
     static bool Unseen(Session s,string project)=>s.Number("SELECT 1 "+ArrivalSource+" AND a.seen=0 LIMIT 1",project)==1;
@@ -41,13 +42,13 @@ public sealed partial class LibraryStore
         var limit=Limit(a,60,250);
         var scope=Str(a,"scope",16) switch {
             "unseen"=>" AND a.seen=0",
-            "paper"=>" AND a.kind IN ('paper','compare','cite','route')",
+            "paper"=>" AND a.kind IN ('paper','compare','cite','route','resource')",
             "draft"=>" AND (a.kind='draft' OR r.kind='proposal')",
             "record"=>" AND a.kind='record' AND r.kind<>'proposal'",
             _=>""
         };
         var rows=s.List("""
-            SELECT a.seq,a.kind,a.target,a.related,a.revision,a.created,a.seen,COALESCE(r.title,t.title,d.title,p.title),
+            SELECT a.seq,a.kind,a.target,a.related,a.revision,a.created,a.seen,COALESCE(r.title,t.title,d.title,f.title,p.title),
                    COALESCE(r.kind,'')
             """+" "+ArrivalSource+scope+"""
              AND a.seq<@1 ORDER BY a.seq DESC LIMIT @2
@@ -76,7 +77,10 @@ public sealed partial class LibraryStore
         string Value(string key)=>result.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString()!:"";
         string target=Value("id"),related="",kind;
         int revision=0;
-        if(Value("paper")!=""){
+        if(Value("resource")!=""){
+            if(Flag(result,"duplicate")&&!Flag(result,"attached"))return;
+            target=Value("paper");kind="resource";related=Value("resource");
+        }else if(Value("paper")!=""){
             target=Value("paper");kind="paper";
         }else if(Value("draft")!=""){
             target=Value("draft");kind="draft";related=Value("section");

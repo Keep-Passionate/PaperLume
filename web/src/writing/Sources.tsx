@@ -12,7 +12,7 @@ export function sourceUrl(tree:Tree,path:string,from:number,to:number){
  if(!tree.repo||tree.local)return undefined
  return 'https://github.com/'+tree.repo+'/blob/'+tree.commit+'/'+path.split('/').map(encodeURIComponent).join('/')+'#L'+from+(to===from?'':'-L'+to)
 }
-export function ExtractDialog({tree,file,add,close,workspace=false,initial=1}:{tree:Tree;file:Preview;add:Pick;close:()=>void;workspace?:boolean;initial?:number}){
+export function ExtractDialog({tree,file,add,ask,close,workspace=false,initial=1,viewOnly=false}:{tree:Tree;file:Preview;add:Pick;ask?:Pick;close:()=>void;workspace?:boolean;initial?:number;viewOnly?:boolean}){
  const lines=file.text.split('\n'),[from,setFrom]=useState(initial),[to,setTo]=useState(initial),[needle,search]=useState('')
  const total=lines.length,chunk=160
  const [offset,page]=useState(()=>Math.floor((initial-1)/chunk)*chunk)
@@ -38,9 +38,9 @@ export function ExtractDialog({tree,file,add,close,workspace=false,initial=1}:{t
    if(shift){setFrom(Math.min(i,from));setTo(Math.max(i,from))}
    else {setFrom(i);setTo(i)}
  }
- function pin(){
+ function pin(next:Pick){
    if(invalid)return
-   add({id:newId(),kind:'git',name:((tree.repo||'本地提交')+' / '+file.path),range:'L'+from+'–'+to,commit:tree.commit,link,text:selection})
+   next({id:newId(),kind:'git',name:((tree.repo||'本地提交')+' / '+file.path),range:'L'+from+'–'+to,commit:tree.commit,link,text:selection})
    close()
  }
  return <Modal title="选取提交中的证据" wide close={close}>
@@ -62,8 +62,11 @@ export function ExtractDialog({tree,file,add,close,workspace=false,initial=1}:{t
      <span className={selection.length>3200?'wsWarn':'wsFine'}>{selection.length} / 3200</span></div>
      {link&&highlight&&<button className="wsLink" onClick={()=>call('link',{url:link})}><ExternalLink/>核对原文</button>}
    </div>
-   <p className="wsNote">{workspace?'所选行和提交链接将保存为本项目的本地素材。':'摘录会存入这篇稿件。每次发送给模型之前，仍需单独勾选。'}</p>
-   <button className="primary wsFull" disabled={invalid} onClick={pin}><Plus/>添加本地摘录</button>
+   <p className="wsNote">{viewOnly?'选择一个项目后即可存放摘录。':workspace?'本地摘录仅研光可见。提问会先打开编辑窗口，由你决定是否分享选段。':'摘录会存入这篇稿件。每次发送给模型之前，仍需单独勾选。'}</p>
+   {!viewOnly&&<div className="wsInline gitActions">
+     {ask&&<button className="secondary" disabled={invalid} onClick={()=>pin(ask)}>带选段提问</button>}
+     <button className="primary wsFull" disabled={invalid} onClick={()=>pin(add)}><Plus/>添加本地摘录</button>
+   </div>}
   </div>
  </Modal>
 }

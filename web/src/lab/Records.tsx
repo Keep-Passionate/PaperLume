@@ -75,6 +75,9 @@ export function Capture({seed={},edit,papers}:{seed?:ItemDraft;edit?:RecordItem;
  const {busy,error,run}=useAction()
  const source=edit||seed
  const compared=pairedPapers(source.quote,papers)
+ const code=!edit&&!!seed.quote&&/^https:\/\/github\.com\/[^/]+\/[^/]+\/blob\/[a-f0-9]{40}\//.test(seed.link||'')
+ const [excerpt,revise]=useState(seed.quote||'')
+ const amended=code&&excerpt!==seed.quote
  const [kind,change]=useState<ItemKind>(source.kind||'note')
  const [project,select]=useState(source.project||active!.id)
  const [title,name]=useState(source.title||''),[body,write]=useState(source.body||'')
@@ -98,7 +101,8 @@ export function Capture({seed={},edit,papers}:{seed?:ItemDraft;edit?:RecordItem;
     await saveBeforeClose()
     const heading=title.trim()||body.trim().split('\n')[0].slice(0,62)
     const {paper,page,draft,section,detached:_unused,...base}=seed
-    const selection={...base,...(withPaper?{paper,page}:{}),...(withDraft?{draft,section}:{})}
+    const selection={...base,...(withPaper?{paper,page}:{}),...(withDraft?{draft,section}:{}),
+      ...(amended?{quote:excerpt.trim()?'[用户已编辑选段]\n'+excerpt:''}:{})}
     const result=edit?await lab<RecordItem>('edit',{project,id:edit.id,updated:edit.updated,title:heading,body})
       :await lab<{id:string}>('material',{...selection,project,title:heading,kind,body,link,associate:!local,localOnly:local,ticket:receipt.current})
     await activate(project)
@@ -125,8 +129,13 @@ export function Capture({seed={},edit,papers}:{seed?:ItemDraft;edit?:RecordItem;
     {paper&&!compared&&<p className="labHint"><BookOpen/>{short(paper,catalog)} {source.page?' · 第 '+source.page+' 页':''}</p>}
     {detached&&<p className="labHint"><Feather/>{withDraft?'保存时会将当前手稿加入这个项目。':'只保存选段和本次输入，原手稿仍为独立稿件。'}</p>}
     {source.draft&&!detached&&<p className="labHint"><Feather/>已关联当前稿件{source.section?'和所选章节':''}</p>}
-    {compared?<Paired items={compared} preview/>:source.quote&&<blockquote className="labQuote">{source.quote}</blockquote>}
-    {allowTask&&!edit&&!seed.parent&&<Briefs target={compared?'pair':source.draft&&source.quote&&withDraft?'draft':source.quote?'quote':source.paper?'page':'project'} body={body} title={title}
+    {code?<><label className="labField">代码选段 · 可删改或清空
+      <textarea className="labCodeQuote" value={excerpt} spellCheck={false} rows={Math.min(7,Math.max(2,excerpt.split('\n').length))}
+        maxLength={3200} onChange={e=>revise(e.target.value)}/></label>
+      <div className="labHint">{local?'目前仅保存在本机。取消下方的「仅研光可见」后，Codex 才能读取保存的任务。':'保存后，Codex 可读取选段、来源链接和任务文字。请先检查分享范围。'}
+       {amended&&<button className="labOption" type="button" onClick={()=>revise(seed.quote!)}>恢复原选段</button>}</div>
+      </>:compared?<Paired items={compared} preview/>:source.quote&&<blockquote className="labQuote">{source.quote}</blockquote>}
+    {allowTask&&!code&&!edit&&!seed.parent&&<Briefs target={compared?'pair':source.draft&&source.quote&&withDraft?'draft':source.quote?'quote':source.paper?'page':'project'} body={body} title={title}
       fill={(content,heading)=>{write(content);name(heading);changed(true)}}/>}
     <label className="labField">标题<input value={title} placeholder="留空时使用第一行" maxLength={200} onChange={e=>name(e.target.value)}/></label>
     <label className="labField">{question?'你想解决什么问题？':'内容'}

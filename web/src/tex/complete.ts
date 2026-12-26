@@ -1,3 +1,4 @@
+import {visibleSource} from './syntax'
 import type {LocalRef,Section} from '../writing/document'
 
 type Mode='command'|'environment'|'cite'|'label'
@@ -73,7 +74,7 @@ export function complete(p:Prefix,sections:Section[],slots:Map<string,LocalRef>,
  }else if(p.mode==='label'){
    for(const s of sections){
      if(!s.text.includes('\\label{'))continue
-     for(const m of s.text.matchAll(/(?<!\\)\\label\{([a-zA-Z0-9_.:+-]{1,120})\}/g)){
+     for(const m of visibleSource(s.text).matchAll(/(?<!\\)\\label\{([a-zA-Z0-9_.:+-]{1,120})\}/g)){
        const key=m[1]
        if(!key.toLowerCase().includes(q)||items.some(v=>v.title===key))continue
        const line=s.text.lastIndexOf('\n',m.index)

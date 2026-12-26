@@ -15,7 +15,7 @@ public sealed partial class LibraryStore
     public string Inbox => Path.Combine(Path.GetDirectoryName(_db)!,"inbox");
     static string TitleLetters(string title) =>
         Regex.Replace(title.Normalize(NormalizationForm.FormKC).ToLowerInvariant(),@"[^\p{L}\p{Nd}]+","");
-    Incoming StagePaper(string name,string staged,string title,string digest)
+    Incoming StagePaper(string name,string staged,string title,string digest,bool supplement=false)
     {
         if(!Regex.IsMatch(name,@"\A[\p{L}\p{Nd}_][\p{L}\p{Nd}_ .()\-]{0,170}\.pdf\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)||
             name!=Path.GetFileName(name)||name.Contains("..")||Regex.IsMatch(name,@"(?i)^(nul|con|aux|prn|lpt\d|com\d)\."))
@@ -35,6 +35,7 @@ public sealed partial class LibraryStore
         var key=TitleLetters(title);
         if(key.Length<4 || !TitleLetters(first).Contains(key,StringComparison.Ordinal))
             throw new ArgumentException("PDF 首页没有匹配题名。请核对版本，扫描件可在研光中手动挂接。");
+        if(supplement)return new Incoming(hash,pdf.NumberOfPages,[]);
         var texts=new List<string>{first};
         if(pdf.NumberOfPages<=160){
             int size=first.Length;
@@ -116,6 +117,8 @@ public sealed partial class LibraryStore
                 var attached=false;
                 int count=p.pages;
                 if(incoming!=null){
+                    if(s.Number("SELECT 1 FROM paper_resources WHERE fingerprint=@0",incoming.Fingerprint)==1)
+                        throw new InvalidOperationException("此文件已作为补充资料保存，不能用作正文。");
                     var prior=s.Text("SELECT id FROM papers WHERE fingerprint=@0",incoming.Fingerprint);
                     if(prior!=null&&prior!=id)throw new InvalidOperationException("同一 PDF 已属于其他题录，请先核对。");
                     if(p.hasPdf&&prior!=id)throw new InvalidOperationException("已存在不同版本的 PDF，没有替换原件。");

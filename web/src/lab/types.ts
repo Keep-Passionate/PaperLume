@@ -36,6 +36,7 @@ export type RecordScope={paper?:string;draft?:string;section?:string;label:strin
 export type RecordFilter='all'|'open'|'archived'|'codex'|'evidence'|'note'|'proposal'
 export type Panel=
   | {view:'arrivals'}
+  | {view:'resources';paper:string;id?:string;create?:boolean}
   | {view:'trails';archived?:boolean}
   | {view:'trail';id:string}
   | {view:'plan';from?:Trail;first?:Partial<Checkpoint>}

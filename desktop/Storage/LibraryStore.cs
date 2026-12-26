@@ -47,6 +47,7 @@ public sealed partial class LibraryStore : IDisposable
         sql.Run(WritingSchema);
         bool firstBookmark=sql.Number("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='lab_bookmarks'")==0;
         sql.Run(WorkspaceSchema);
+        sql.Run(ResourceSchema);
         if(firstBookmark)sql.Run("""
             INSERT OR IGNORE INTO lab_bookmarks(project,paper,page,opened)
             SELECT l.project,l.paper,MAX(1,p.page),p.openedAt FROM lab_papers l JOIN papers p ON p.id=l.paper

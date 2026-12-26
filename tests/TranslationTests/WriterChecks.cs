@@ -83,6 +83,7 @@ internal static class WriterChecks
 
     public static async Task GitBoundary()
     {
+        await PaperSource();
         Check(RepositoryReader.ValidateRepo("https://github.com/octo/demo.git")=="octo/demo","Repo canonicalization");
         foreach(var x in new[]{"--exec","octo/../demo","https://example.org/org/repo","octo/repo?branch=t","git@host:org/repo"})
             await Reject<ArgumentException>(()=>Task.FromResult(RepositoryReader.ValidateRepo(x)));
@@ -102,6 +103,53 @@ internal static class WriterChecks
         var raw="top\nsk-"+new string('a',31)+"\n-----BEGIN "+"PRIVATE KEY-----\ncontent\n-----END "+"PRIVATE KEY-----\nnormal";
         var view=RepositoryReader.Sanitize("notes.md","c",raw);
         Check(view.Redacted==4&&view.Text.Split('\n').Length==6&&!view.Text.Contains("content")&&view.Text.EndsWith("normal"),"Redaction line numbering");
+    }
+
+    static async Task PaperSource()
+    {
+        var commit=new string('a',40);
+        var blob=new string('b',40);
+        var repo="https://github.com/octo/demo/tree/";
+        foreach(var x in new[]{repo+"main",repo+commit+"?a=b",repo+commit+"/dir",repo.Replace("github.com","third.example")+commit,
+            repo.Replace("demo","demo.git")+commit,repo.Replace("octo","..")+commit})
+            await Reject<ArgumentException>(()=>Task.FromResult(PublicCode.Parse(x)));
+        var folder=Directory.CreateTempSubdirectory("papercode");
+        try{
+            var raw=Encoding.UTF8.GetBytes("first\nsk-"+new string('h',44)+"\nlast");
+            var entries=new[]{
+                new{path="docs/guide.md",sha=blob,mode="100644",size=raw.Length,type="blob"},
+                new{path=".env",sha=blob,mode="100644",size=3,type="blob"},
+                new{path="giant.txt",sha=blob,mode="100644",size=999999,type="blob"},
+                new{path="link.md",sha=blob,mode="120000",size=12,type="blob"},
+                new{path="fake.js",sha="../bad",mode="100644",size=12,type="blob"}
+            };
+            var data=JsonSerializer.SerializeToElement(new{tree=entries,truncated=true});
+            var filtered=PublicCode.Filter(data);
+            Check(filtered.Truncated&&filtered.Files.Single().Path=="docs/guide.md","Safe public list");
+            var api=new Stub();
+            using var client=new HttpClient(api);
+            int count=0;
+            api.OnSend=(r,_)=>{
+                count++;
+                Check(r.Headers.Authorization==null&&r.Method==HttpMethod.Get,"Anonymous and read-only");
+                Check(r.RequestUri!.AbsoluteUri=="https://api.github.com/repos/octo/demo/git/"+
+                    (count==1?"trees/"+commit+"?recursive=1":"blobs/"+blob),"Pinned API request");
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){
+                    Content=count==1?new StringContent(data.GetRawText()):new ByteArrayContent(raw)
+                });
+            };
+            var service=new PublicCode(folder.FullName,client);
+            await service.Open(repo+commit,null,default);
+            await Reject<ArgumentException>(()=>service.Open(repo+commit,".env",default));
+            await Reject<ArgumentException>(()=>service.Open(repo+commit,"docs/other.md",default));
+            for(int i=0;i<2;i++){
+                var preview=(RepositoryReader.Preview)await service.Open(repo+commit,"docs/guide.md",default);
+                Check(preview.Redacted==1&&preview.Text.EndsWith("last")&&preview.Commit==commit,"Source sanitization and local reuse");
+            }
+            Check(count==2,"Only one tree and one selected blob can be fetched");
+            Check(!folder.GetFiles("*",SearchOption.AllDirectories).Any(f=>File.ReadAllText(f.FullName).Contains(new string('h',44))),
+                "Never store raw credential lines");
+        }finally{folder.Delete(true);}
     }
 
     public static Task FileAssociations()

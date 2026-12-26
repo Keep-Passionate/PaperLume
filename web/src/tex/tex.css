@@ -142,3 +142,18 @@
 
 .typeRefs button b{white-space:nowrap;flex:none}
 .typeRefs button span{min-width:0}
+
+.studio.texLayout .deskText::highlight(pl-cmd){color:#1760a0}
+.studio.texLayout .deskText::highlight(pl-math){color:#964900}
+.studio.texLayout .deskText::highlight(pl-env){color:#7d4ea3}
+.studio.texLayout .deskText::highlight(pl-label){color:#834992}
+.studio.texLayout .deskText::highlight(pl-key){color:#126960}
+.studio.texLayout .deskText::highlight(pl-comment){color:#65705d}
+.studio.texLayout .deskText::highlight(pl-missing){color:#a83428;text-decoration:underline wavy #b45750}
+[data-theme=dark] .studio.texLayout .deskText::highlight(pl-cmd){color:#8cbfff}
+[data-theme=dark] .studio.texLayout .deskText::highlight(pl-math){color:#f1c58b}
+[data-theme=dark] .studio.texLayout .deskText::highlight(pl-env){color:#cca5f1}
+[data-theme=dark] .studio.texLayout .deskText::highlight(pl-label){color:#d7a7e6}
+[data-theme=dark] .studio.texLayout .deskText::highlight(pl-key){color:#86dacf}
+[data-theme=dark] .studio.texLayout .deskText::highlight(pl-comment){color:#99a699}
+[data-theme=dark] .studio.texLayout .deskText::highlight(pl-missing){color:#ffa9a4;text-decoration:underline wavy #c56860}

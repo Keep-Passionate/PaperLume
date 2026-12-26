@@ -6,8 +6,9 @@ import type {Collection,ImportEntry,ImportResult,Library,Paper} from './types'
 import {call,defaults,explain,notify,start,useEvent,useStable,type Info,type Patch} from './bridge'
 import {parseInWorker} from './exchange/client'
 import {Bookcase} from './Bookcase'
-import {Desk,lab,type ReviewPanel,type Study,type Trail} from './lab/types'
+import {Desk,lab,type Overview,type ReviewPanel,type Study,type Trail} from './lab/types'
 import {useWorkspace} from './lab/useWorkspace'
+import {continueReading} from './lab/readingOrder'
 import {panelScreen} from './screens'
 import {readerScreen,prepareReader,beginReading,deskScreen,graphScreen} from './screens'
 import type {Material} from './writing/document'
@@ -15,7 +16,7 @@ import {prepareRecentDraft} from './writing/recent'
 import {saveBeforeClose} from './writing/closing'
 import {Dialogs,type Overlay} from './Dialogs'
 import {Button,useWindowDrag} from './ui'
-import {Reading,readData,type Catalog} from './catalog'
+import {Reading,readData,type Edge,type Catalog} from './catalog'
 import './app.css'
 import './themes.css'
 import './shelf.css'
@@ -29,7 +30,8 @@ const Shelves=memo(Bookcase,(a,b)=>(a.hidden&&b.hidden&&a.section===b.section)||
 const Reader=memo(readerScreen.View),LabPanels=panelScreen.View
 
 export type ImportOp='sample'|'externalPdf'|'externalBib'|'importPdf'|'importFolder'|'openBib'|'drop'|'addBatch'
-interface Activation {kind:'trail'|'project'|'home'|'record'|'draft'|'library'|'writing'|'graph'|'paper'|'collection'|'pdf'|'bib'|'zotero'|'tex';idValue:string;page:number;section?:string;tex?:boolean}
+type Opening={scene:{library:Library;focus:Overview[];catalog:string;edges:string};info:Info}
+interface Activation {kind:'resource'|'resumePaper'|'resumeDraft'|'trail'|'project'|'home'|'record'|'draft'|'library'|'writing'|'graph'|'paper'|'collection'|'pdf'|'bib'|'zotero'|'tex';idValue:string;page:number;section?:string;tex?:boolean}
 export interface OpenPaper {id:string;project?:string;resume?:number;study?:Study;restore?:ReviewPanel;page?:number;query?:string;note?:string}
 type ImportReport={results:ImportResult[];errors:string[];stopped:boolean}
 
@@ -62,13 +64,15 @@ function App(){
  const [routeVersion,jump]=useState(0)
  useEvent<Activation>('activation',e=>enqueue(q=>[...q,e]))
  const [catalog,updateCatalog]=useState<Catalog>({})
+ const [initialEdges,seedEdges]=useState<Edge[]>()
  const [graphId,showGraph]=useState('')
  const [revision,setRevision]=useState(0)
  const reloading=useRef(0)
  const task=useRef(''), toast=useRef(0), indexing=useRef(0), generation=useRef(0)
  const mode:Mode=lib.settings.theme==='light'?'light':'dark'
  const prefs=useMemo(()=>({...defaults,...lib.settings,theme:mode}),[lib.settings,mode])
- const reading=useMemo(()=>({catalog,graph:(p:Paper)=>{showGraph(p.id);choose('relations');enter(null)}}),[catalog])
+ const reading=useMemo(()=>({catalog,initialEdges,graph:(p:Paper)=>{showGraph(p.id);choose('relations');enter(null)}}),[catalog,initialEdges])
+ useEffect(()=>{if(section!=='home'||revision>0)seedEdges(undefined)},[section,revision])
  const paper=reader?lib.papers.find(p=>p.id===reader.id):undefined
  const collection=lib.collections.find(c=>c.id===section)
  const reload=useStable(async()=>{
@@ -90,7 +94,17 @@ function App(){
     return ()=>{cancelIdleCallback(ticket);cancelIdleCallback(views)}
  },[info.root])
  const recheck=useStable(async()=>{const data=await call<Info>('info');setInfo(data);return data})
- useEffect(()=>{Promise.all([reload(),call<Info>('info'),readData<Catalog>('graph.catalog',{})]).then(([data,s,c])=>{if(data.projects?.length)choose('home');updateCatalog(c);setInfo(s)}).catch(e=>{setFatal(explain(e));void call('ready')})},[])
+ useEffect(()=>{
+    void call<Opening>('opening').then(({scene,info})=>{
+      prime(scene.library,scene.focus)
+      if(scene.library.projects?.length){
+        choose('home')
+        try{const edges=JSON.parse(scene.edges||'[]');if(Array.isArray(edges))seedEdges(edges)}catch{}
+      }
+      try{const c=JSON.parse(scene.catalog||'{}');if(c&&typeof c==='object'&&!Array.isArray(c))updateCatalog(c)}catch{}
+      setLib(scene.library);setInfo(info)
+    }).catch(e=>{setFatal(explain(e));void call('ready')})
+ },[])
  useLayoutEffect(()=>{document.documentElement.dataset.theme=prefs.theme;document.documentElement.dataset.density=prefs.density;document.documentElement.dataset.motion=prefs.motion},[prefs.theme,prefs.density,prefs.motion])
  useEvent('closing',async()=>{
     try {
@@ -140,7 +154,7 @@ function App(){
     if(reader)void import('./useNoteDrafts').then(m=>m.flushDrafts())
     enter(null);choose(target)
  })
- const {desk,panel}=useWorkspace({library:lib,open:(p,page,study,restore)=>{if(reader)jump(v=>v+1);open(p,page,undefined,undefined,study,restore,true)},reload,choose:switchScene,carry,setPref,onSync:sync,settings:()=>setOverlay({kind:'settings'})})
+ const {desk,panel,prime}=useWorkspace({library:lib,open:(p,page,study,restore)=>{if(reader)jump(v=>v+1);open(p,page,undefined,undefined,study,restore,true)},reload,choose:switchScene,carry,setPref,onSync:sync,settings:()=>setOverlay({kind:'settings'})})
  const runImport=useStable(async(op:ImportOp,extra:Record<string,unknown>={},files?:File[])=>{
     if(task.current)return
     const job=start<any>(op,{collection:op.startsWith('external')?undefined:collection?.name,...extra},files)
@@ -182,6 +196,23 @@ function App(){
    }
    if(kind==='pdf'||kind==='bib'){
      await runImport(kind==='pdf'?'externalPdf':'externalBib',{ticket:id})
+     return
+   }
+   if(kind==='resource'){
+     const paper=await lab<string>('resourcePaper',{id})
+     desk.show({view:'resources',paper,id})
+     return
+   }
+   if(kind==='resumePaper'){
+     const next=continueReading(desk.active?desk.projectPapers:lib.papers.filter(p=>!p.deletedAt))
+     if(next)open(next)
+     else{choose('all');notify('从书库导入 PDF 就可以开始阅读。')}
+     return
+   }
+   if(kind==='resumeDraft'){
+     const target=desk.overview?.drafts[0]
+     if(target||!desk.active)desk.write(target?.id)
+     else desk.show({view:'newDraft'})
      return
    }
    if(kind==='trail'||kind==='home'||kind==='project'||kind==='record'||kind==='draft'){

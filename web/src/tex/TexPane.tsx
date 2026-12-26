@@ -9,6 +9,7 @@ import type {Paper} from '../types'
 import type {Draft,LocalRef,Section} from '../writing/document'
 import type {Editor} from '../writing/useManuscript'
 import {Live} from './Live'
+import {SourceLinks} from './SourceLinks'
 import {Suggest} from './Suggest'
 import type {Prefix,Completion} from './complete'
 import {InsertFigure} from './InsertFigure'
@@ -188,6 +189,7 @@ export default function TexPane({d,editor,papers,active,hidden,insert,jump,close
    if(!active||hidden||files.length!==1||!/\.(png|jpe?g)$/i.test(files[0].name))return
    e.stopPropagation();e.preventDefault();choosePicture({id:d.id,section:active.id,file:files[0]})
  }}>
+  {!hidden&&active&&<SourceLinks key={'ink:'+active.id} text={active.text} sections={d.sections} slots={refs.slots} source={source} lookup={lookup} jump={scroll}/>}
   {!hidden&&active&&<Suggest key={active.id} section={active.id} source={source} apply={apply} sections={d.sections} slots={()=>refs.slots} project={projectIndex}/>}
   <header className="typeToolbar">
    <div className="typeFilters">
@@ -245,6 +247,7 @@ export default function TexPane({d,editor,papers,active,hidden,insert,jump,close
      <p>写在普通正文里，用 <code>$x_i$</code> 插入行内公式。另起一行用 <code>\[ … \]</code> 或 equation 环境写独立公式。点击预览段落可回到编辑行。</p>
      <p>在“引用”中选择文献，编辑器会插入 <code>{'\\cite{key}'}</code>。即时预览用于核对本节，最终编号和分页以编译稿为准。</p>
      <p>输入命令开头，或按 Ctrl + / 查看补全。用 ↑ ↓ 选择，按 Tab 或 Enter 插入。也可以在正文中粘贴截图。</p>
+     <p>按住 Ctrl 点击引用键或交叉引用，或把光标放在键名上按 F12，查看文献或定位标签。近期版本的 WebView2 支持源码着色，缺少题录的键名会标红。</p>
      <b>整篇编译 · Ctrl Shift B</b>
      <p>使用本机 {engine?'已检测到的 ':''}XeLaTeX 和内置 article 模板。支持常用数学环境、三线表、章节与交叉引用。导入时只取正文和署名，暂不执行第三方模板、文件读取、自定义宏或外部命令。</p>
      <p>用“插图”添加 PNG 或 JPEG，可调整宽度和填写图注。选择源码包可以同时导出图、正文和题录。单独保存 .tex 不包含图片。</p>

@@ -93,10 +93,7 @@ internal sealed partial class ReaderWindow : Form
     ZoteroBridge zotero = null!;
     readonly SemaphoreSlim writes = new(1,1);
     TaskCompletionSource<bool> drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    readonly Label welcome = new() {
-        Text="研光 PaperLume", Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleCenter,
-        ForeColor=Color.FromArgb(233,234,236), Font=new Font("Segoe UI",22f,FontStyle.Bold)
-    };
+    readonly OpeningScreen welcome = new(){Dock=DockStyle.Fill};
     bool loaded, closing, accepted;
 #if DEBUG
     readonly Stopwatch startup = Stopwatch.StartNew();
@@ -104,6 +101,7 @@ internal sealed partial class ReaderWindow : Form
 #endif
     readonly LocalKey keyStore;
     readonly RepositoryReader repository;
+    readonly PublicCode paperCode;
     readonly Conference proceedings;
     readonly LocalTex typesetter;
     readonly string root;
@@ -127,7 +125,9 @@ internal sealed partial class ReaderWindow : Form
 #endif
         opening = Task.Run(()=>new LibraryStore(root));
         keyStore = new LocalKey(root);
+        staged = PrepareFirstView();
         repository = new RepositoryReader(root);
+        paperCode = new PublicCode(root);
         proceedings = new Conference(root);
         typesetter = new LocalTex(root);
         Text = "研光 PaperLume · 论文与写作";
@@ -142,6 +142,9 @@ internal sealed partial class ReaderWindow : Form
         Controls.Add(view);
         Controls.Add(welcome);
         welcome.BringToFront();
+        welcome.StartDrag+=BeginCaptionMove;
+        welcome.RequestClose+=Close;
+        welcome.RequestMinimize+=()=>WindowState=FormWindowState.Minimized;
         Shown += Initialize;
         FormClosing += Finish;
         FormClosed += (_,_)=>{ typesetter.Dispose(); if (opening.IsCompletedSuccessfully) opening.Result.Dispose(); };
@@ -212,6 +215,7 @@ internal sealed partial class ReaderWindow : Form
 #if DEBUG
             shownAt = startup.ElapsedMilliseconds;
 #endif
+            if(staged is not null)_=ShowProject(staged);
             var options = new CoreWebView2EnvironmentOptions();
 #if DEBUG
             if (Environment.GetEnvironmentVariable("PAPERLUME_TEST_PORT") is string port && int.TryParse(port,out var p) && p>1024 && p<65536)
@@ -281,7 +285,8 @@ internal sealed partial class ReaderWindow : Form
 
     internal void WorkspaceChanged()
     {
-        if(closed||!loaded)return;
+        if(closed)return;
+        if(!loaded){refreshOnReady=true;return;}
         Send(new {evt="workspaceChanged"});
         StartIndex();
     }
@@ -319,6 +324,7 @@ internal sealed partial class ReaderWindow : Form
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(stopping.Token);
             if (!jobs.TryAdd(id,cts)) return;
             try {
+                if(op=="opening"){await OpenFrame(id);return;}
                 var result = await Dispatch(op,args,id,files,cts.Token);
                 Send(new {id,result});
             } finally { jobs.TryRemove(id, out _); }
@@ -348,14 +354,9 @@ internal sealed partial class ReaderWindow : Form
                 }
                 return true;
             case "ready":
-                if (!loaded) {
-                    loaded = true;
-                    welcome.Dispose();
-                    view.Focus();
-                    DrainLaunch();
-                }
+                if (!loaded) ShowWorkspace();
 #if DEBUG
-                return new {shownAt,environmentAt,webviewAt,libraryAt,navigateAt,domAt,readyAt=startup.ElapsedMilliseconds};
+                return new {shownAt,environmentAt,webviewAt,libraryAt,navigateAt,domAt,sceneAt,openingAt,readyAt=startup.ElapsedMilliseconds};
 #else
                 return true;
 #endif
@@ -369,6 +370,12 @@ internal sealed partial class ReaderWindow : Form
                     keyStore.BindFile(ask.FileName);
                 }
                 return true;
+            case "pickResource":{
+                using var ask=new OpenFileDialog{Title="将已核对的补充资料复制到本机",Filter="PDF 文档|*.pdf",Multiselect=false};
+                if(ask.ShowDialog(this)!=DialogResult.OK)return null;
+                var supplementPath=ask.FileName;
+                return await Task.Run(()=>db.PickedResource(a,supplementPath),ct);
+            }
             case "mayStage":
                 return await Task.Run(()=>{
                     var path=db.PdfPath(Str(a,"paperId"));
@@ -432,6 +439,8 @@ internal sealed partial class ReaderWindow : Form
                 return await Task.Run(()=>DeskCommands.Repository(db,repository,a,op=="projectTree",ct),ct);
             case "projectChanges": case "projectFile":
                 return await Task.Run(()=>DeskCommands.ProjectSnapshot(db,repository,a,op=="projectChanges",ct),ct);
+            case "resourceTree": case "resourceFile":
+                return await Task.Run(()=>paperCode.Open(db.ResourceCodeUrl(a),op=="resourceFile"?Str(a,"path"):null,ct),ct);
             case "sourcePreference": return await Task.Run(repository.PreferenceInfo,ct);
             case "sourceTree":
                 string? local=null;
