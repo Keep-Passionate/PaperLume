@@ -36,6 +36,10 @@ static class Program
         root = Path.Combine(AppContext.BaseDirectory, "test-" + profile);
 #endif
         string name = @"Local\PaperLume-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root.ToLowerInvariant())))[..16];
+        if(args is ["--desk-stream"]){
+            Environment.ExitCode=DeskCommands.StreamCalls(root,name);
+            return;
+        }
         if(args is ["--desk-call"]){
             Environment.ExitCode=DeskCommands.Run(root,name);
             return;
@@ -390,8 +394,10 @@ internal sealed partial class ReaderWindow : Form
                 return new{last=File.Exists(marker)?File.GetLastWriteTimeUtc(marker).ToString("O"):"",
                     listening=File.Exists(Path.Combine(root,"private","local-pipe")),installed=File.Exists(adapter),adapter,
                     inbox=db.Inbox};
-            case "prefillCodex":{
-                var codexLink=await Task.Run(()=>db.CodexDraftLink(a),ct);
+            case "handoffPrompt":return await Task.Run(()=>db.HandoffPrompt(a),ct);
+            case "prefillHandoff": case "prefillCodex":{
+                var codexLink=await Task.Run(()=>op=="prefillHandoff"?
+                    "codex://threads/new?prompt="+Uri.EscapeDataString(db.HandoffPrompt(a)):db.CodexDraftLink(a),ct);
 #if DEBUG
                 if(testWindow)return codexLink;
 #endif
@@ -399,7 +405,7 @@ internal sealed partial class ReaderWindow : Form
                     Process.Start(new ProcessStartInfo(codexLink){UseShellExecute=true});
                     return true;
                 }catch(System.ComponentModel.Win32Exception){
-                    throw new InvalidOperationException("任务已保存。请从记录选项复制指令并粘贴到 Codex。");
+                    throw new InvalidOperationException(op=="prefillHandoff"?"请复制交接指令，在 Codex 中粘贴。":"任务已保存。请从记录选项复制指令并粘贴到 Codex。");
                 }
             }
             case "toCodex":
@@ -435,6 +441,8 @@ internal sealed partial class ReaderWindow : Form
             case "conferencePaper": return await Task.Run(()=>proceedings.Paper(Str(a,"key"),Str(a,"query"),Str(a,"section"),ct),ct);
             case "workspace":
                 return await Task.Run(()=>db.Workspace(a,external:false),ct);
+            case "projectBranches":
+                return await Task.Run(()=>repository.Branches(db.WorkspaceProject(Str(a,"project")).Repo,ct),ct);
             case "projectRepository": case "projectTree":
                 return await Task.Run(()=>DeskCommands.Repository(db,repository,a,op=="projectTree",ct),ct);
             case "projectChanges": case "projectFile":
@@ -485,7 +493,7 @@ internal sealed partial class ReaderWindow : Form
             case "texSave": return await SaveTex(a,ct);
             case "texCompile":
                 return await Task.Run(()=>typesetter.Compile(Str(a,"body"),
-                   pass=>Send(new{evt="texPass",job=id,pass}),ct),ct);
+                   pass=>Send(new{evt="texPass",job=id,pass}),ct,Str(a,"layout")=="double"),ct);
             case "exportManuscript": return await ExportManuscript(a,ct);
             case "importPdf": case "drop": case "importFolder": case "openBib": case "saveBib": case "addBatch": case "backup": case "sample":
                 return await Files(op,a,id,files,ct);

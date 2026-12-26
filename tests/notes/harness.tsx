@@ -33,7 +33,8 @@ window.chrome.webview={
         case 'removeNote':receipt.notes=receipt.notes.filter(n=>n.id!==args.id);result=true;break
         case 'getSetting':result=receipt.settings[args.key]||'';break
         case 'setting':receipt.settings[args.key]=args.value;result=true;break
-        case 'translationHistory':result=[{id:1,page:1,preview:'演示译文',model:'demo',kind:'excerpt',date:new Date().toISOString()}];break
+        case 'cachedPage':result=null;break
+        case 'translationHistory':result=[{id:1,page:1,preview:'演示译文',model:'demo',target:'简体中文',kind:'excerpt',date:new Date().toISOString()}];break
         case 'translationPair':result={page:1,text:'source',output:'演示译文',model:'demo',target:'简体中文'};break
         default:throw Error('Unexpected operation '+op)
       }
@@ -48,6 +49,8 @@ async function main(){
   const [{default:Reader},{Reading},{defaults},{flushDrafts}]=await Promise.all([
     import('./Reader'),import('./catalog'),import('./bridge'),import('./useNoteDrafts'),
   ])
+  const {Desk}=await import('./lab/types')
+  const workspace={active:null,projectPapers:[],show:()=>{throw Error('Unexpected project action')}} as any
   function back(){root.render(<div id="library">离开阅读器</div>)}
   const patch=async(id,change)=>{
     if(change.page)receipt.pages.push(change.page)
@@ -61,10 +64,10 @@ async function main(){
   const open=(id,note?)=>{
     const paper={id,title:'Reading Across Sources: A Guide to Multi-Hop Evidence',authors:'PaperLume',year:'2026',
       venue:'Reading Lab',abstract:visual?'Practice checking source evidence.':'',page:1,pages:3,status:'reading'}
-    root.render(<Reading.Provider value={{catalog:visual?{[id]:guide}:{},graph:back}}>
+    root.render(<Desk.Provider value={workspace}><Reading.Provider value={{catalog:visual?{[id]:guide}:{},graph:back}}>
       <Reader key={id} paper={paper} route={{id,note}} info={{}} prefs={defaults} patch={patch}
         show={()=>{}} setPref={async()=>{}} back={back}/>
-    </Reading.Provider>)
+    </Reading.Provider></Desk.Provider>)
   }
   Object.assign(window,{showPaper:open,flushDrafts})
   open(A)

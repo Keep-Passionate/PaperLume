@@ -5,7 +5,7 @@ namespace PaperLume;
 
 internal sealed partial class LocalTex
 {
-    internal static byte[] PackSource(string format,string body,string bib,string? root=null)
+    internal static byte[] PackSource(string format,string body,string bib,string? root=null,bool columns=false)
     {
         if(format is not ("tex" or "bib" or "zip"))throw new ArgumentException("导出格式不支持。");
         if(body.Length>LocalTex.MaxLength||bib.Length>2_000_000||SensitiveText.Detected(body)||SensitiveText.Detected(bib))
@@ -13,7 +13,7 @@ internal sealed partial class LocalTex
         if(format=="bib")return Encoding.UTF8.GetBytes(bib);
         var invalid=LocalTex.Validate(body);
         if(invalid.line>0)throw new ArgumentException($"排版稿第 {invalid.line} 行。{invalid.error}");
-        var source=LocalTex.MakeDocument(body);
+        var source=LocalTex.MakeDocument(body,columns);
         if(format=="tex")return Encoding.UTF8.GetBytes(source);
         using MemoryStream memory=new();
         using(var archive=new ZipArchive(memory,ZipArchiveMode.Create,true)){

@@ -63,7 +63,7 @@ export function DraftDialog({d,papers,catalog,editor,busy,panel,close}:Props){
     let saved
     if(format==='tex'||format==='zip'||format==='bib'){
       const source=typeset(d,papers,catalog)
-      saved=await call('texSave',{format,body:source.body,bib:source.bib})
+      saved=await call('texSave',{format,layout:source.layout,body:source.body,bib:source.bib})
     }else saved=await call('exportManuscript',{format,record})
     if(saved){notify('已导出本地论文');close()}
    }catch(e){fail(explain(e))}finally{wait(false)}

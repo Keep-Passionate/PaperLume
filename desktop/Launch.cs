@@ -5,12 +5,14 @@ using System.Text.RegularExpressions;
 
 namespace PaperLume;
 
-internal record LaunchTarget(string Kind, string Value="", int Page=0, string Section="", bool Tex=false)
+internal record LaunchTarget(string Kind, string Value="", int Page=0, string Section="", bool Tex=false, string Project="")
 {
     internal static LaunchTarget? Parse(string argument)
     {
         if(argument.Length is 0 or >4000 || argument.Any(char.IsControl))return null;
         if(argument.StartsWith("paperlume:",StringComparison.OrdinalIgnoreCase)){
+            var scoped=Regex.Match(argument,@"^paperlume://project/([a-z][a-z0-9_-]{0,47})/paper/([a-fA-F0-9]{32})\?page=([1-9][0-9]{0,5})\z",RegexOptions.CultureInvariant);
+            if(scoped.Success)return new("paper",scoped.Groups[2].Value.ToLowerInvariant(),int.Parse(scoped.Groups[3].Value),Project:scoped.Groups[1].Value);
             var project=Regex.Match(argument,@"^paperlume://project/([a-z][a-z0-9_-]{0,47})/?\z",RegexOptions.CultureInvariant);
             if(project.Success)return new("project",project.Groups[1].Value);
             var trail=Regex.Match(argument,@"^paperlume://trail/([a-fA-F0-9]{32})/?(?:\?step=([1-9][0-9]?))?\z",RegexOptions.CultureInvariant);

@@ -1,0 +1,23 @@
+.branchTabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;min-width:0}
+.branchTabs .branchEntry{display:flex;flex-direction:column;gap:8px;align-items:stretch;justify-content:center;min-width:0;
+ background:var(--well);border:1px solid var(--line);border-radius:10px;padding:11px 13px;color:var(--sub);text-align:left}
+.branchEntry:hover{border-color:var(--sub)}
+.branchEntry[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 7%,var(--well));border-color:color-mix(in srgb,var(--accent),transparent 55%);color:var(--accent)}
+.branchEntry>small{display:flex;gap:6px;align-items:center;font-size:12px;white-space:nowrap}
+.branchEntry code,.branchChoice code{font:12px/1.4 var(--numeric);letter-spacing:.015em;color:var(--muted)}
+.branchEntry code{margin-left:auto}
+.branchEntry svg{width:15px;height:15px}
+.branchEntry>b{font:550 13px/1.45 var(--numeric);text-overflow:ellipsis;white-space:nowrap;overflow:hidden;color:var(--text)}
+.branchEntry.newBranch{flex-direction:row;align-items:center;font-size:13px;border-style:dashed}
+.branchChoice .labRow[aria-pressed=true]{background:var(--mild);color:var(--accent)}
+.branchRows .labRow{font:13px/1.5 var(--numeric);padding:10px 12px;word-break:break-all}
+.branchChoice{display:flex;flex-direction:column;gap:15px}
+.branchChoice .labRepo,.branchChoice .labHint,.branchChoice .labField{margin-block:0}
+.labRepo.branchInfo{padding:0;border:0;background:none;gap:12px;margin-bottom:16px}
+.labRepo.branchInfo strong{font-size:15px}
+.branchInfo strong>small{font-weight:450;font-size:12px;color:var(--sub);margin-left:auto;white-space:nowrap}
+.labRepo.branchInfo .branchEntry svg{width:14px;height:14px}
+.labSheet .scopeChange{font-size:13px;line-height:1.8;color:var(--sub);background:var(--well);border-radius:10px;padding:12px 15px}
+.scopeChange b{color:var(--accent)}
+.scopeChange button{margin-left:5px;font-size:13px;color:var(--link)}
+@media(max-width:860px){.branchEntry code{display:none}.branchTabs .branchEntry{padding-inline:9px}}

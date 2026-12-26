@@ -14,7 +14,7 @@ export type Target={section:string;start:number;end:number;passage:string;contex
 export type Suggestion=ReadingResult&{id:string;at:string;target:Target;task:Task;examples:Article[];materials:Material[]}
 export type LocalRef={bibItem?:string;key:string;paperId:string;title:string;authors:string;venue:string;year:string;doi:string;arxiv:string;url:string}
 export type Draft={
- localRefs?:LocalRef[];bibOrder?:string[];byline?:string;
+ localRefs?:LocalRef[];bibOrder?:string[];byline?:string;texLayout?:'single'|'double';
  id:string;title:string;venue:string;question:string;approach:string;evidence:string;limits:string;sections:Section[];active:string;effort:Effort;
  examples:Article[];materials:Material[];history:Suggestion[];citations:Article[];request:string
 }

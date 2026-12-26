@@ -20,6 +20,10 @@ public sealed partial class LibraryStore
           repo TEXT NOT NULL DEFAULT '', branch TEXT NOT NULL DEFAULT '', prefix TEXT NOT NULL DEFAULT '',
           head TEXT NOT NULL DEFAULT '', synced TEXT NOT NULL DEFAULT '', files INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS lab_git_reference (
+            project TEXT PRIMARY KEY REFERENCES lab_projects(slug),
+            branch TEXT NOT NULL,prefix TEXT NOT NULL,head TEXT NOT NULL,synced TEXT NOT NULL,files INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS lab_git_base (
           project TEXT PRIMARY KEY REFERENCES lab_projects(slug),
           previous TEXT NOT NULL
@@ -115,20 +119,55 @@ public sealed partial class LibraryStore
             r.GetString(5),r.GetString(6),r.GetString(7),r.GetString(8),r.GetInt32(9),
             r.GetInt32(10),r.GetInt32(11),r.GetInt32(12),r.GetInt32(13),r.GetString(14)),external);
 
-    internal ProjectInfo WorkspaceProject(string project) =>
-        Read(s=>Projects(s).FirstOrDefault(p=>p.Id==Slug(project))??throw new InvalidOperationException("请先选择科研项目。"));
+    static ProjectInfo MainProject(Session s,string project)=>
+        Projects(s).FirstOrDefault(p=>p.Id==Slug(project))??throw new InvalidOperationException("请先选择科研项目。");
+
+    // A reference branch is local to the repository viewer. It neither changes
+    // the workspace's branch nor surfaces in its MCP metadata.
+    static ProjectInfo? Reference(Session s,ProjectInfo basis)=>s.List("""
+        SELECT branch,prefix,head,synced,files FROM lab_git_reference WHERE project=@0
+        """,r=>basis with {Branch=r.GetString(0),Prefix=r.GetString(1),Head=r.GetString(2),
+             Synced=r.GetString(3),Files=r.GetInt32(4),PreviousHead=r.GetString(2)==basis.Head?"":basis.Head},
+             basis.Id).SingleOrDefault();
+
+    internal ProjectInfo WorkspaceProject(string project,bool comparison=false)=>Read(s=>{
+        var main=MainProject(s,project);
+        return comparison?(Reference(s,main)??throw new InvalidOperationException("请先选择对照分支。")):main;
+    });
+
+    internal ProjectInfo RememberReference(ProjectInfo basis,string branch,string prefix,string commit,int files,string previous)=>Write(s=>{
+        var main=MainProject(s,basis.Id);
+        if(main.Head==""||main.Head!=basis.Head||main.Repo!=basis.Repo||main.Branch!=basis.Branch||
+            (Reference(s,main)?.Head??"")!=previous)
+            throw new InvalidOperationException("同步期间项目或对照分支已更新，请重新打开后再试。");
+        if(string.IsNullOrWhiteSpace(branch)||branch==main.Branch||branch.Length>150||SensitiveText.Detected(branch))
+            throw new ArgumentException("请另选一个可读的分支。");
+        ValidateSnapshot(prefix,commit,files);
+        s.Run("""
+            INSERT OR REPLACE INTO lab_git_reference(project,branch,prefix,head,synced,files)
+            VALUES(@0,@1,@2,@3,@4,@5)
+            """,main.Id,branch,prefix,commit,Now(),files);
+        return Reference(s,main)!;
+    });
+
+    static void ValidateSnapshot(string prefix,string commit,int files)
+    {
+        if(!Regex.IsMatch(commit,@"\A[a-f0-9]{40}(?:[a-f0-9]{24})?\z")||files<0||
+            prefix.Length>320||prefix.Contains('\\')||prefix.StartsWith('/')||
+            prefix.Split('/').Any(x=>x is "." or "..")||prefix.Any(char.IsControl)||SensitiveText.Detected(prefix))
+            throw new ArgumentException("请核对项目目录和提交。");
+    }
 
     internal object RememberProjectRepository(string project, string repo, string branch, string prefix,
         string commit, int files, string? expectedHead=null) => Write(s=>{
-        if(!Regex.IsMatch(commit,@"\A[a-f0-9]{40}(?:[a-f0-9]{24})?\z") || files<0 ||
-            prefix.Length>320 || prefix.Contains('\\') || prefix.StartsWith('/') ||
-            prefix.Split('/').Any(x=>x is "." or "..") || prefix.Any(char.IsControl) || SensitiveText.Detected(prefix))
-            throw new ArgumentException("请核对项目目录和提交。");
+        ValidateSnapshot(prefix,commit,files);
         var prior=Projects(s).FirstOrDefault(p=>p.Id==Slug(project))??throw new InvalidOperationException("项目已变更。");
         if(expectedHead!=null&&prior.Head!=expectedHead)
             throw new InvalidOperationException("同步期间已经切换提交，请重新打开项目。");
-        if(prior.Head==""||!String.Equals(prior.Repo,repo,StringComparison.OrdinalIgnoreCase)||prior.Branch!=branch)
+        if(prior.Head==""||!String.Equals(prior.Repo,repo,StringComparison.OrdinalIgnoreCase)||prior.Branch!=branch){
             s.Run("DELETE FROM lab_git_base WHERE project=@0",project);
+            s.Run("DELETE FROM lab_git_reference WHERE project=@0",project);
+        }
         else if(prior.Head!=commit)
             s.Run("INSERT OR REPLACE INTO lab_git_base(project,previous) VALUES(@0,@1)",project,prior.Head);
         Expect(s.Run("""

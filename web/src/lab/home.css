@@ -139,7 +139,19 @@ html:not([data-tabbed]) .labLogo:focus-visible{outline:none}
 .labCompose:hover{border-color:var(--lift);color:var(--text)}
 .labCompose:hover i{background:var(--solid);color:var(--on-solid);transform:rotate(12deg)}
 .labNote{position:relative;justify-content:flex-start;gap:13px;text-align:left;width:100%;padding:clamp(9px,1.12vh,16px) 0;border-top:1px solid var(--hair);border-radius:0}
-.labCompose+.labNote{border-color:transparent}
+.labComposeBox{display:flex;align-items:center;gap:9px;min-width:0}
+.labComposeBox+.labNote{border-color:transparent}
+.labComposeBox .labCompose{min-width:0;flex:1;white-space:nowrap}
+.labComposeBox>.resumeJump{align-self:stretch;gap:7px;white-space:nowrap;font-size:13px;background:var(--lab-list);
+ border:1px solid var(--line);border-radius:12px;padding:0 13px;margin:19px 0 8px;color:var(--sub)}
+.resumeJump>svg{color:var(--lab-ink);width:16px;height:16px;transition:transform .22s var(--rise)}
+.resumeJump:hover{border-color:var(--lift);color:var(--text)}
+.resumeJump:hover>svg{transform:rotate(28deg)}
+@media(max-width:1100px){
+ .labComposeBox .labCompose{gap:6px;font-size:13px;padding-left:10px}
+ .labComposeBox>.resumeJump{padding:0 9px;gap:5px}
+}
+@media(max-width:960px){.labComposeBox .labCompose>i{display:none}}
 .labGlyph,.draftPaper{display:grid;place-items:center;color:var(--lab-ink);background:color-mix(in srgb,currentColor 8%,transparent);border-radius:11px;width:34px;height:34px;flex:none}
 .labNote.proposal .labGlyph,.labNote.task .labGlyph{color:var(--lab-color)}
 .labNote.task .labGlyph{background:none}
@@ -206,7 +218,7 @@ html:not([data-tabbed]) .labLogo:focus-visible{outline:none}
  .labHeading{margin-bottom:5px}
  .labPaper{min-height:66px;padding:9px 0}
  .labPaper .folio{width:34px;height:44px}
- .labCompose{height:40px;margin:12px 0 5px}
+ .labCompose,.labComposeBox>.resumeJump{height:40px;margin:12px 0 5px}
  .labNote{padding:8px 0}
  .labMap{bottom:7px}
  .labDraft{margin-top:5px;padding-block:7px}
@@ -230,7 +242,7 @@ html:not([data-tabbed]) .labLogo:focus-visible{outline:none}
  .labNote:nth-of-type(n+4){display:none}
  .labHeading{margin-bottom:2px}
  .labFoot{margin-top:3px}
- .labCompose{margin:6px 0 4px}
+ .labCompose,.labComposeBox>.resumeJump{margin:6px 0 4px}
  .labDraft{padding-block:6px}
  .labAbs em,.labNote small{margin-top:2px}
  .labColumns .labSwitch button{font-size:12px}
@@ -250,3 +262,7 @@ html:not([data-tabbed]) .labLogo:focus-visible{outline:none}
 .inboxJump i{display:block;width:6px;height:6px;background:var(--lab-color);border-radius:50%;box-shadow:0 0 9px color-mix(in srgb,var(--lab-color),transparent 60%)}
 @media(max-width:1170px){.labFrame .labHandoff .labSwitch button{padding-inline:8px;font-size:12px}}
 @media(max-width:990px){.labFrame .labHandoff .labSwitch button{padding-inline:5px}}
+
+.labFoot>.suppOpen{font-size:13px;gap:6px;padding:6px 8px}
+.labFoot>.suppOpen svg{width:15px;height:15px}
+.labFoot>.suppOpen code{color:var(--sub);font-size:11.5px}

@@ -1,3 +1,4 @@
+import {BranchChooser,BranchTabs} from './Branches'
 import {useDeferredValue,useEffect,useMemo,useRef,useState} from 'react'
 import {AlertTriangle,ArrowRight,Check,ChevronRight,CloudOff,ExternalLink,FileCode2,FileText,FolderGit2,GitBranch,GitCommitHorizontal,Github,Link2,Loader2,LockKeyhole,RefreshCw,Settings2,Unlink,X} from 'lucide-react'
 import {Button} from '../ui'
@@ -49,34 +50,71 @@ export function RepositoryConnect(){
 const cache=new Map<string,Tree>()
 const treeKey=(p:Project)=>[p.id,p.repo,p.branch,p.head].join(' ')
 export function RepoBrowser(){
- const {active:project,refresh,show}=useDesk()
- const p=project!
- const [tree,view]=useState<Tree|undefined>(()=>cache.get(treeKey(p)))
- const [scope,narrow]=useState(!!p.prefix),[q,query]=useState(''),[limit,more]=useState(72)
+ const {active,revision}=useDesk()
+ const main=active!
+ const [ref,update]=useState<Project>(),[other,select]=useState(false),[chooser,choose]=useState(false)
+ useEffect(()=>{
+   let present=true
+   lab<{project:Project|null}>('reference',{project:main.id}).then(r=>{
+     if(!present)return
+     update(r.project||undefined)
+     if(!r.project)select(false)
+   }).catch(e=>{if(present)notify(explain(e))})
+   return ()=>{present=false}
+ },[main.id,main.head,revision])
+ const apply=(side?:Project)=>{update(side);select(!!side);choose(false)}
+ if(chooser)return <BranchChooser main={main} reference={ref} done={apply} leave={()=>choose(false)}/>
+ const selected=other&&ref?ref:main
+ return <ProjectFiles key={treeKey(main)} main={main} p={selected} reference={ref} select={select}
+    configure={()=>choose(true)} applied={apply}/>
+}
+function ProjectFiles({main,p,reference,select,configure,applied}:{main:Project;p:Project;reference?:Project;
+ select:(v:boolean)=>void;configure:()=>void;applied:(p:Project)=>void}){
+ const {refresh,show}=useDesk()
+ const side=p===reference
+ const source={project:main.id,reference:side,basis:main.head}
+ const [index,view]=useState<Tree|undefined>(()=>cache.get(treeKey(p)))
+ const tree=index?.commit===p.head&&index.repo===p.repo&&index.branch===p.branch?index:cache.get(treeKey(p))
+ const [scope,narrow]=useState(!!p.prefix),[q,query]=useState(''),[limit,more]=useState(18)
  const [file,open]=useState<{data:Preview;line:number}>(),[loading,wait]=useState('')
  const [changes,track]=useState<Changes>(),[pair,compare]=useState<SnapshotPair>()
  const filtered=changes&&changes.head===p.head&&changes.previous===p.previousHead?changes:undefined
+ const inScope=useMemo(()=>filtered?.entries.filter(x=>x.path.startsWith(p.prefix)).length||0,[filtered,p.prefix])
  const delta=useMemo(()=>new Map(filtered?.entries.map(x=>[x.path,x.status])),[filtered])
- const {busy,run,error}=useAction()
+ const {busy,run,error,report}=useAction()
  const job=useRef<{cancel:()=>Promise<unknown>}>(undefined)
  const key=useDeferredValue(q.trim().toLowerCase())
  const rows=useMemo(()=>(filtered?[...delta.keys()]:tree?.paths||[]).filter(path=>
     (!scope||path.startsWith(p.prefix))&&(!key||path.toLowerCase().includes(key))),[tree,p.prefix,scope,key,delta,filtered])
- useEffect(()=>{more(72)},[key,scope,filtered])
+ useEffect(()=>{
+   more(18)
+   if(rows.length<=18)return
+   const timer=window.setTimeout(()=>more(prev=>Math.max(prev,72)),220)
+   return ()=>window.clearTimeout(timer)
+ },[rows])
+ function tab(next:boolean){
+   if(next===side||busy)return
+   const to=next?reference:main
+   if(!to)return
+   track(undefined);query('');report('');more(18)
+   narrow(!!to.prefix);view(cache.get(treeKey(to)));select(next)
+ }
  function browse(update=false){
    void run(async()=>{
     try{
       if(update){
         track(undefined)
         wait('sync')
-        const s=start<Project>('projectRepository',{project:p.id,repo:p.repo,branch:p.branch,prefix:p.prefix})
+        const s=start<Project>('projectRepository',{...source,repo:p.repo,branch:p.branch,prefix:p.prefix,previous:reference?.head||''})
         job.current=s
         const after=await s.promise
-        await refresh()
+        if(side)applied(after)
+        else await refresh()
         notify(after.head===p.head?'已是该分支最新提交':'已读取提交 '+after.head.slice(0,8))
+        if(!side&&after.head!==p.head)return
       }
       wait('tree')
-      const t=start<{project:Project;tree:Tree}>('projectTree',{project:p.id})
+      const t=start<{project:Project;tree:Tree}>('projectTree',source)
       job.current=t
       const res=await t.promise
       if(cache.size>=4)cache.delete(cache.keys().next().value!)
@@ -86,15 +124,15 @@ export function RepoBrowser(){
    })
  }
  useEffect(()=>{
-   if(!tree||tree.commit!==p.head)browse()
-   return ()=>{void job.current?.cancel()}
- },[])
+   if(!tree)browse()
+ },[side,p.branch,p.head])
+ useEffect(()=>()=>{void job.current?.cancel()},[])
  function difference(){
    if(filtered){track(undefined);return}
    void run(async()=>{
      try{
        wait('diff')
-       const op=start<Changes>('projectChanges',{project:p.id,head:p.head})
+       const op=start<Changes>('projectChanges',{...source,head:p.head})
        job.current=op
        track(await op.promise)
      }finally{wait('');job.current=undefined}
@@ -106,7 +144,7 @@ export function RepoBrowser(){
    wait(path)
    const kind=delta.get(path)
    const read=(commit:string)=>{
-      const op=start<Preview>('projectFile',{project:p.id,head:tree.commit,commit,path})
+      const op=start<Preview>('projectFile',{...source,head:tree.commit,commit,path})
       job.current=op
       return op.promise
    }
@@ -133,16 +171,18 @@ export function RepoBrowser(){
  }
  const link='https://github.com/'+p.repo+'/tree/'+(tree?.commit||p.head)+(scope&&p.prefix?'/'+p.prefix.split('/').map(encodeURIComponent).join('/'):'')
  return <Sheet title="GitHub 资料" wide actions={<>
-  <Button label="连接设置" onClick={()=>show({view:'connect'})}><Settings2/></Button>
+  <Button label="管理对照分支" disabled={busy} onClick={configure}><GitBranch/></Button>
+  <Button label="连接设置" disabled={busy} onClick={()=>show({view:'connect'})}><Settings2/></Button>
   <Button disabled={busy} label="从 GitHub 更新提交" onClick={()=>browse(true)}><RefreshCw className={loading==='sync'?'spin':''}/></Button>
  </>} foot={<>
     <LockKeyhole/><small>仅本机读取 · 摘录可回到原始提交</small><div className="space"/>
     {busy&&job.current?<button className="secondary" onClick={()=>job.current?.cancel()}><X/>停止</button>:
      <button className="secondary" onClick={()=>call('link',{url:link})}><ExternalLink/>访问 GitHub</button>}
  </>}>
-   <div className="labRepo">
-    <strong><Github/>{p.repo}</strong>
-    <div className="labInline"><GitBranch/>{p.branch||'默认分支'} <GitCommitHorizontal/>{(tree?.commit||p.head).slice(0,10)} <small>{age(p.synced)}同步</small></div>
+   <div className="labRepo branchInfo">
+    <strong><Github/>{p.repo}<small>{age(p.synced)}同步</small></strong>
+    <BranchTabs main={main} reference={reference} active={side} select={tab} configure={configure} disabled={busy}/>
+    {side&&<p>{p.previousHead?'可对比项目分支与当前对照分支的可读文件。':'两个分支目前指向同一个提交。'}</p>}
    </div>
    <Finder value={q} onChange={query} label="按文件名或路径搜索"/>
    <div className="labInline labPath">
@@ -150,15 +190,19 @@ export function RepoBrowser(){
     <div className="space"/>
     {p.previousHead&&<button className="snapPick" disabled={busy} onClick={difference} aria-pressed={!!filtered}
        title="仅在本地对比两次文件清单，点开已修改文件时才读取两版内容">
-       {loading==='diff'?<Loader2 className="spin"/>:<GitCommitHorizontal/>}只看变化</button>}
+       {loading==='diff'?<Loader2 className="spin"/>:<GitCommitHorizontal/>}{side?'对比分支':'只看变化'}</button>}
     <small>{rows.length.toLocaleString()} 个文件</small>
    </div>
    {error}
-   {filtered&&<div className="labInline snapRevision">{filtered.previous.slice(0,8)}<ArrowRight/>{filtered.head.slice(0,8)}<small>点开修改项时读取两个版本</small></div>}
+   {filtered&&<div className="labInline snapRevision">{filtered.previous.slice(0,8)}<ArrowRight/>{filtered.head.slice(0,8)}<small>{side?'项目 → 对照':'上次 → 当前'} · 点开修改项时读取两个版本</small></div>}
+   {filtered&&p.prefix&&<div className="scopeChange">
+     {filtered.truncated?'已核实的差异中，':''}整个仓库有 <b>{filtered.entries.length}</b> 项可读文件差异，优先目录有 <b>{inScope}</b> 项。
+     {scope&&filtered.entries.length>inScope&&<button onClick={()=>{query('');narrow(false)}}>看整个仓库</button>}
+   </div>}
    {filtered?.truncated&&<p className="labHint">一侧清单不完整，只显示可以证实的增删和修改。</p>}
    {!filtered&&tree?.truncated&&<p className="labHint">目录较大，这里只列出部分可读文件。</p>}
    {loading==='sync'&&<p className="labHint"><Loader2 className="spin"/>正在从远端更新目录。现有提交会保留到更新成功。</p>}
-   {!tree&&busy?<Busy/>:!rows.length?<Blank>{filtered&&!key?'两次同步间没有发现可确认的文件变化。':'没有匹配的文本文件'}</Blank>:<div className="labRows gitRows">
+   {!tree&&busy?<Busy/>:!rows.length?<Blank>{filtered&&!key?(scope?'优先目录内没有可确认的差异。':'两份清单之间没有可确认的差异。'):'没有匹配的文本文件'}</Blank>:<div className="labRows gitRows">
     {rows.slice(0,limit).map(path=>{
       const text=scope?path.slice(p.prefix.length):path
       const k=text.lastIndexOf('/')
@@ -172,7 +216,7 @@ export function RepoBrowser(){
     })}
     {limit<rows.length&&<button className="labMore" onClick={()=>more(limit+100)}>再显示 100 项</button>}
    </div>}
-   {pair&&!file&&<SnapshotDiff pair={pair} close={()=>compare(undefined)} pick={(data,line)=>open({data,line})}/>}
+   {pair&&!file&&<SnapshotDiff pair={pair} branches={side} close={()=>compare(undefined)} pick={(data,line)=>open({data,line})}/>}
    {file&&tree&&<ExtractDialog workspace tree={{...tree,commit:file.data.commit}} file={file.data} initial={file.line} close={()=>open(undefined)} add={save}
      ask={m=>show({view:'capture',seed:{kind:'question',localOnly:true,link:m.link,quote:m.text,
        title:('核对 '+file.data.path+' · '+m.range).slice(0,196),

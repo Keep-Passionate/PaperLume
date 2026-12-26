@@ -254,6 +254,7 @@ export default function Relations({papers:library,focus,set,open,startIds}:Props
   return <div className={'evidence '+(e.kind==='compare'?'paired':e.from===id?'before':'after')+(highlight===edgeId(e)?' lit':'')} key={edgeId(e)} onMouseEnter={()=>highlightEvidence(e)} onMouseLeave={()=>mark('')} onFocus={()=>highlightEvidence(e)} onBlur={()=>mark('')}>
     <div className="proofTitle"><b title={from.title}>{name(from)}</b>{e.kind==='cite'?<ArrowRight/>:<ArrowLeftRight/>}<b title={to.title}>{name(to)}</b><div className="space"/><Button label="解除关联" onClick={()=>{warn('');ask(e)}}><X/></Button></div>
     <p>{e.basis}</p>{e.quote&&<blockquote>{e.quote}</blockquote>}
+    {e.indexedQuote&&<details className="indexFragment"><summary>此处补齐了单词间距，查看索引原文</summary><blockquote>{e.indexedQuote}</blockquote></details>}
     <div className="proofActions"><small>{readOrigin(e)}</small>
     {!!e.page&&from.hasPdf&&<button className="pageProof" title={'返回 '+name(from)+' 的 PDF 核对'} onClick={()=>open(from,e.page)}>第 {e.page} 页<ArrowUpRight/></button>}
     <div className="space"/><button className="link" onClick={()=>step(other.id)}>转到此文<ChevronRight/></button></div>

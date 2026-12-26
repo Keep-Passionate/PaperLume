@@ -42,3 +42,29 @@ dialog.labSheet:has(.resourceViewer) .labSheetBar .labOption{flex:none}
 .gitViewer .gitActions{display:flex;gap:10px;align-items:stretch}
 .gitViewer .gitActions>button{flex:1;min-width:0;white-space:nowrap}
 .labSheet .labCodeQuote{font-family:Consolas,"Microsoft YaHei UI",monospace;font-size:13px;white-space:pre;tab-size:4}
+
+.suppFilter label,.suppFilter>div,.suppResults header,.suppResults header span,.suppResults footer,.suppResults .suppTitle{display:flex;align-items:center;gap:8px}
+.suppFilter label{background:var(--mild);padding:3px 13px;border-radius:10px;border:1px solid var(--line)}
+.suppFilter label:focus-within{border-color:var(--accent)}
+.suppFilter label svg{width:17px;height:17px;color:var(--muted)}
+.suppFilter label input{width:100%;padding:10px 0;border:0!important;background:none;outline:0;box-shadow:none!important}
+.suppFilter>div{flex-wrap:wrap;gap:4px;margin-top:13px}
+.suppFilter button{height:31px;font-size:12px;color:var(--sub);padding:0 11px}
+.suppFilter button[aria-pressed=true]{background:var(--solid);color:var(--on-solid)}
+.suppFilter button:hover:not([aria-pressed=true]){background:var(--soft)}
+.suppResults article:nth-child(n+5){content-visibility:auto;contain-intrinsic-block-size:auto 226px}
+.suppResults article{padding:20px 2px;border-bottom:1px solid var(--hair)}
+.suppResults article:first-child{padding-top:7px}
+.suppResults header{color:var(--sub);font:12px/1.4 var(--titleFace)}
+.suppResults header i{width:3px;height:3px;border-radius:100%;background:var(--muted)}
+.suppResults header span{color:var(--link);font-weight:580}
+.suppResults header code,.suppResults header small{font:12px var(--numeric);color:var(--muted)}
+.suppResults header svg,.suppResults .suppTitle svg{width:16px;height:16px;flex:none}
+.suppResults .suppTitle{margin:11px 0 7px;padding:0;text-align:left;font:570 19px/1.5 var(--editorial);white-space:normal;overflow-wrap:anywhere}
+.suppResults .suppTitle svg{color:var(--muted);transition:transform .18s}
+.suppResults .suppTitle:hover{color:var(--link)}
+.suppResults .suppTitle:hover svg{transform:translate(2px,-2px)}
+.suppResults p{font-size:14px;color:var(--sub);line-height:1.82;user-select:text;white-space:pre-wrap;margin:0;overflow-wrap:anywhere}
+.suppResults footer{margin:12px 0 0}
+.suppResults footer .labOption:first-child{background:var(--soft);color:var(--text)}
+.suppResults footer .labOption:first-child:hover{background:var(--hover)}

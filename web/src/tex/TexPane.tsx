@@ -1,5 +1,5 @@
 import {type RefObject,memo,useContext,useDeferredValue,useEffect,useMemo,useRef,useState} from 'react'
-import {ImagePlus,ArrowDownToLine,ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,Braces,Check,ChevronDown,ChevronLeft,ChevronRight,CircleAlert,ClipboardCopy,Code2,Copy,Download,ExternalLink,FileCode2,FileText,FileUp,FolderOpen,HelpCircle,LibraryBig,Loader2,Maximize2,Minimize2,Minus,MoreHorizontal,PenLine,Play,Plus,RefreshCw,RotateCcw,Search,Square,Table2,X,ZoomIn,ZoomOut} from 'lucide-react'
+import {ListChecks,Columns2,LocateFixed,ImagePlus,ArrowDownToLine,ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,Braces,Check,ChevronDown,ChevronLeft,ChevronRight,CircleAlert,ClipboardCopy,Code2,Copy,Download,ExternalLink,FileCode2,FileText,FileUp,FolderOpen,HelpCircle,LibraryBig,Loader2,Maximize2,Minimize2,Minus,MoreHorizontal,PenLine,Play,Plus,RefreshCw,RotateCcw,Search,Square,Table2,X,ZoomIn,ZoomOut} from 'lucide-react'
 import {Reading} from '../catalog'
 import {Button,Menu,Modal} from '../ui'
 import {call,copy,explain,notify,start,useStable,useEvent} from '../bridge'
@@ -15,9 +15,11 @@ import type {Prefix,Completion} from './complete'
 import {InsertFigure} from './InsertFigure'
 import {AddBib} from './AddBib'
 import {citeInText,typeset,originOf,references,type ArticleText} from './article'
+import {Checks} from './ManuscriptChecks'
+import {proofTarget,sourceTarget,type Spot,type Mark} from './proof'
 import './tex.css'
 
-type Status={ok:boolean;token:string;passes:number;ms:number;line:number;error:string;detail:string;warnings:string[];cached:boolean}
+type Status={spots?:Spot[];issues?:{line:number;label:string}[];ok:boolean;token:string;passes:number;ms:number;line:number;error:string;detail:string;warnings:string[];cached:boolean}
 type Snapshot={result:Status;source:ArticleText}
 type Props={d:Draft;editor:Editor;papers:Paper[];active?:Section;hidden:boolean
  source:RefObject<HTMLTextAreaElement|null>;apply:(p:Prefix,it:Completion)=>void
@@ -25,12 +27,46 @@ type Props={d:Draft;editor:Editor;papers:Paper[];active?:Section;hidden:boolean
 }
 const clear=()=>{}
 const noNotes:never[]=[]
-const Proof=memo(function Proof({snapshot}:{snapshot:Snapshot}){
+const Proof=memo(function Proof({snapshot,here,locate,stale}:{snapshot:Snapshot;here:()=>Mark|undefined;locate:(line:number)=>void;stale:boolean}){
  const [at,page]=useState(1),[count,size]=useState(0),[zoom,scale]=useState<'width'|number>('width')
  const doc=useRef<PdfHandle>(null)
  const result=snapshot.result
- return <div className="typeProof">
-  <PdfView ref={doc} notes={noNotes} initialPage={1}
+ const [cue,point]=useState<Mark>()
+ const indexed=!!result.spots?.length
+ useEffect(()=>{
+    if(!cue)return
+    const timer=setTimeout(()=>point(undefined),3000)
+    return ()=>clearTimeout(timer)
+ },[cue])
+ const show=useStable(()=>{
+    const mark=here()
+    if(mark){doc.current?.goTo(mark.page,mark.rects[0]);point(mark)}
+ })
+ useEffect(()=>{
+   if(!indexed||stale)return
+   const hotkey=(e:KeyboardEvent)=>{
+      if(e.key==='F4'&&!e.altKey&&!e.isComposing&&!document.querySelector('dialog[open]')&&document.activeElement?.closest('.writer, .writingDesk, .typePanel, textarea')){
+         e.preventDefault();show()
+      }
+   }
+   window.addEventListener('keydown',hotkey)
+   return ()=>window.removeEventListener('keydown',hotkey)
+ },[show,indexed,stale])
+ return <div className="typeProof" onClickCapture={e=>{
+    if(!e.ctrlKey||e.button!==0||!result.spots)return
+    const sheet=(e.target as HTMLElement).closest<HTMLElement>('.pl-sheet')
+    if(!sheet)return
+    const b=sheet.getBoundingClientRect()
+    const line=proofTarget(snapshot.source.origins,result.spots,Number(sheet.dataset.page),(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height)
+    e.preventDefault();e.stopPropagation()
+    if(line){
+      const pos=originOf(snapshot.source.origins,line)
+      if(pos&&!stale)point(sourceTarget(snapshot.source.origins,result.spots,pos.id,pos.row))
+      locate(line)
+    }
+    else notify('这里没有对应的正文行。请按住 Ctrl 点击文字。')
+ }}>
+  <PdfView ref={doc} cue={stale?undefined:cue} notes={noNotes} initialPage={1}
    url={'https://proof.paperlume.invalid/'+result.token+'.pdf'} zoom={zoom}
    onPage={page} onReady={info=>size(info.pages)} onSelect={clear} onNote={clear}
    onError={notify} onScan={clear} onZoom={scale}/>
@@ -38,7 +74,8 @@ const Proof=memo(function Proof({snapshot}:{snapshot:Snapshot}){
     <Button label="上一页排版稿" disabled={at<=1} onClick={()=>doc.current?.goTo(at-1)}><ChevronLeft/></Button>
     <span>{at} / {count||'…'}</span>
     <Button label="下一页排版稿" disabled={at>=count} onClick={()=>doc.current?.goTo(at+1)}><ChevronRight/></Button>
-    <div className="space"/><span>{result.cached?'缓存':result.passes+' 遍 · '+(result.ms/1000).toFixed(1)+' s'}</span>
+    {indexed&&<button aria-label="定位光标所在行" className="mapSource" title="F4 在 PDF 中定位光标所在行。按 Ctrl 点击 PDF 正文可回到源码。" disabled={stale} onClick={show}><LocateFixed/><span>定位</span></button>}
+    <div className="space"/><span className="passTiming">{result.cached?'缓存':result.passes+' 遍 · '+(result.ms/1000).toFixed(1)+' s'}</span>
     <Button label="缩小排版稿" onClick={()=>scale(Math.max(.35,(zoom==='width'?.75:zoom)-.13))}><Minus/></Button>
     <button className="proofZoom" title="适应宽度" onClick={()=>scale('width')}>{zoom==='width'?'适宽':Math.round(zoom*100)+'%'}</button>
     <Button label="放大排版稿" onClick={()=>scale(Math.min(3,(zoom==='width'?.75:zoom)+.13))}><Plus/></Button>
@@ -90,7 +127,7 @@ const templates=[
 export default function TexPane({d,editor,papers,active,hidden,insert,jump,close,source,apply}:Props){
  const {catalog}=useContext(Reading)
  const workspace=useDesk()
- const [mode,switchTo]=useState<'quick'|'proof'|'refs'>('quick'),[help,guide]=useState(false)
+ const [mode,switchTo]=useState<'quick'|'proof'|'refs'|'checks'>('quick'),[help,guide]=useState(false)
  const [focus,target]=useState<string|null>('')
  const projectIndex=useMemo(()=>new Set(workspace.projectPapers.map(p=>p.id)),[workspace.projectPapers])
  const [picture,choosePicture]=useState<{id:string;section:string;file?:File;clipboard?:boolean}>()
@@ -117,12 +154,14 @@ export default function TexPane({d,editor,papers,active,hidden,insert,jump,close
  const mounted=useRef(true)
  const deferred=useDeferredValue(d)
  const refs=useMemo(()=>references(deferred,papers,catalog),[deferred.sections,deferred.localRefs,deferred.citations,deferred.bibOrder,papers,catalog])
- const [stale,mark]=useState(false)
+ const [outdated,mark]=useState(false)
+ const layout=d.texLayout==='double'?'double':'single'
+ const stale=outdated||proof?.source.layout!==layout
  useEffect(()=>{
    if(!proof)return
    const job=requestIdleCallback(()=>{mark(proof.source.body!==typeset(deferred,papers,catalog).body)},{timeout:720})
    return ()=>cancelIdleCallback(job)
- },[proof,deferred.title,deferred.byline,deferred.sections,deferred.citations,deferred.localRefs,papers,catalog])
+ },[proof,deferred.title,deferred.byline,deferred.bibOrder,deferred.sections,deferred.citations,deferred.localRefs,papers,catalog])
  useEffect(()=>{
    mounted.current=true
    void call<{available:boolean}>('texInfo').then(v=>detected(v.available)).catch(()=>detected(false))
@@ -134,7 +173,7 @@ export default function TexPane({d,editor,papers,active,hidden,insert,jump,close
    fail(undefined)
    const source=typeset(d,papers,catalog)
    if(!source.origins.length){notify('请先在章节中写入正文。');return}
-   const job=start<Status>('texCompile',{body:source.body})
+   const job=start<Status>('texCompile',{body:source.body,layout:source.layout})
    task.current=job
    running(-1)
    try{
@@ -158,9 +197,9 @@ export default function TexPane({d,editor,papers,active,hidden,insert,jump,close
  async function save(format:'pdf'|'tex'|'zip'|'bib'){
    const src=typeset(d,papers,catalog)
    if(format==='bib'&&!src.bib){notify('当前稿件还没有可导出的已匹配引用。');return}
-   if(format==='pdf'&&src.body!==proof?.source.body){notify('正文已变化，请先重新编译。');mark(true);return}
+   if(format==='pdf'&&(src.body!==proof?.source.body||src.layout!==proof.source.layout)){notify('正文或版式已变化，请先重新编译。');mark(true);return}
    if(format==='tex'&&src.body.includes('\\includegraphics'))notify('单个 .tex 只含源码。如需插图，请同时导出源码包。')
-   if(await call('texSave',format==='pdf'?{format,token:proof!.result.token}:{format,body:src.body,bib:src.bib}))notify('已保存 '+format.toUpperCase())
+   if(await call('texSave',format==='pdf'?{format,token:proof!.result.token}:{format,layout:src.layout,body:src.body,bib:src.bib}))notify('已保存 '+format.toUpperCase())
  }
  async function loadFile(){
    const selected=await call<{title:string;text:string}|null>('texOpen')
@@ -179,6 +218,26 @@ export default function TexPane({d,editor,papers,active,hidden,insert,jump,close
  const location=error?originOf(error.source.origins,error.result.line):null
  const pick=useStable((r:LocalRef)=>{insert('\\cite{'+r.key+'}',r);switchTo('quick')})
  const scroll=useStable(jump)
+ const matchProof=useStable(()=>{
+    if(!proof||stale||typeset(d,papers,catalog).body!==proof.source.body){
+      notify('正文或版式已修改。重新编译后即可定位。')
+      return false
+    }
+    return true
+ })
+ const here=useStable(()=>{
+    if(!proof||!matchProof())return
+    const field=source.current
+    if(!field||!active){notify('请先在左侧章节的正文中放置光标。');return}
+    const mark=sourceTarget(proof.source.origins,proof.result.spots||[],active.id,field.value.slice(0,field.selectionStart).split('\n').length)
+    if(!mark)notify('这行没有可定位的 PDF 正文。请试试附近的段落。')
+    return mark
+ })
+ const locate=useStable((line:number)=>{
+   if(!proof||!matchProof())return
+   const pos=originOf(proof.source.origins,line)
+   if(pos)scroll(pos.id,pos.row)
+ })
 
  return <aside className="typePanel" onDragOver={e=>{
    if(active&&!hidden&&e.dataTransfer.types.includes('Files')&&Array.from(e.dataTransfer.items).some(f=>f.type==='image/png'||f.type==='image/jpeg')){
@@ -196,6 +255,9 @@ export default function TexPane({d,editor,papers,active,hidden,insert,jump,close
     <button aria-pressed={mode==='quick'} onClick={()=>switchTo('quick')}>预览</button>
     <button aria-pressed={mode==='proof'} onClick={()=>switchTo('proof')}>PDF</button>
     <button aria-pressed={mode==='refs'} onClick={()=>lookup()}>引用</button>
+    <button className="checkEntry" aria-label="整稿检查" title="检查引用、图表、公式和版心" aria-pressed={mode==='checks'} onClick={()=>switchTo('checks')}><ListChecks/><span>检查</span>
+      {(!!refs.missing.length||!stale&&!!proof?.result.issues?.length)&&<i/>}
+    </button>
    </div>
    <div className="space"/>
    {pass?<button className="secondary typeRun" onClick={()=>task.current?.cancel()} title="停止编译"><Loader2 className="spin"/>{pass>0?'第 '+pass+' 遍':'准备中'}<Square/></button>:
@@ -220,8 +282,14 @@ export default function TexPane({d,editor,papers,active,hidden,insert,jump,close
    <button className="texLink" disabled={!active} onClick={()=>{insert(templates[4][1]);switchTo('quick')}}><Table2/>表格</button>
    <button className="texLink" disabled={!active} onClick={()=>active&&choosePicture({id:d.id,section:active.id})}><ImagePlus/>插图</button>
    <div className="space"/>
-   {mode==='proof'&&proof?<button className="texLink" onClick={()=>save('pdf')} disabled={stale}><Download/>保存</button>
-    :<button title="查看署名和编译说明" className="texLink" onClick={()=>guide(true)}><HelpCircle/>{engine===false?'缺少引擎':'XeLaTeX'}</button>}
+   <Menu label="论文版式" cls="texLink" trigger={<>{layout==='double'?<Columns2/>:<FileText/>}{layout==='double'?'双栏':'单栏'}<ChevronDown/></>}>{()=> <>
+     {(['single','double'] as const).map(key=><button key={key} aria-pressed={layout===key} disabled={!!pass} onClick={()=>{
+       if(layout!==key)editor.edit({texLayout:key},'更换版式前')
+     }}>{key==='single'?<FileText/>:<Columns2/>}{key==='single'?'单栏 · 11 pt':'双栏 · 10 pt'}{layout===key&&<Check/>}</button>)}
+     <hr/>
+     <button onClick={()=>guide(true)}><HelpCircle/>{engine===false?'未检测到 XeLaTeX':'XeLaTeX 排版说明'}</button>
+   </>}</Menu>
+   {mode==='proof'&&proof&&<button className="texLink" onClick={()=>save('pdf')} disabled={stale}><Download/>保存</button>}
   </div>
   {error&&<div className="typeWarning" role="alert">
     <button onClick={()=>{
@@ -234,11 +302,14 @@ export default function TexPane({d,editor,papers,active,hidden,insert,jump,close
   {mode==='quick'?<Live source={source} key={active?.id||'brief'} title={d.title} author={d.byline||''} order={refs.order} numbers={refs.numbers}
     active={active} jump={scroll} lookup={lookup}/>:
    mode==='refs'?<ReferenceList key={focus} focus={focus} bib={openBib} active={!!active} refs={refs} pick={pick}/>:
-   proof?<>{stale&&<p className="typeWarning">当前显示上次的 PDF。正文已变动，请重新编译。</p>}
-    {!!proof.result.warnings.length&&<p className="typeWarning">{proof.result.warnings.join(' ')}</p>}
-    <Proof key={proof.result.token} snapshot={proof}/></>:
+   mode==='checks'?<Checks sections={deferred.sections} missing={refs.missing} jump={scroll} lookup={lookup} stale={stale}
+      proof={proof?{origins:proof.source.origins,issues:proof.result.issues}:undefined} choose={()=>switchTo('proof')}/>:
+   proof?<>{stale&&<p className="typeWarning">上次的 PDF 与当前正文或版式不同，请重新编译。</p>}
+    {!stale&&!!proof.result.warnings.length&&<p className="typeWarning">{proof.result.warnings.join(' ')}
+       <button className="texLink" onClick={()=>switchTo('checks')}>整稿检查</button></p>}
+    <Proof key={proof.result.token} snapshot={proof} locate={locate} here={here} stale={stale||hidden}/></>:
     <div className="typeIntro"><FileText/><b>编译整篇稿件</b>
-     <span>将合并已写章节和参考文献，在本机用 XeLaTeX 排版。</span>
+     <span>将合并已写章节和参考文献，在本机用 XeLaTeX 生成{layout==='double'?'双栏':'单栏'} PDF。</span>
      <button className="primary" disabled={!!pass} onClick={compile}>{pass?'本机排版中':'编译 PDF'}</button></div>}
   {help&&<Modal title="署名与 LaTeX 排版" close={()=>guide(false)}>
     <div className="wsForm texGuide">
@@ -249,7 +320,9 @@ export default function TexPane({d,editor,papers,active,hidden,insert,jump,close
      <p>输入命令开头，或按 Ctrl + / 查看补全。用 ↑ ↓ 选择，按 Tab 或 Enter 插入。也可以在正文中粘贴截图。</p>
      <p>按住 Ctrl 点击引用键或交叉引用，或把光标放在键名上按 F12，查看文献或定位标签。近期版本的 WebView2 支持源码着色，缺少题录的键名会标红。</p>
      <b>整篇编译 · Ctrl Shift B</b>
+     <p>本节预览采用连续单栏，方便逐句校对。可以为每份稿件选择单栏或双栏，编译稿与导出源码共用版式。双栏下可用 <code>figure*</code> 或 <code>table*</code> 跨栏，插图宽度跟随所在栏。</p>
      <p>使用本机 {engine?'已检测到的 ':''}XeLaTeX 和内置 article 模板。支持常用数学环境、三线表、章节与交叉引用。导入时只取正文和署名，暂不执行第三方模板、文件读取、自定义宏或外部命令。</p>
+     <p>编译后，在正文放置光标按 F4 定位 PDF。按住 Ctrl 点击 PDF 正文可跳回相应的源码行。公式、浮动图表和多行段落的位置可能落在邻近行。</p>
      <p>用“插图”添加 PNG 或 JPEG，可调整宽度和填写图注。选择源码包可以同时导出图、正文和题录。单独保存 .tex 不包含图片。</p>
      <p>正文中需显示的百分号请写作 <code>\%</code>。导出源码包含可直接编译的 main.tex，有匹配引用时附带 references.bib。</p>
      <button className="primary" onClick={()=>guide(false)}>继续写作</button>

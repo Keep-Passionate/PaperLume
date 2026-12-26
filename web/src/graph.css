@@ -219,3 +219,7 @@
  .relationTop>.menu .graphScope>svg:first-child{display:none}
  .compareList .compareTag{min-width:32px;flex-shrink:1}
 }
+
+.evidence .indexFragment{margin:8px 0 10px;font-size:12px;color:var(--sub)}
+.evidence .indexFragment summary{cursor:pointer;line-height:1.55}
+.evidence .indexFragment summary:hover{color:var(--text)}

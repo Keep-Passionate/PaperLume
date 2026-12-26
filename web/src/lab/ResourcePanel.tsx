@@ -1,5 +1,6 @@
-import {lazy,Suspense,useEffect,useRef,useState} from 'react'
-import {Archive,ArrowUpRight,BookMarked,BookOpen,Boxes,Check,Clipboard,Code2,Database,FilePlus2,FileText,Image,Link2,Loader2,Plus,Presentation,Undo2} from 'lucide-react'
+import {lazy,Suspense,useContext,useMemo,useEffect,useRef,useState} from 'react'
+import {MessagesSquare,Search,Archive,ArrowUpRight,BookMarked,BookOpen,Boxes,Check,Clipboard,Code2,Database,FilePlus2,FileText,Image,Link2,Loader2,Plus,Presentation,Undo2} from 'lucide-react'
+import {Reading,short} from '../catalog'
 import {Button,Select} from '../ui'
 import {call,copy,explain,notify} from '../bridge'
 import type {Paper} from '../types'
@@ -120,5 +121,77 @@ export function ResourcePanel({paper,focus,create=false}:{paper?:Paper;focus?:st
          </footer>
        </article>
      })}</div>
+ </Sheet>
+}
+
+import {startResources,recentResources,type Attachment} from './resourcePage'
+const ordered=['','code','data','poster','slides','appendix','other'] as const
+export function ProjectResources(){
+ const {active,projectPapers,revision,show,open}=useDesk()
+ const index=useMemo(()=>new Map(projectPapers.map(p=>[p.id,p])),[projectPapers])
+ const {catalog}=useContext(Reading)
+ const [kind,set]=useState<(typeof ordered)[number]>(''),[query,find]=useState('')
+ const [rows,load]=useState<Attachment[]|undefined>(()=>recentResources(active!.id,revision,projectPapers)?.rows?.slice(0,24)),[limit,increase]=useState(24),[end,done]=useState(false)
+ const [error,fail]=useState(''),[reading,choose]=useState<Attachment>()
+ const restore=useRef('')
+ const page=Math.floor((limit-1)/24)
+ const q=query.trim()
+ useEffect(()=>{
+   let alive=true
+   done(false);fail('')
+   const fetch=async()=>{
+     const result=await (!q&&!kind&&!page?startResources(active!.id,revision,projectPapers):lab<Attachment[]>('resources',{project:active!.id,query:q,kind,offset:page*24,limit:25}))
+     if(!alive)return
+     done(result.length<25)
+     load(prior=>page&&prior?[...prior.slice(0,page*24),...result.slice(0,24)]:result.slice(0,24))
+   }
+   const run=()=>void fetch().catch(e=>{if(alive)fail(explain(e))})
+   const handle=q&&!page?window.setTimeout(run,62):0
+   if(!handle)run()
+   return ()=>{alive=false;clearTimeout(handle)}
+ },[active?.id,revision,page,q,kind])
+ useEffect(()=>{increase(24)},[revision])
+ useEffect(()=>{
+   if(reading||!restore.current)return
+   const row=document.querySelector<HTMLElement>('[data-supplement="'+restore.current+'"]')
+   if(row){row.scrollIntoView({block:'center'});row.querySelector('button')?.focus({preventScroll:true});restore.current=''}
+ },[reading,rows])
+ const paper=reading?index.get(reading.paper):undefined
+ const back=()=>{restore.current=reading!.id;choose(undefined)}
+ if(reading&&paper&&rows?.some(r=>r.id===reading.id))return <Suspense fallback={<Sheet title="项目资料"><Busy/></Sheet>}>
+    {reading.kind==='code'?<Code paper={paper} row={reading} back={back}/>:<View paper={paper} row={reading} back={back}/>}
+ </Suspense>
+ const more=!end&&rows?.length===limit
+ return <Sheet title="项目资料" wide actions={<button className="secondary" onClick={()=>show({view:'capture',seed:{kind:'task',title:'查找项目论文的公开资料',body:'请先核对论文标题和作者，再找官方代码、数据集或补充材料。标注版本、来源链接和能核对的结论。查重后把新资料放入对应论文。'}})}><MessagesSquare/>交给 Codex</button>}>
+   <div className="suppFilter">
+     <label><Search/><input data-focus placeholder="查找论文、仓库、数据集或阅读提示" aria-label="搜索项目资料" value={query} maxLength={240}
+       onChange={e=>{increase(24);find(e.target.value)}}/></label>
+     <div>{ordered.map(k=><button key={k} aria-pressed={k===kind} onClick={()=>{increase(24);set(k)}}>{k?kinds[k]:'全部'}</button>)}</div>
+   </div>
+   {error?<p className="error">{error}</p>:!rows?<Busy/>:!rows.length?<Blank>{q||kind?'没有匹配的项目资料。':'打开一篇论文，添加代码、数据、幻灯片或附录。'}</Blank>:
+    <div className="suppResults">{rows.map(row=>{
+       const p=index.get(row.paper)
+       if(!p)return null
+       const Icon=icons[row.kind]
+       const commit=row.kind==='code'?row.url.match(pinned)?.[1]:undefined
+       const launch=()=>commit||row.pages?choose(row):void call('link',{url:row.url})
+       const action=commit?'阅读代码':row.pages?'打开附件':'查看来源'
+       return <article key={row.id} data-supplement={row.id}>
+         <header><span><Icon/>{kinds[row.kind]}</span><i/>{short(p,catalog)}
+           <div className="space"/>{commit?<code title={commit}>{commit.slice(0,9)}</code>:<small>{row.pages?row.pages+' 页':new URL(row.url).hostname}</small>}
+         </header>
+         <button className="suppTitle" onClick={launch} title={action}>{row.title}<ArrowUpRight/></button>
+         <p>{row.summary}</p>
+         <footer>
+           <button className="labOption" onClick={launch}>{action}</button>
+           {p.hasPdf&&<button className="labOption" onClick={()=>open(p)}><BookOpen/>读论文</button>}
+           <div className="space"/>
+           <Button label="复制资料链接" onClick={()=>copy(row.link)}><Link2/></Button>
+           <Button label="带资料向 Codex 提问" onClick={()=>show({view:'capture',seed:{kind:'question',paper:p.id,title:'核对 '+short(p,catalog)+' 的'+kinds[row.kind],body:row.title+'\n'+row.url+'\n\n'+row.summary+'\n\n我的问题是'}})}><MessagesSquare/></Button>
+         </footer>
+       </article>
+    })}</div>}
+   {more&&<button className="secondary" onClick={()=>increase(limit+24)}>更多资料</button>}
+   <p className="labHint">补充文件单独计页。打开论文可核对原文页码。代码仅在打开时从对应的公开版本读取。</p>
  </Sheet>
 }

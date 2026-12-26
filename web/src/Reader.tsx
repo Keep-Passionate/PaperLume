@@ -168,6 +168,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
     <h3 title={p.title}>{p.title}</h3>
     <Button label={p.starred?'取消星标':'加星标'} cls={p.starred?'starred':''} onClick={()=>patch(p.id,{starred:!p.starred})}><Star fill={p.starred?'currentColor':'none'}/></Button>
     <div className="space"/>
+    {!!p.resourceCount&&<button className="lineBtn readerMaterial" aria-label="本篇资料" title="查看本篇的代码、数据和附件" onClick={()=>workspace.show({view:'resources',paper:p.id})}><Paperclip/><span>资料</span>{p.resourceCount}</button>}
     <button className="lineBtn reader-graph" onClick={()=>graph(p)}><Waypoints/>文献关系</button>
     <i className="divider reader-pref-divider"/>
     <Menu label="联动与链接" trigger={<Link2/>}>{()=> <>
@@ -224,7 +225,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
     <div className="tabs" data-active={tab}>{(['译文','批注','目录','研读'] as const).map((t,i)=><button key={t} aria-pressed={tab===t} className={tab===t?'active':''} onClick={()=>choose(t)}>{[<Languages/>,<NotebookPen/>,<ListTree/>,<BookOpenText/>][i]}{t}{i===1&&notes.length>0?<small>{notes.length}</small>:null}{i===1&&drafts.length>0&&<i className="draft-badge" title={'保留了 '+drafts.length+' 份草稿'}/>}</button>)}</div>
     <div className="pane" hidden={tab!=='译文'}>
      <TranslatePanel trace={trace} shown={side&&tab==='译文'&&!focus&&!mind} paperId={p.id} page={page} pages={pages} available={info.keyAvailable} prefs={prefs} selection={selection} request={request}
-       guide={guide} getText={getText} setPref={setPref} settings={()=>show({kind:'settings'})} goTo={n=>go(n)} save={(s,text)=>{if(loaded)void book.quickSave(emptyNote(p.id,s,color,text));else notify('请等待批注加载完成。')}}/>
+       guide={guide} abstract={p.abstract} getText={getText} setPref={setPref} settings={()=>show({kind:'settings'})} goTo={n=>go(n)} save={(s,text)=>{if(loaded)void book.quickSave(emptyNote(p.id,s,color,text));else notify('请等待批注加载完成。')}}/>
     </div>
     {tab==='研读'&&<Suspense fallback={<div className="boot"><Loader2 className="spin"/>打开本篇资料</div>}>
       <ReadingRoom paper={p} page={page} selection={selection} go={n=>go(n)}/>

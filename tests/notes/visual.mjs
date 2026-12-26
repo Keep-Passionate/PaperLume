@@ -30,7 +30,7 @@ await withFixture(async({page,origin,run,wait,capture,browserErrors})=>{
     const result=await run(()=>{
       const rect=sel=>document.querySelector(sel)?.getBoundingClientRect()
       const canvas=rect('.canvasArea'),sidebar=rect('.tools'),world=rect('.mm-stage')
-      const panels=[...document.querySelectorAll('.readerTitle,.readerBar,.mm-head,.tools .tabs,.tools .bodyPane,.translationBar,.translateExtra,.mm-side')]
+      const panels=[...document.querySelectorAll('.readerTitle,.readerBar,.mm-head,.tools .tabs,.tools .bodyPane,.readingDock,.dockRow,.mm-side')]
       const overflowing=panels.filter(el=>el.clientWidth>0&&el.scrollWidth>el.clientWidth+2).map(el=>el.className)
       return {width:innerWidth,height:innerHeight,canvas:[canvas.width,canvas.height],
         sidebar:sidebar.width,world:world?[world.width,world.height]:null,overflowing}
@@ -53,6 +53,7 @@ await withFixture(async({page,origin,run,wait,capture,browserErrors})=>{
     await tab('译文').click()
     for (const t of ['paper','dark']) { await theme(t); await captureView(t) }
     await theme('light')
+    await button('翻译工具').click()
     await button('译文历史').click()
     await page.locator('.logs button').first().click()
     await captureView('translated')

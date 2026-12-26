@@ -237,3 +237,43 @@ it('omits comments in the preview but keeps numeric percentages, protected URL s
  expect(preview.html).toContain('data-row="4"')
  expect(editorBody(source)).toContain('% Private comment')
 })
+
+import {checkManuscript} from '../web/src/tex/checks'
+import {proofTarget,sourceTarget} from '../web/src/tex/proof'
+
+describe('manuscript checks and proof navigation',()=>{
+ it('keeps a fixed layout choice in source and on re-import, with one column for existing drafts',()=>{
+   expect(typeset(draft('text'),[],{}).layout).toBe('single')
+   const raw='\\documentclass[10pt,a4paper,twocolumn]{article}\n\\begin{document}正文\\end{document}'
+   expect(typeset(importTex(raw,'draft'),[],{}).layout).toBe('double')
+   expect(typeset(importTex('%'+raw,'draft'),[],{}).layout).toBe('single')
+ })
+ it('resolves cites and labels across sections, preserving real lines and ignoring comments',()=>{
+   const first=draft('Result \\ref{tbl:a} and \\cite{a,b}. % \\ref{ignore}\n50% \\ref{bad}\n\\$100').sections[0]
+   const last={...newSection('Methods'),text:'\\begin{table*}\n\\caption{Method}\\label{tbl:a}\n\\end{table*}'}
+   const check=checkManuscript([first,last],['b'])
+   expect([check.links,check.citations,check.tables,check.count]).toEqual([2,2,1,2])
+   expect(check.findings.map(f=>[f.row,f.detail])).toEqual([[1,'b'],[2,'bad']])
+   expect(checkManuscript([first,last],[]).count).toEqual(1)
+   expect(checkManuscript([first],[]).count).toEqual(2)
+ })
+ it('finds both duplicate labels, broken markup and unsuitable image paths',()=>{
+   const first=draft('\\label{x}\n\\begin{equation}\n\\textbf{abc\n\\end{gather}').sections[0]
+   const last={...newSection('Methods'),text:'\\label{x}\n\\includegraphics{sample.png}\n$x+1'}
+   const {findings}=checkManuscript([first,last],[])
+   expect(findings.map(v=>[v.row,v.title])).toEqual([[1,'标签重名'],[3,'缺少右花括号'],[4,'环境名称不一致'],[1,'标签重名'],[2,'请重新插入图片'],[3,'公式没有结束']])
+ })
+ it('restricts forward navigation to the same section and inverse to the clicked column',()=>{
+   const origins=[{id:'a',name:'A',start:6,end:10},{id:'b',name:'B',start:12,end:22}]
+   const left={page:1,line:10,x:.1,y:.15,w:.36,h:.025}
+   const right={...left,line:12,x:.53},next={...right,page:2,line:13}
+   const spots=[left,right,next]
+   expect(sourceTarget(origins,spots,'b',1)?.rects[0].x).toBe(.53)
+   expect(sourceTarget(origins,spots,'b',2)?.page).toBe(2)
+   expect(sourceTarget(origins,[left],'b',1)).toBeUndefined()
+   expect(proofTarget(origins,spots,1,.26,.16)).toBe(10)
+   expect(proofTarget(origins,spots,1,.56,.16)).toBe(12)
+   expect(proofTarget(origins,spots,1,.50,.16)).toBe(0)
+   expect(proofTarget(origins,spots,2,.56,.16)).toBe(13)
+ })
+})

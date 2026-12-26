@@ -14,6 +14,14 @@ internal static class WorkspaceChecks
             try{fn();}catch(Exception e) when(e is ArgumentException or InvalidOperationException or InvalidDataException or IOException){n++;return;}
             throw new Exception("Should reject "+name);
         }
+        const string joined="Manyseparatewordswithoutspaces [6] support a fact.";
+        const string fixtureQuote="Many separate words without spaces [6] support a fact.";
+        Is(LibraryStore.QuotedLine("Prefix "+joined+" More.",fixtureQuote)==joined,"joined PDF words, original retained");
+        Is(LibraryStore.QuotedLine(joined,fixtureQuote.Replace("[6]","[7]"))==null,"changed reference is not whitespace");
+        Is(LibraryStore.QuotedLine(joined,fixtureQuote.Replace("support","dispute"))==null,"changed word");
+        Is(LibraryStore.QuotedLine(joined,fixtureQuote.Replace("a fact","afact"))==null,"existing spaces retained");
+        Is(LibraryStore.QuotedLine(joined,fixtureQuote.Replace(".","?"))==null,"punctuation retained");
+        Is(LibraryStore.QuotedLine(joined,fixtureQuote[..16])==null,"short approximate quote");
         using var db=new LibraryStore(path);
         JsonElement Ui(object a)=>J(db.Handle("workspace",J(a)));
         JsonElement Agent(object a)=>J(db.Workspace(J(a)));
@@ -36,7 +44,21 @@ internal static class WorkspaceChecks
         Is(Base()==oldHead,"no-op refresh retains prior baseline");
         Reject(()=>db.RememberProjectRepository("atlas","octo/demo","main","refs/",oldHead,8,oldHead),"stale refresh");
         Is(Base()==oldHead&&db.WorkspaceProject("atlas").Head==latestHead,"stale refresh cannot overwrite current snapshot");
+        var basis=db.WorkspaceProject("atlas");
+        var reference=db.RememberReference(basis,"trial-notes","docs/",oldHead,4,"");
+        Is(reference.Head==oldHead&&reference.PreviousHead==basis.Head&&reference.Branch=="trial-notes","separate project reference");
+        Is(db.WorkspaceProject("atlas").Head==latestHead&&db.WorkspaceProject("atlas",true).Prefix=="docs/","reference leaves primary unchanged");
+        Is(K(Ui(new{action="reference",project="atlas"}).GetProperty("project"),"branch")=="trial-notes","local reference lookup");
+        Reject(()=>Agent(new{action="reference",project="atlas"}),"external reference lookup");
+        Reject(()=>Agent(new{action="forgetReference",project="atlas",head=oldHead}),"external reference deletion");
+        Is(!Agent(new{action="projects"}).GetRawText().Contains("trial-notes"),"secondary branch stays local");
+        Reject(()=>db.RememberReference(basis,"another","",latestHead,4,""),"stale reference replace");
+        Reject(()=>db.RememberReference(basis,"another","../",latestHead,4,oldHead),"reference cannot escape");
+        Reject(()=>db.RememberReference(basis,basis.Branch,"",oldHead,0,oldHead),"cannot pair branch with itself");
+        Reject(()=>Ui(new{action="forgetReference",project="atlas",head=latestHead}),"stale reference remove");
         db.RememberProjectRepository("atlas","octo/demo","other","",oldHead,8);
+        Reject(()=>db.WorkspaceProject("atlas",true),"switching main branch removes reference");
+        Reject(()=>db.RememberReference(basis,"another","",latestHead,4,""),"stale primary selection");
         Is(Base()=="","new branch resets baseline");
         db.RememberProjectRepository("atlas","octo/demo","other","",latestHead,9);
         db.RememberProjectRepository("atlas","octo/sample","other","",latestHead,9);
@@ -157,6 +179,19 @@ internal static class WorkspaceChecks
         int Bookmark(string project)=>Agent(new{action="search",project,paper=id}).GetProperty("items")[0].GetProperty("paper").GetProperty("page").GetInt32();
         void Turn(string project,int page)=>db.Handle("update",J(new{id,project,patch=new{page,status="reading",openedAt="2026-08-21T12:00:00.000Z"}}));
         Turn("atlas",2);
+        var currentPosition=Agent(new{action="page",project="atlas",paper=id});
+        Is(currentPosition.GetProperty("page").GetInt32()==2&&K(currentPosition,"projectLink")==$"paperlume://project/atlas/paper/{id}?page=2","currentPosition bookmark for omitted page");
+        Is(Agent(new{action="page",project="map",paper=id}).GetProperty("page").GetInt32()==1,"no bookmark means first page of this project");
+        var handoff=Agent(new{action="handoff",project="atlas",area="reading"});
+        Is(handoff.GetProperty("last").GetProperty("page").GetInt32()==2,"last page in handoff");
+        Is(handoff.GetProperty("drafts").GetArrayLength()==0&&handoff.GetProperty("items").GetArrayLength()==0,"reading scope");
+        Is(Agent(new{action="handoff",project="map"}).GetProperty("last").ValueKind==JsonValueKind.Null,"no cross-project resume");
+        Reject(()=>Agent(new{action="handoff",project="atlas",area="other"}),"unknown intent");
+        var excerpt=Agent(new{action="handoff",project="atlas",area="tasks"});
+        Is(excerpt.GetProperty("items").EnumerateArray().Any(t=>K(t)==ask&&t.GetProperty("answered").GetBoolean()),"answered questions are labeled");
+        Is(!excerpt.GetRawText().Contains("请查看第二页")&&excerpt.GetProperty("drafts").GetArrayLength()==0,"task titles only");
+        var handoffIntent=db.HandoffPrompt(J(new{project="atlas",area="writing",body="never"}));
+        Is(handoffIntent.Contains("project=atlas")&&handoffIntent.Contains("area=writing")&&!handoffIntent.Contains("never")&&!handoffIntent.Contains(id),"handoff instructions only");
         Is(Bookmark("atlas")==2&&Bookmark("map")==1,"project A visit does not set B bookmark");
         Turn("map",1);
         Is(Bookmark("atlas")==2&&Bookmark("map")==1,"project B visit leaves A bookmark intact");
@@ -172,6 +207,7 @@ internal static class WorkspaceChecks
         Is(J(db.Handle("library",J(new{}))).GetProperty("bookmarks").GetArrayLength()==1&&Bookmark("atlas")==2,"unlink removes the correct bookmark");
         string target=K(Agent(new{action="import",project="atlas",title="A prior paper",code="Other",doi="10.1234/sample",summary="待补全文。"}),"paper");
         Reject(()=>Agent(new{action="relation",project="atlas",from=id,to=target,kind="cite",page=1,quote="absent fictional line",basis="unverified"}),"invented quote");
+        Reject(()=>Agent(new{action="relation",project="atlas",from=id,to=target,kind="cite",page=2,quote="Reading Across Sources",basis="wrong page"}),"wrong page quote");
         Agent(new{action="relation",project="atlas",from=id,to=target,kind="compare",basis="Compare evidence."});
         Is(Agent(new{action="relation",project="atlas",from=target,to=id,kind="compare",basis="Duplicate."}).GetProperty("duplicate").GetBoolean(),"bidirectional comparison");
         var cite=Agent(new{action="relation",project="atlas",from=id,to=target,kind="cite",page=1,quote=text[..32],basis="Literal text check."});
@@ -181,6 +217,7 @@ internal static class WorkspaceChecks
         Reject(()=>db.CodexDraftLink(J(new{project="map",id=privateId})),"cannot construct prefill for local-only note");
         Is(K(Ui(new{action="record",project="map",id=privateId}),"body")=="lab-only fragment","local access");
         Is(!Agent(new{action="overview",project="map"}).GetRawText().Contains("lab-only fragment"),"private overview");
+        Is(!Agent(new{action="handoff",project="map"}).GetRawText().Contains(privateId),"private items absent from handoff");
         Is(Agent(new{action="records",project="map",parent=privateId}).GetArrayLength()==0,"private threads");
         Reject(()=>Agent(new{action="record",project="map",id=privateId}),"private record");
         Reject(()=>Agent(new{action="material",project="map",kind="answer",parent=privateId,title="answer",body="private"}),"private response");
@@ -294,6 +331,13 @@ internal static class WorkspaceChecks
         Is(Hash(resourcePath)==fingerprint&&Hash(input)==fingerprint,"attachment copied without altering source");
         Is(K(Agent(plus),"resource")==added&&Agent(requests).GetArrayLength()==1,"exact resource replay");
         Is(K(Agent(requests)[0],"sha256")==fingerprint.ToLowerInvariant(),"attachment fingerprint");
+        var shelf=new{action="resources",project="atlas",kind="slides",query="GUIDE-slides",limit=1,offset=0};
+        Is(K(Agent(shelf)[0],"paper")==id&&K(Ui(shelf)[0],"id")==added,"project supplement by title or link");
+        Is(Agent(new{action="resources",project="atlas",kind="data"}).GetArrayLength()==0,"filter supplement type");
+        Is(Agent(new{action="resources",project="atlas",offset=1}).GetArrayLength()==0,"supplement next page");
+        Is(Agent(new{action="resources",project="map"}).GetArrayLength()==0,"project isolation for supplement list");
+        Reject(()=>Ui(new{action="resources"}),"project identifier required for listing");
+        Reject(()=>Agent(new{action="resources",project="atlas",paper=""}),"empty paper cannot list all");
         Reject(()=>Agent(Extra("https://example.org/other","guide-slides.pdf",fingerprint)),"no duplicate file at another link");
         Reject(()=>db.ImportPdf(input),"supplement cannot become article");
         var archive=new{action="archiveResource",id=added,paper=id,archived=true};
@@ -301,6 +345,7 @@ internal static class WorkspaceChecks
         Is(Ui(new{action="resourcePaper",id=added}).GetString()==id,"protocol target");
         Ui(archive);
         Is(Agent(requests).GetArrayLength()==0&&Ui(requests)[0].GetProperty("archived").GetBoolean(),"archive hidden");
+        Is(Agent(shelf).GetArrayLength()==0,"archived resource excluded from project listing");
         var backup=Path.GetFullPath(Path.Combine(path,"supplements.zip"));
         db.Backup(backup);
         using(var zip=System.IO.Compression.ZipFile.OpenRead(backup))

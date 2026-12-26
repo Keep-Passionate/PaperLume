@@ -31,7 +31,7 @@ const Reader=memo(readerScreen.View),LabPanels=panelScreen.View
 
 export type ImportOp='sample'|'externalPdf'|'externalBib'|'importPdf'|'importFolder'|'openBib'|'drop'|'addBatch'
 type Opening={scene:{library:Library;focus:Overview[];catalog:string;edges:string};info:Info}
-interface Activation {kind:'resource'|'resumePaper'|'resumeDraft'|'trail'|'project'|'home'|'record'|'draft'|'library'|'writing'|'graph'|'paper'|'collection'|'pdf'|'bib'|'zotero'|'tex';idValue:string;page:number;section?:string;tex?:boolean}
+interface Activation {kind:'resource'|'resumePaper'|'resumeDraft'|'trail'|'project'|'home'|'record'|'draft'|'library'|'writing'|'graph'|'paper'|'collection'|'pdf'|'bib'|'zotero'|'tex';idValue:string;page:number;section?:string;tex?:boolean;project?:string}
 export interface OpenPaper {id:string;project?:string;resume?:number;study?:Study;restore?:ReviewPanel;page?:number;query?:string;note?:string}
 type ImportReport={results:ImportResult[];errors:string[];stopped:boolean}
 
@@ -132,12 +132,12 @@ function App(){
    setLib(prev=>({...prev,settings:{...prev.settings,[key]:value}}))
    await call('setting',{key,value})
  })
- const open=useStable((p:Paper,page?:number,query?:string,note?:string,study?:Study,restore?:ReviewPanel,workspace=false)=>{
+ const open=useStable((p:Paper,page?:number,query?:string,note?:string,study?:Study,restore?:ReviewPanel,workspace:boolean|string=false)=>{
     if(p.deletedAt)return
     if(!p.hasPdf){setOverlay({kind:'edit',paper:p});return}
     const scoped=workspace||section==='home'||section==='relations'||section==='writing'
     const local=scoped?desk.projectPapers.find(t=>t.id===p.id):undefined
-    const project=study?.trail.route.project||(local?desk.active?.id:undefined)
+    const project=study?.trail.route.project||(typeof workspace==='string'?workspace:local?desk.active?.id:undefined)
     const resume=local?.page||p.page||1
     const start=Math.min(p.pages||page||resume,page||resume)
     if(reader?.id!==p.id)beginReading(p.id,start)
@@ -239,7 +239,12 @@ function App(){
    if(kind==='paper'){
      const p=lib.papers.find(p=>p.id===id&&!p.deletedAt)
      if(!p){notify('本机书库中找不到这篇文献。');return}
-     jump(n=>n+1);open(p,page>0?Math.min(page,p.pages||page):undefined);return
+     if(item.project){
+       const scopes=await lab<string[]>('membership',{paper:id})
+       if(!scopes.includes(item.project)){notify('此论文已不在链接指定的项目里。');return}
+       await desk.activate(item.project)
+     }
+     jump(n=>n+1);open(p,page>0?Math.min(page,p.pages||page):undefined,undefined,undefined,undefined,undefined,item.project||false);return
    }
    if(kind==='collection'&&!lib.collections.some(c=>c.id===id)){notify('未找到此分类。');return}
    if(kind==='zotero'){setOverlay({kind:'zotero',papers:[]});return}

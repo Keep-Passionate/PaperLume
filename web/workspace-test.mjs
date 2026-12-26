@@ -11,7 +11,7 @@ const cold=performance.now()
 const seed=await invoke(target,'project',{project,title:'星图测试',create:true},true)
 assert(seed.ok,seed.error)
 console.log('Offline write (ms)',Math.round(performance.now()-cold))
-const {pg,finish}=await launch('workspace')
+let finish
 const env={...process.env}
 delete env.OPENAI_API_KEY
 const proc=spawn(process.execPath,['../tools/paperlume.mjs','--debug',profile,'--mcp'],{env,windowsHide:true,stdio:['pipe','pipe','ignore']})
@@ -29,13 +29,27 @@ const call=async(op,args={},ok=true)=>{
   return ok?JSON.parse(result.content[0].text):result.content[0].text
 }
 try{
-  await pg.evaluate(()=>{window.labChanges=0;window.chrome.webview.addEventListener('message',e=>{if(e.data.evt==='workspaceChanged')window.labChanges++})})
+
   assert.equal((await rpc('initialize',{protocolVersion:'2025-06-18'})).result.protocolVersion,'2025-06-18')
   proc.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
-  assert.equal((await rpc('tools/list')).result.tools.length,16)
+  assert.equal((await rpc('tools/list')).result.tools.length,17)
   assert.equal((await rpc('tools/call',{name:'paperlume_project',arguments:{}})).error.code,-32602)
   assert.equal((await call('projects')).active,project)
+  const summary=await call('handoff',{project,area:'project'})
+  assert.equal(summary.project.id,project)
+  assert.equal(summary.items.length+summary.drafts.length,0)
+  assert.equal(summary.last,null)
+  assert.equal(summary.next,null)
+  await call('handoff',{project,area:'source'},false)
   await call('projects',{action:'setting'},false)
+  const many='本机的协作稿。'.repeat(11000)
+  const offline=await call('material',{project,ticket:'offline',title:'批量往返',kind:'note',body:many})
+  assert.equal((await call('record',{project,id:offline.id})).body,many)
+  assert.deepEqual(await call('resources',{project}),[])
+  const app=await launch('workspace')
+  finish=app.finish
+  const {pg}=app
+  await pg.evaluate(()=>{window.labChanges=0;window.chrome.webview.addEventListener('message',e=>{if(e.data.evt==='workspaceChanged')window.labChanges++})})
   const ms=[]
   for(let k=0;k<26;k++){
     const at=performance.now()
@@ -48,7 +62,7 @@ try{
   const note={project,ticket:'one',title:'First 论文素材',kind:'note',body:'研究笔记'}
   const first=await call('material',note)
   assert.equal((await call('material',{ticket:'one',project,title:note.title,body:note.body,kind:note.kind})).id,first.id)
-  assert.equal((await call('records',{project})).length,1)
+  assert.equal((await call('records',{project})).length,2)
   assert.equal((await call('record',{project,id:first.id})).author,'codex')
   await call('material',{...note,ticket:'not-allowed',action:'project'},false)
   await call('material',{...note,ticket:'hidden',body:'sk-'+'x'.repeat(50)},false)
@@ -69,11 +83,15 @@ try{
   assert.equal((await call('overview',{project})).project.papers,1)
   await pg.waitForFunction(()=>window.labChanges>=6)
   console.log('Received live updates',await pg.evaluate(()=>window.labChanges))
+  await finish()
+  finish=undefined
+  assert.equal((await call('record',{project,id:offline.id})).body,many)
+  assert.equal((await call('drafts',{project})).length,1)
   const done=once(proc,'exit')
   proc.stdin.end()
   assert.equal((await done)[0],0)
   console.log('MCP and local handoff passed')
 }finally{
   if(proc.exitCode===null)proc.kill()
-  await finish()
+  if(finish)await finish()
 }

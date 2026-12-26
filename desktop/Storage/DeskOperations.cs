@@ -7,7 +7,7 @@ namespace PaperLume;
 
 public sealed partial class LibraryStore
 {
-    internal static bool IsDeskRead(string op) => op is "projects" or "overview" or "search" or "page" or "records"
+    internal static bool IsDeskRead(string op) => op is "projects" or "handoff" or "overview" or "search" or "page" or "records"
         or "draft" or "drafts" or "papers" or "record" or "trails" or "resources";
 
     // The external process has no access to general settings, the credential store,
@@ -15,7 +15,8 @@ public sealed partial class LibraryStore
     internal object Workspace(JsonElement a,bool external=true)
     {
         var op=Need(a,"action",48);
-        if(op=="resources")return Read(s=>Resources(s,a,external?CheckProject(s,a):"",external));
+        if(op=="resources")return Read(s=>a.TryGetProperty("paper",out _)?
+            Resources(s,a,external?CheckProject(s,a):"",external):ProjectResources(s,a,CheckProject(s,a)));
         if(op=="resource")return AddResource(a,external);
         if(!external&&op=="resourcePaper")return Read(s=>s.Text("""
              SELECT paper FROM paper_resources r JOIN papers p ON r.paper=p.id
@@ -39,6 +40,7 @@ public sealed partial class LibraryStore
                 _=>throw new ArgumentException("不支持此链接。")
             };
         });
+        if(!external&&op=="reference")return Read(s=>new{project=Reference(s,MainProject(s,CheckProject(s,a)))});
         if(!external&&op=="arrivals")return Read(s=>Arrivals(s,a,CheckProject(s,a)));
         if(!external&&op=="seen")return Write(s=>SeeArrival(s,a,CheckProject(s,a)));
         if(!external&&op=="review")return Read(s=>TargetContext(s,CheckProject(s,a),Id(a)));
@@ -52,6 +54,7 @@ public sealed partial class LibraryStore
             if(op=="projects")return new{projects=Projects(s,external),inbox=Inbox,active=s.Text("SELECT value FROM settings WHERE key='lab.active'")??""};
             var project=CheckProject(s,a);
             return op switch {
+                "handoff" => Handoff(s,a,project),
                 "overview" => Overview(s,a,Projects(s,external).Single(p=>p.Id==project),external),
                 "papers" or "search" => WorkspaceSearch(s,a,project),
                 "trails" => Str(a,"id",32)!=""?Trail(s,project,Id(a),external):Routes(s,project,!external&&Flag(a,"archived")),
@@ -68,7 +71,12 @@ public sealed partial class LibraryStore
         return Write<object>(s=>{
             if(!external&&op=="project")return SaveProject(s,a);
             var project=CheckProject(s,a);
+            if(!external&&op=="forgetReference"){
+                Expect(s.Run("DELETE FROM lab_git_reference WHERE project=@0 AND head=@1",project,Need(a,"head",64)),"对照分支已变化，请重新打开。");
+                return true;
+            }
             if(!external&&op=="disconnect"){
+                s.Run("DELETE FROM lab_git_reference WHERE project=@0",project);
                 s.Run("DELETE FROM lab_git_base WHERE project=@0",project);
                 s.Run("UPDATE lab_projects SET repo='',branch='',prefix='',head='',synced='',files=0 WHERE slug=@0",project);
                 return true;
@@ -173,7 +181,8 @@ public sealed partial class LibraryStore
         var id=Id(a,"paper");
         RequirePaper(s,project,id);
         var p=Get(s,id);
-        var page=Int(a,"page",p.page);
+        var saved=(int)s.Number("SELECT page FROM lab_bookmarks WHERE project=@0 AND paper=@1",project,id);
+        var page=Int(a,"page",Math.Clamp(saved,1,Math.Max(1,p.pages)));
         if(page>p.pages || p.pages==0)throw new ArgumentException("全文还未就绪或页码超出范围。");
         var body=s.Text("SELECT text FROM body WHERE paperId=@0 AND page=@1",id,page)??"";
         var offset=Int(a,"offset",0,0);
@@ -183,7 +192,7 @@ public sealed partial class LibraryStore
             SELECT text,comment FROM notes WHERE paperId=@0 AND page=@1 ORDER BY createdAt DESC LIMIT 24
             """,r=>new{quote=Clip(r.GetString(0),1000),note=Clip(r.GetString(1),1200)},id,page):[];
         return new{project,paper=id,p.title,page,p.pages,offset,total=body.Length,
-            text=body.Substring(offset,Math.Min(take,body.Length-offset)),notes,link=$"paperlume://paper/{id}?page={page}"};
+            text=body.Substring(offset,Math.Min(take,body.Length-offset)),notes,link=$"paperlume://paper/{id}?page={page}",projectLink=PaperLocation(project,id,page)};
     }
     // Fixed destination and instructions. No message text, PDF excerpt, API key,
     // local file location or repository name belongs in the OS activation URI.

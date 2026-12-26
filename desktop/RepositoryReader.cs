@@ -106,7 +106,9 @@ internal sealed class RepositoryReader(string dataRoot)
                     }
                     rev=cachedCommit;
                 }else{
-                    rev="refs/paperlume/snapshot";
+                    // Keep independently selected branches reachable, even across maintenance.
+                    var branchKey=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(branch)));
+                    rev="refs/paperlume/snapshots/"+branchKey;
                     var target=branch.Length==0?"HEAD":"refs/heads/"+branch;
                     await Git(folder,url,ct,8192,false,"fetch","--depth=1","--quiet","--filter=blob:none","--no-tags",
                         "--no-recurse-submodules","--no-write-fetch-head","--no-auto-maintenance","origin","+"+target+":"+rev);
@@ -140,6 +142,35 @@ internal sealed class RepositoryReader(string dataRoot)
             if(sources.Count>4)sources.RemoveAt(4);
             return index;
         } finally {gate.Release();}
+    }
+
+    internal sealed record BranchHead(string Name,string Head);
+    internal static BranchHead[] BranchNames(string raw)
+    {
+        List<BranchHead> heads=new();
+        const string prefix="refs/heads/";
+        foreach(var line in raw.Split('\n',StringSplitOptions.RemoveEmptyEntries)){
+            var items=line.TrimEnd('\r').Split('\t');
+            if(items.Length!=2||!Hash.IsMatch(items[0])||!items[1].StartsWith(prefix,StringComparison.Ordinal))continue;
+            string branch=items[1][prefix.Length..];
+            try{
+                if(branch!=""&&ValidateBranch(branch)==branch)heads.Add(new(branch,items[0]));
+            }catch(ArgumentException){}
+            if(heads.Count==1500)break;
+        }
+        return heads.ToArray();
+    }
+
+    internal async Task<BranchHead[]> Branches(string repository,CancellationToken ct)
+    {
+        string url="https://github.com/"+ValidateRepo(repository)+".git";
+        var key=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url.ToLowerInvariant())));
+        var folder=Path.Combine(Root,"repos",key);
+        if(!File.Exists(Path.Combine(folder,"HEAD"))||(File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)
+            throw new InvalidOperationException("请先同步项目仓库。");
+        // A name lookup never checks out branches or downloads file contents.
+        var raw=await Git(folder,url,ct,2*1024*1024,false,"ls-remote","--refs","--heads","origin");
+        return BranchNames(raw);
     }
 
     static int PathRank(string path)

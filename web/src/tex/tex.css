@@ -157,3 +157,17 @@
 [data-theme=dark] .studio.texLayout .deskText::highlight(pl-key){color:#86dacf}
 [data-theme=dark] .studio.texLayout .deskText::highlight(pl-comment){color:#99a699}
 [data-theme=dark] .studio.texLayout .deskText::highlight(pl-missing){color:#ffa9a4;text-decoration:underline wavy #c56860}
+
+.typeLegend .mapSource{font:12px var(--titleFace);color:var(--link);padding:6px;gap:5px;white-space:nowrap}
+.typeLegend .mapSource:hover{background:var(--soft)}
+.typeLegend .mapSource svg{width:16px;height:16px}
+@container(max-width:460px){
+  .typeLegend .mapSource span{display:none}
+  .typeProof .typeLegend{gap:4px;padding:0 8px}
+  .typeProof .typeLegend .icon{width:27px}
+  .texSubbar .texLink>svg.lucide-chevron-down{display:none}
+}
+@container(max-width:390px){
+  .typeProof .passTiming{display:none}
+  .typePanel .texSubbar .texLink{gap:4px;padding:5px}
+}

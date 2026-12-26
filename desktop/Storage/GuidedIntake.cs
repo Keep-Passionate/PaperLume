@@ -174,6 +174,38 @@ public sealed partial class LibraryStore
         }
     }
 
+    // Some embedded fonts cause adjacent words to lose their spaces. Keep all
+    // characters and pre-existing word boundaries, and retain the actual match.
+    internal static string? QuotedLine(string pageText,string quote)
+    {
+        string text=NormalizePage(pageText),expected=NormalizePage(quote);
+        if(expected.Length is <12 or >520)return null;
+        var exact=text.IndexOf(expected,StringComparison.OrdinalIgnoreCase);
+        if(exact>=0)return text.Substring(exact,expected.Length);
+        if(expected.Length<30||expected.Count(c=>c==' ')<3||!Regex.IsMatch(text,"[A-Za-z]{20}"))return null;
+        string compact=expected.Replace(" ","");
+        if(compact.Length<24)return null;
+        int at=0,scanned=0;
+        var words=expected.Split(' ');
+        while(at<text.Length&&scanned++<12000){
+            at=text.IndexOf(words[0],at,StringComparison.OrdinalIgnoreCase);
+            if(at<0)return null;
+            var end=at+words[0].Length;
+            int removed=0;
+            for(int i=1;i<words.Length;i++){
+                if(end<text.Length&&text[end]==' ')end++;
+                else removed++;
+                if(!text.AsSpan(end).StartsWith(words[i],StringComparison.OrdinalIgnoreCase))break;
+                end+=words[i].Length;
+                if(i!=words.Length-1||removed<2)continue;
+                var raw=text[at..end];
+                if(Regex.IsMatch(raw,"[A-Za-z]{20}"))return raw;
+            }
+            at++;
+        }
+        return null;
+    }
+
     static object AddRelation(Session s,JsonElement a,string project)
     {
         var from=Id(a,"from");
@@ -192,9 +224,11 @@ public sealed partial class LibraryStore
             var page=Int(a,"page",0);
             string quote=Need(a,"quote",520);
             var text=s.Text("SELECT text FROM body WHERE paperId=@0 AND page=@1",from,page)??"";
-            if(quote.Trim().Length<12||!NormalizePage(text).Contains(NormalizePage(quote),StringComparison.OrdinalIgnoreCase))
+            var match=QuotedLine(text,quote);
+            if(match==null)
                 throw new InvalidOperationException("原页没有匹配的引文，未添加引用。横向比较请使用 compare。");
-            edges.Add(JsonSerializer.SerializeToNode(new{from,to,basis,kind,page,quote,origin="manual"},DeskJson));
+            var indexedQuote=match.Equals(NormalizePage(quote),StringComparison.OrdinalIgnoreCase)?null:match;
+            edges.Add(JsonSerializer.SerializeToNode(new{from,to,basis,kind,page,quote,indexedQuote,origin="manual"},DeskJson));
         }else if(kind=="compare"){
             edges.Add(JsonSerializer.SerializeToNode(new{from,to,basis,kind,origin="curated"},DeskJson));
         }else throw new ArgumentException("请选择引用或对照关系。");

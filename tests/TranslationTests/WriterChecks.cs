@@ -84,6 +84,9 @@ internal static class WriterChecks
     public static async Task GitBoundary()
     {
         await PaperSource();
+        string lines=string.Join('\n',new[]{"refs/heads/main","refs/heads/test/new","refs/heads/bad..branch","refs/tags/demo","refs/heads/--help","refs/heads/ trailing"}
+            .Select(s=>new string('f',40)+"\t"+s));
+        Check(RepositoryReader.BranchNames(lines).Select(b=>b.Name).SequenceEqual(["main","test/new"]),"Read branch names without tags or invalid refs");
         Check(RepositoryReader.ValidateRepo("https://github.com/octo/demo.git")=="octo/demo","Repo canonicalization");
         foreach(var x in new[]{"--exec","octo/../demo","https://example.org/org/repo","octo/repo?branch=t","git@host:org/repo"})
             await Reject<ArgumentException>(()=>Task.FromResult(RepositoryReader.ValidateRepo(x)));
@@ -154,6 +157,9 @@ internal static class WriterChecks
 
     public static Task FileAssociations()
     {
+        Check(LaunchTarget.Parse("paperlume://project/atlas/paper/"+Draft+"?page=3") is {Kind:"paper",Project:"atlas",Page:3},"Project reading link");
+        Check(LaunchTarget.Parse("paperlume://project/../paper/"+Draft+"?page=3")==null,"Unsafe project");
+        Check(LaunchTarget.Parse("paperlume://project/atlas/paper/"+Draft+"?page=0")==null,"Invalid scoped page");
         Check(LaunchTarget.Parse("paperlume://trail/"+Draft+"?step=4") is {Kind:"trail",Page:4},"Reading plan link");
         Check(LaunchTarget.Parse("paperlume://trail/"+Draft+"?step=0")==null,"Invalid reading step");
         Check(LaunchTarget.Parse("paperlume://writing")?.Kind=="writing","Protocol routing");

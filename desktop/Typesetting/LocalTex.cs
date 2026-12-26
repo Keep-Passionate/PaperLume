@@ -11,7 +11,7 @@ namespace PaperLume;
 internal sealed partial class LocalTex(string root) : IDisposable
 {
     internal const int MaxLength=1_500_000;
-    internal sealed record Report(bool Ok,string Token,int Passes,long Ms,int Line,string Error,string Detail,string[] Warnings,bool Cached=false);
+    internal sealed record Report(bool Ok,string Token,int Passes,long Ms,int Line,string Error,string Detail,string[] Warnings,bool Cached=false,Spot[]? Spots=null,ProofIssue[]? Issues=null);
     readonly SemaphoreSlim gate=new(1,1);
     readonly Dictionary<string,Report> recent=new(StringComparer.Ordinal);
     readonly object sync=new();
@@ -26,6 +26,7 @@ internal sealed partial class LocalTex(string root) : IDisposable
         \usepackage{graphicx}
         \usepackage{url}
         \setlength{\textwidth}{161mm}
+        \setlength{\columnsep}{6mm}
         \setlength{\textheight}{240mm}
         \setlength{\oddsidemargin}{-0.9mm}
         \setlength{\evensidemargin}{-0.9mm}
@@ -54,7 +55,13 @@ internal sealed partial class LocalTex(string root) : IDisposable
         \begin{document}
         """;
     static readonly int Header=Start.Count(x=>x=='\n')+1;
-    internal static string MakeDocument(string body) => Start.ReplaceLineEndings("\n")+"\n"+body.ReplaceLineEndings("\n")+"\n\\end{document}\n";
+    // Use the same number of preamble lines so diagnostics and source positions
+    // always map to the original manuscript in both built-in layouts.
+    static readonly string Columns=Start.Replace("[11pt,a4paper]","[10pt,a4paper,twocolumn]")
+        .Replace("{161mm}","{170mm}").Replace("{-0.9mm}","{-5.4mm}")
+        .Replace(@"\linespread{1.16}",@"\linespread{1.08}");
+    internal static string MakeDocument(string body,bool columns=false) =>
+        (columns?Columns:Start).ReplaceLineEndings("\n")+"\n"+body.ReplaceLineEndings("\n")+"\n\\end{document}\n";
     static HashSet<string> Words(string words)=>new(words.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries),StringComparer.Ordinal);
     static readonly HashSet<string> Environments=Words("""
         abstract equation equation* align align* aligned alignedat alignat alignat* gather gathered gather*
@@ -175,7 +182,7 @@ internal sealed partial class LocalTex(string root) : IDisposable
               !folder.Exists || (folder.Attributes&FileAttributes.ReparsePoint)!=0)return;
             foreach(var f in folder.EnumerateFiles()){
                 if((f.Attributes&FileAttributes.ReparsePoint)==0&&
-                   Regex.IsMatch(f.Name,@"^(?:main\.(?:tex|log|aux|toc|out|pdf|lof|lot|xdv)|[0-9a-f]{32}\.pdf)$"))f.Delete();
+                   Regex.IsMatch(f.Name,@"^(?:main\.(?:tex|log|aux|toc|out|pdf|lof|lot|xdv|synctex(?:\.gz)?(?:\(busy\))?)|[0-9a-f]{32}\.pdf)$"))f.Delete();
             }
             var images=new DirectoryInfo(Path.Combine(folder.FullName,"figures"));
             if(images.Exists&&images.Parent?.FullName==folder.FullName&&(images.Attributes&FileAttributes.ReparsePoint)==0){
@@ -234,7 +241,7 @@ internal sealed partial class LocalTex(string root) : IDisposable
         string[] args=miktex?["-disable-installer","-disable-write18","-c-style-errors"]:
             ["-no-shell-escape","-file-line-error","-no-mktex=tex"];
         foreach(string flag in args)config.ArgumentList.Add(flag);
-        foreach(string flag in new[]{"-halt-on-error","-interaction=nonstopmode","-synctex=0","main.tex"})
+        foreach(string flag in new[]{"-halt-on-error","-interaction=nonstopmode","-synctex=-1","main.tex"})
             config.ArgumentList.Add(flag);
         using var process=new Process{StartInfo=config};
         if(!process.Start())throw new InvalidOperationException("无法启动 XeLaTeX。");
@@ -283,14 +290,14 @@ internal sealed partial class LocalTex(string root) : IDisposable
             issues.Add("部分交叉引用还需检查。");
         return issues.ToArray();
     }
-    internal async Task<Report> Compile(string body,Action<int> progress,CancellationToken cancel)
+    internal async Task<Report> Compile(string body,Action<int> progress,CancellationToken cancel,bool columns=false)
     {
         var watch=Stopwatch.StartNew();
         int passes=0;
         Report Fail(string error,int line=0,string detail="")=>new(false,"",passes,watch.ElapsedMilliseconds,line,error,detail,[]);
         var invalid=Validate(body);
         if(invalid.line!=0)return Fail("请检查第 "+invalid.line+" 行",invalid.line,invalid.error);
-        string source=MakeDocument(body);
+        string source=MakeDocument(body,columns);
         string sha=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
         await gate.WaitAsync(cancel);
         string temp="",staging="";
@@ -335,7 +342,8 @@ internal sealed partial class LocalTex(string root) : IDisposable
                    !(attempt==1&&(log.Contains("undefined references")||body.Contains(@"\tableofcontents"))))break;
             }
             var warnings=Warnings(log);
-            var record=new Report(true,token,passes,watch.ElapsedMilliseconds,0,"","",warnings);
+            var spots=ProofPositions(Path.Combine(temp,"main.synctex"),body,ct);
+            var record=new Report(true,token,passes,watch.ElapsedMilliseconds,0,"","",warnings,false,spots,LineWarnings(log));
             lock(sync){
                 if(disposed)throw new OperationCanceledException();
                 File.Move(pdf,Path.Combine(proofs,token+".pdf"));

@@ -35,6 +35,8 @@ export type DraftTarget={id:string;section?:string;latex?:boolean}
 export type RecordScope={paper?:string;draft?:string;section?:string;label:string}
 export type RecordFilter='all'|'open'|'archived'|'codex'|'evidence'|'note'|'proposal'
 export type Panel=
+  | {view:'handoff'}
+  | {view:'supplements'}
   | {view:'arrivals'}
   | {view:'resources';paper:string;id?:string;create?:boolean}
   | {view:'trails';archived?:boolean}

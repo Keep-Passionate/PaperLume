@@ -32,6 +32,27 @@ public sealed partial class LibraryStore
             ??throw new InvalidOperationException("请从论文中选择一条有效的代码来源。");
     });
 
+    static object ProjectResources(Session s,JsonElement a,string project)
+    {
+        var kind=Str(a,"kind",24);
+        var query=Str(a,"query",256);
+        var catalog=CatalogObject(s,"graph.catalog");
+        var matches=query==""?Array.Empty<string>():catalog.Where(kv=>
+            kv.Value?["code"]?.ToString().Contains(query,StringComparison.OrdinalIgnoreCase)==true)
+            .Select(kv=>kv.Key).ToArray();
+        return s.List("""
+            SELECT r.id,r.paper,r.kind,r.title,r.url,r.summary,r.pages,r.added,p.title
+              FROM lab_papers l JOIN papers p ON p.id=l.paper JOIN paper_resources r ON r.paper=p.id
+             WHERE l.project=@0 AND p.deletedAt='' AND r.archived=0 AND (@1='' OR r.kind=@1)
+               AND (@2='' OR instr(lower(r.title||' '||r.summary||' '||r.url||' '||p.title),lower(@2))>0
+                    OR r.paper IN (SELECT value FROM json_each(@3)))
+             ORDER BY r.added DESC,r.id DESC LIMIT @4 OFFSET @5
+            """,r=>new{id=r.GetString(0),paper=r.GetString(1),kind=r.GetString(2),title=r.GetString(3),
+                url=r.GetString(4),summary=r.GetString(5),pages=r.GetInt32(6),added=r.GetString(7),
+                paperTitle=r.GetString(8),link="paperlume://resource/"+r.GetString(0)},
+                project,kind,query,JsonText(matches),Limit(a,40,80),Int(a,"offset",0,0));
+    }
+
     static object Resources(Session s,JsonElement a,string project,bool external)
     {
         var id=Id(a,"paper");

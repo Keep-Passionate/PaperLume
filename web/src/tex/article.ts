@@ -1,4 +1,4 @@
-import {editorBody,citationKeys,numberedText,unescapeTex} from './syntax'
+import {visibleSource,editorBody,citationKeys,numberedText,unescapeTex} from './syntax'
 export {editorBody} from './syntax'
 import type {Draft,LocalRef,Section} from '../writing/document'
 import {newDraft,newSection,urlOf} from '../writing/document'
@@ -121,7 +121,7 @@ export function manuscriptMarkdown(m:ReturnType<typeof manuscript>){
 }
 
 export type Origin={start:number;end:number;id:string;name:string}
-export type ArticleText={body:string;bib:string;origins:Origin[];missing:string[];order:LocalRef[]}
+export type ArticleText={layout:'single'|'double';body:string;bib:string;origins:Origin[];missing:string[];order:LocalRef[]}
 export function originOf(origins:Origin[],line:number){
  const position=origins.find(x=>line>=x.start&&line<=x.end)
  return position?{id:position.id,name:position.name,row:line-position.start+1}:null
@@ -146,11 +146,14 @@ export function typeset(d:Draft,papers:Paper[],catalog:Catalog):ArticleText{
   for(const r of order)rows.push('\\bibitem{'+r.key+'} '+(r.bibItem||escapeTex(citeInText(r))))
   rows.push('\\end{thebibliography}')
  }
- return {body:rows.join('\n'),bib:bibString(order),origins,missing,order}
+ return {layout:d.texLayout==='double'?'double':'single',body:rows.join('\n'),bib:bibString(order),origins,missing,order}
 }
 
 export function importTex(raw:string,name:string){
  const d=newDraft()
+ const header=visibleSource(raw.slice(0,4096)).split(/\\begin\{document\}/,1)[0]
+ const opts=header.match(/\\documentclass\s*\[([^\]]*)\]\s*\{article\}/)?.[1]||''
+ if(opts.split(',').some(k=>k.trim()==='twocolumn'))d.texLayout='double'
  const printable=(s:string)=>unescapeTex(s).replace(/\\(?:textbf|textit|emph|url|textnormal|textrm)\{([^{}]*)\}/g,'$1').replace(/\s+/g,' ').trim()
  d.title=unescapeTex(raw.match(/\\title\{((?:\\.|[^{}\\])*)\}/)?.[1]||'')||name||'导入的 LaTeX 稿件'
  d.byline=unescapeTex(raw.match(/\\author\{((?:\\.|[^{}\\])*)\}/)?.[1]||'')

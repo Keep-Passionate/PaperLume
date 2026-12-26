@@ -1,0 +1,30 @@
+.resumeSheet{--marker:#e5c291;--ribbon:#a0b9e7;animation:labRise .18s var(--rise) both}
+[data-theme=light] .resumeSheet{--marker:#a24522;--ribbon:#457469}
+.resumeHead{position:relative;display:flex;align-items:center;gap:12px;padding:18px 3px 21px;border-bottom:1px solid var(--line)}
+.resumeHead>div{flex:1;min-width:0}
+.resumeHead h3{font:600 29px/1.28 var(--titleFace);letter-spacing:-.03em;overflow-wrap:anywhere;user-select:text}
+.resumeHead p{font:14px/1.7 var(--titleFace);color:var(--sub);margin:7px 0 0;overflow-wrap:anywhere;user-select:text}
+.resumeHead svg{width:95px;height:72px;overflow:visible;fill:none;stroke-width:.72px;stroke:var(--ribbon)}
+.resumeHead ellipse{animation:resumeLaunch .54s var(--rise) both;opacity:.72}
+.resumeHead circle{fill:var(--marker);stroke-width:0}
+@keyframes resumeLaunch{from{stroke-dasharray:0 260}to{stroke-dasharray:260 0}}
+.resumeBody h4,.resumeMissing,.resumePrivacy p:first-child{display:flex;align-items:center;gap:7px}
+.resumeBody h4{font-size:13px;font-weight:520;color:var(--marker);margin:18px 0 6px}
+.resumeBody h4 svg,.resumeMissing svg,.resumePrivacy svg{flex:none;width:15px;height:15px}
+.resumeEntry{display:flex;align-items:center;width:100%;justify-content:flex-start;text-align:left;gap:14px;min-width:0;
+ padding:10px 8px;line-height:1.6;border-radius:10px;transition:background .15s}
+.resumeEntry:hover,.resumeMissing button:hover{background:var(--hover)}
+.resumeEntry>span{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere;white-space:normal}
+.resumeEntry b{font-size:14px;font-weight:520}
+.resumeEntry em{font-size:13px;color:var(--sub);font-style:normal}
+.resumeEntry small,.resumeEntry code{font-size:12px;color:var(--muted);font-weight:450}
+.resumeEntry code{font-family:var(--numeric);white-space:nowrap}
+.resumeEntry>svg{height:15px;width:15px;flex:none;color:var(--muted)}
+.resumeEntry+.resumeEntry{border-top:1px solid var(--line);border-radius:0}
+.resumeMissing{font-size:12px;color:var(--muted);margin:14px 0 7px;flex-wrap:wrap}
+.resumeMissing button{font-size:12px;display:block;background:var(--mild);border:1px solid var(--line);border-radius:8px;max-width:188px;
+ color:var(--sub);text-overflow:ellipsis;white-space:nowrap;overflow:hidden;padding:4px 7px}
+.resumePrivacy{font-size:13px;line-height:1.7;color:var(--sub);margin:18px 0 4px;padding-top:14px;border-top:1px solid var(--line)}
+.resumePrivacy p{margin:5px 0;user-select:text;overflow-wrap:anywhere}
+.resumePrivacy summary{width:fit-content;color:var(--ribbon);cursor:pointer;padding:6px 0}
+.resumePrivacy details p{color:var(--text);background:var(--mild);padding:10px 13px;border-radius:10px}

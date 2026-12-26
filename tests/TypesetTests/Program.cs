@@ -86,9 +86,24 @@ if(!args.Contains("--compile"))return;
 var report=await tex.Compile(sample,p=>Console.WriteLine("Compiling pass "+p),CancellationToken.None);
 Console.WriteLine($"success {report.Ok} passes {report.Passes} ms {report.Ms} warnings {report.Warnings.Length} error {report.Error} {report.Detail}");
 Check(report.Ok&&report.Passes>=2&&report.Warnings.Length==0,"cross references");
+Console.WriteLine("Line boxes "+report.Spots?.Length+" body lines "+string.Join(',',report.Spots?.Select(s=>s.Line).Distinct()??[]));
+Check(report.Spots?.Any(s=>s.Line==6&&s.Page==1)==true,"English source line maps to page");
+Check(report.Spots?.Any(s=>s.Line==5&&s.Page==1)==true,"Chinese source line maps to page");
+Check(report.Spots!.All(s=>s.H>0&&s.W>0&&s.X>=0&&s.Y>=0&&s.X+s.W<=1.001&&s.Y+s.H<=1.001),"bounded page fractions");
 var pdf=tex.Bytes(report.Token);
 Check(pdf.Length>4000&&pdf.AsSpan(0,5).SequenceEqual("%PDF-"u8),"file");
 File.WriteAllBytes(Path.Combine(dir,"proof.pdf"),pdf);
+var two=LocalTex.MakeDocument(sample,true);
+Check(two.StartsWith(@"\documentclass[10pt,a4paper,twocolumn]{article}")&&!LocalTex.MakeDocument(sample).Contains("twocolumn"),"separate layouts");
+Check(Encoding.UTF8.GetString(LocalTex.PackSource("tex",sample,bib,dir,true))==two,"double source matches PDF input");
+using(var pack=new ZipArchive(new MemoryStream(LocalTex.PackSource("zip",sample,bib,dir,true)))){
+    using var main=new StreamReader(pack.GetEntry("main.tex")!.Open());
+    Check(main.ReadToEnd()==two,"double zip matches PDF input");
+}
+var doubles=await tex.Compile(sample,_=>{},CancellationToken.None,true);
+Console.WriteLine($"Double columns {doubles.Ok} passes {doubles.Passes} ms {doubles.Ms} warnings {doubles.Warnings.Length} {doubles.Error} {doubles.Detail}");
+Check(doubles.Ok&&!doubles.Cached&&doubles.Token!=report.Token&&doubles.Passes>=2,"double column proof");
+File.WriteAllBytes(Path.Combine(dir,"columns.pdf"),tex.Bytes(doubles.Token));
 var again=await tex.Compile(sample,p=>throw new Exception("cache miss"),CancellationToken.None);
 Check(again.Cached&&again.Token==report.Token,"reuse");
 Console.WriteLine("cached ms "+again.Ms+" bytes "+pdf.Length);
@@ -96,6 +111,8 @@ var failed=await tex.Compile("First line.\n\nsecond & third",_=>{},CancellationT
 Console.WriteLine($"Deliberate error at line {failed.Line}. {failed.Detail}");
 Check(!failed.Ok&&failed.Line==3,"line number");
 Check(tex.Bytes(report.Token).Length==pdf.Length,"last successful proof");
+var failTwo=await tex.Compile("First line.\n\nsecond & third",_=>{},CancellationToken.None,true);
+Check(!failTwo.Ok&&failTwo.Line==3,"two-column line number");
 var blocked=await tex.Compile(@"\input{unavailable}",_=>throw new Exception("unsafe"),CancellationToken.None);
 Check(!blocked.Ok&&blocked.Passes==0,"preflight");
 var fig=await tex.Compile(art,_=>{},CancellationToken.None);
@@ -103,4 +120,11 @@ Console.WriteLine($"Figure {fig.Ok} passes {fig.Passes} ms {fig.Ms} warnings {fi
 Check(fig.Ok&&fig.Warnings.Length==0&&fig.Passes>=2,"figure with caption and reference");
 Check(!Directory.EnumerateFileSystemEntries(Path.Combine(dir,"private","typeset")).Any(),"staging cleared");
 File.WriteAllBytes(Path.Combine(dir,"figure.pdf"),tex.Bytes(fig.Token));
+string prose=String.Join("\n\n",Enumerable.Range(1,65).Select(i=>$"Record {i}. We check whether the text moves into the second column and remains linked to its original source. A separate line for every paragraph."));
+var flow=await tex.Compile(prose+"\n\n\\mbox{"+new string('W',75)+"}\n\n",_=>{},CancellationToken.None,true);
+Console.WriteLine($"Wide rows {flow.Issues?.Length} locations {flow.Spots?.Length} pages {flow.Spots?.Max(s=>s.Page)}");
+Check(flow.Ok&&flow.Issues?.Any(i=>i.Line==131)==true,"overflow leads to the correct row");
+Check(flow.Spots?.Any(s=>s.Page==1&&s.X>.49&&s.Line>3)==true&&flow.Spots.Any(s=>s.Page==2&&s.X<.5),"second column and later page");
+Check(flow.Spots!.Count(s=>s.Line is >0 and <130&&s.Line%2==0)==0,"skip blank lines");
+Check(!Directory.EnumerateFiles(dir,"*.synctex",SearchOption.AllDirectories).Any(),"no path metadata outside staging");
 Console.WriteLine("Full local compilation checks passed: "+n);

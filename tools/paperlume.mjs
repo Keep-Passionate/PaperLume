@@ -16,6 +16,7 @@ const base=resolve(dir,boxed?'../..':'..')
 const max=4*1024*1024
 const admins=['project','shelf','connect']
 const known=new Set(tools.map(t=>t.name.slice('paperlume_'.length)))
+const queries=new Set(tools.filter(t=>t.annotations.readOnlyHint).map(t=>t.name.slice('paperlume_'.length)))
 const unavailable='无法连接本机研光。请检查桌面版本与连接器路径。'
 const uncertain='连接中断。请查询原记录，或用同一个 ticket 重试。'
 const failure=error=>({ok:false,error})
@@ -38,14 +39,19 @@ export function installation(profile=''){
   return {profile,data,exe:resolve(app,'PaperLume.exe')}
 }
 
-function cold({profile,exe},body){
-  if(!existsSync(exe))return failure(unavailable)
+function nativeEnvironment(profile){
   const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>
     !/OPENAI|API_?KEY|TOKEN|SECRET|PASSWORD|^GIT|^GH_|^PAPERLUME|^NODE_OPTIONS|^DOTNET_STARTUP_HOOKS|^CORECLR_/i.test(k)))
   if(profile){
     if(existsSync(resolve(base,'work/dotnet/dotnet.exe')))env.DOTNET_ROOT=resolve(base,'work/dotnet')
     env.PAPERLUME_TEST_PROFILE=profile
   }
+  return env
+}
+
+function cold({profile,exe},body){
+  if(!existsSync(exe))return failure(unavailable)
+  const env=nativeEnvironment(profile)
   return new Promise(resolveResult=>{
     const child=spawn(exe,['--desk-call'],{windowsHide:true,env,stdio:['pipe','pipe','ignore'],cwd:base})
     const parts=[]
@@ -92,7 +98,58 @@ async function warm({data},body){
   })
 }
 
-export async function invoke(target,action,params={},local=false){
+// MCP processes requests sequentially. Reuse one hidden child for a short
+// burst of offline calls. No listeners, discovery, background checks or
+// automatic retries after a write may have reached the local database.
+function offline({profile,exe}){
+  let child,iterator,idle
+  function dispose(){
+    clearTimeout(idle)
+    child?.stdin.end()
+    child=iterator=undefined
+  }
+  async function send(packet){
+    clearTimeout(idle)
+    if(!child||child.exitCode!==null||child.stdin.destroyed){
+      if(!existsSync(exe))return failure(unavailable)
+      child=spawn(exe,['--desk-stream'],{windowsHide:true,env:nativeEnvironment(profile),stdio:['pipe','pipe','ignore'],cwd:base})
+      const process=child
+      child.on('error',()=>process.stdout.destroy())
+      child.stdin.on('error',()=>process.stdout.destroy())
+      iterator=child.stdout[Symbol.asyncIterator]()
+    }
+    const active=child,timer=setTimeout(()=>active.kill(),180000)
+    try{
+      const header=Buffer.alloc(4)
+      header.writeUInt32LE(packet.length)
+      child.stdin.write(Buffer.concat([header,packet]))
+      const chunks=[]
+      let length=0,expected=0
+      while(!expected||length<expected){
+        const {done,value}=await iterator.next()
+        if(done)throw Error()
+        chunks.push(value)
+        length+=value.length
+        if(!expected&&length>=4){
+          const size=Buffer.concat(chunks,4).readInt32LE(0)
+          if(size<2||size>8*1024*1024)throw Error()
+          expected=size+4
+        }
+        if(expected&&length>expected)throw Error()
+      }
+      const result=parse(Buffer.concat(chunks,length).subarray(4))
+      idle=setTimeout(dispose,12000)
+      idle.unref()
+      return result
+    }catch{
+      dispose()
+      return failure(uncertain)
+    }finally{clearTimeout(timer)}
+  }
+  return {dispose,send}
+}
+
+export async function invoke(target,action,params={},local=false,session){
   if(!known.has(action)&&!(local&&admins.includes(action)))return failure('没有该工作台操作。')
   if(!params||typeof params!=='object'||Array.isArray(params)||Object.hasOwn(params,'action'))return failure('请检查 JSON 参数。')
   const packet=Buffer.from(JSON.stringify(sorted({...params,action})))
@@ -100,7 +157,13 @@ export async function invoke(target,action,params={},local=false){
   try{
     if(!admins.includes(action)){
       const result=await warm(target,packet)
-      if(result)return result
+      // The GUI may close just after accepting a pipe packet. Only queries
+      // may fall back in that case. An ambiguous write always returns an error.
+      if(result&&!(result.error===uncertain&&queries.has(action))){
+        session?.dispose()
+        return result
+      }
+      if(session)return await session.send(packet)
     }
     return await cold(target,packet)
   }catch{return failure(unavailable)}
@@ -137,7 +200,7 @@ async function handshake(target){
     await rename(tmp,path)
   }catch{await unlink(tmp).catch(()=>{})}
 }
-async function serve(target){
+async function serve(target,session){
   const error=(id,code,message)=>output({jsonrpc:'2.0',id,error:{code,message}})
   let initialized=false
   for await(const line of messages()){
@@ -158,7 +221,7 @@ async function serve(target){
       initialized=true
       await send({
         protocolVersion:versions.includes(params?.protocolVersion)?params.protocolVersion:versions[0],
-        serverInfo:{name:'paperlume',title:'研光 · 本地科研工作台',version:'0.8.0'},
+        serverInfo:{name:'paperlume',title:'研光 · 本地科研工作台',version:'0.9.0'},
         instructions,capabilities:{tools:{listChanged:false}}
       })
     }else if(method==='ping')await send({})
@@ -169,7 +232,7 @@ async function serve(target){
       if(!tool){await error(id,-32602,'Unknown tool');continue}
       const args=params.arguments??{}
       const result=valid(args,tool.inputSchema)
-        ?await invoke(target,tool.name.slice('paperlume_'.length),args)
+        ?await invoke(target,tool.name.slice('paperlume_'.length),args,false,session)
         :failure('参数缺少必填项、类型有误或含多余字段。写入需包含 ticket，项目需使用短名。')
       await send({isError:!result.ok,content:[{type:'text',text:result.ok?JSON.stringify(result.data):result.error}]})
     }else await error(id,-32601,'Method not found')
@@ -182,7 +245,10 @@ async function main(argv){
     profile=argv[1];argv=argv.slice(2)
   }
   const target=installation(profile)
-  if(argv[0]==='--mcp'&&argv.length===1)return serve(target)
+  if(argv[0]==='--mcp'&&argv.length===1){
+    const session=offline(target)
+    try{return await serve(target,session)}finally{session.dispose()}
+  }
   if(!argv.length||argv[0]==='--help'){
     return output({usage:'node tools/paperlume.mjs ACTION [--file request.json]   |   --mcp',actions:[...known,...admins],inbox:resolve(target.data,'inbox')})
   }

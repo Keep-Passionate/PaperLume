@@ -1,0 +1,30 @@
+.typeReview{padding:9px clamp(12px,4.2cqw,32px) 28px;overflow:auto;min-height:0;scrollbar-gutter:stable;animation:wsAppear .17s var(--rise)}
+.typeReview header{padding:18px clamp(14px,3.5cqw,25px);border:1px solid var(--line);background:linear-gradient(112deg,color-mix(in srgb,var(--link) 7%,var(--surface)),var(--side));border-radius:15px}
+.typeReview header>div,.typeReview h3,.typeReview dl,.issueRow,.proofReturn{display:flex;align-items:center}
+.typeReview header>div{justify-content:space-between;color:var(--sub);font-size:12px}
+.typeReview header>div small{font:12px var(--numeric)}
+.typeReview h3{margin:14px 0 19px;gap:9px;font:560 clamp(17px,4.5cqw,26px)/1.4 var(--titleFace);letter-spacing:-.02em}
+.typeReview h3 svg{width:20px;height:20px;color:var(--warn)}
+.typeReview h3[data-ok=true] svg{color:var(--link)}
+.typeReview dl{border-top:1px solid var(--hair);padding-top:13px;margin:0}
+.typeReview dl>div{flex:1}
+.typeReview dt{font:12px/1.4 var(--titleFace);color:var(--sub)}
+.typeReview dd{margin:4px 0 0;font:18px/1.2 var(--numeric)}
+.typeReview p,.typeReview footer{font-size:12.5px;line-height:1.9;color:var(--muted);margin:19px 1px 7px}
+.issueRow{border-bottom:1px solid var(--line);padding:4px 0}
+.issueRow button:first-child{min-width:0;display:block;text-align:left;position:relative;flex:1;padding:12px 30px 12px 10px;white-space:normal;overflow-wrap:anywhere}
+.issueRow button:first-child:hover,.issueRow button:hover,.proofReturn:hover{background:var(--hover)}
+.issueRow button:first-child svg{position:absolute;right:8px;top:16px;color:var(--sub);width:15px;height:15px;transition:transform .14s}
+.issueRow button:first-child:hover svg{transform:translate(2px,-2px)}
+.issueRow span,.issueRow small{color:var(--sub);font:12.5px/1.65 var(--titleFace);display:block}
+.issueRow span{color:var(--link);font-size:12px}
+.issueRow b{display:block;margin:4px 0;font-size:14px;font-weight:550}
+.issueRow button+button,.proofReturn{padding:7px 9px;font-size:12px;gap:5px;color:var(--link);white-space:nowrap}
+.proofReturn{margin:18px 0 0}
+.issueRow button+button svg,.proofReturn svg{width:15px;height:15px}
+.typeToolbar .checkEntry{gap:5px}
+.typeToolbar .checkEntry svg{height:15px;width:15px}
+.typeToolbar .checkEntry i{height:5px;width:5px;border-radius:50%;background:var(--warn)}
+@container(max-width:530px){.typeToolbar .checkEntry svg{display:none}.typeToolbar .typeFilters button{padding-inline:8px}}
+@container(max-width:440px){.typeToolbar .checkEntry svg{display:block}.typeToolbar .checkEntry span{display:none}.typeToolbar .typeFilters button{padding-inline:6px}}
+@container(max-width:376px){.typeToolbar .typeFilters{gap:0}.typeToolbar .typeFilters button{padding-inline:4px}.typeToolbar .checkEntry i{display:none}}

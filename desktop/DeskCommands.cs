@@ -18,8 +18,11 @@ internal static class DeskCommands
     internal static async Task<object> Repository(LibraryStore db,RepositoryReader reader,
         JsonElement a,bool cached,CancellationToken ct)
     {
-        var p=db.WorkspaceProject(Field(a,"project"));
-        string repo=cached?p.Repo:Field(a,"repo"), branch=cached?p.Branch:Field(a,"branch");
+        bool other=a.TryGetProperty("reference",out var opt)&&opt.ValueKind==JsonValueKind.True;
+        var p=db.WorkspaceProject(Field(a,"project"),other&&cached);
+        string repo=cached||other?p.Repo:Field(a,"repo"), branch=cached?p.Branch:Field(a,"branch");
+        if(!cached&&other&&(p.Head==""||p.Head!=Field(a,"basis")||branch==""||branch==p.Branch))
+            throw new InvalidOperationException("请从当前仓库选择一个不同的分支。");
         if(cached&&(p.Head==""||p.Repo==""))throw new InvalidOperationException("此项目还没有连接 GitHub。");
         string prefix=(cached?p.Prefix:Field(a,"prefix")).TrimEnd('/');
         if(prefix!="")prefix+="/";
@@ -27,13 +30,15 @@ internal static class DeskCommands
         int n=tree.Paths.Count(path=>path.StartsWith(prefix,StringComparison.Ordinal));
         if(prefix!="" && n==0)throw new ArgumentException("清单中未找到该目录下的可读文件，原有连接未改变。");
         if(cached)return new{project=p,tree};
+        if(other)return db.RememberReference(p,tree.Branch,prefix,tree.Commit,n,Field(a,"previous"));
         return db.RememberProjectRepository(p.Id,tree.Repo,tree.Branch,prefix,tree.Commit,n,p.Head);
     }
 
     internal static async Task<object> ProjectSnapshot(LibraryStore db,RepositoryReader reader,JsonElement a,bool diff,CancellationToken ct)
     {
-        var p=db.WorkspaceProject(Field(a,"project"));
-        if(p.Repo==""||p.Head==""||Field(a,"head")!=p.Head)
+        bool other=a.TryGetProperty("reference",out var opt)&&opt.ValueKind==JsonValueKind.True;
+        var p=db.WorkspaceProject(Field(a,"project"),other);
+        if(p.Repo==""||p.Head==""||Field(a,"head")!=p.Head||other&&Field(a,"basis")!=db.WorkspaceProject(p.Id).Head)
             throw new InvalidOperationException("项目连接已变更，请重新打开 GitHub 资料。");
         if(diff)return await reader.Compare(p.Repo,p.Branch,p.PreviousHead,p.Head,ct);
         var commit=Field(a,"commit");
@@ -64,10 +69,7 @@ internal static class DeskCommands
                 "connect" => Repository(db,new RepositoryReader(root),args,false,CancellationToken.None).GetAwaiter().GetResult(),
                 _ => db.Workspace(args,external:true)
             };
-            if(!LibraryStore.IsDeskRead(op)){
-                try{if(EventWaitHandle.TryOpenExisting(name+"-desk",out var changed))using(changed)changed.Set();}
-                catch(UnauthorizedAccessException){}catch(WaitHandleCannotBeOpenedException){}
-            }
+            if(!LibraryStore.IsDeskRead(op))Signal(name);
             Output(new{ok=true,data});
             return 0;
         }catch(Exception ex){
@@ -75,6 +77,51 @@ internal static class DeskCommands
             return 2;
         }
     }
+    static void Signal(string name){
+        try{if(EventWaitHandle.TryOpenExisting(name+"-desk",out var changed))using(changed)changed.Set();}
+        catch(UnauthorizedAccessException){}catch(WaitHandleCannotBeOpenedException){}
+    }
+
+    static byte[] Respond(LibraryStore db,byte[] request,Action committed){
+        object result;
+        try{
+            var args=Parse(request);
+            var op=Field(args,"action");
+            var response=db.Workspace(args,external:true);
+            if(!LibraryStore.IsDeskRead(op))committed();
+            result=new{ok=true,data=response};
+        }catch(Exception ex){result=Failure(ex);}
+        var payload=JsonSerializer.SerializeToUtf8Bytes(result,Json);
+        return payload.Length<=8*1024*1024?payload:
+            JsonSerializer.SerializeToUtf8Bytes(new{ok=false,error="结果太长，请用更小的 limit 或分段查询。"},Json);
+    }
+
+    // The connector creates this child only on demand when the GUI is closed.
+    // Its private stdio pipes accept external tools only and close with the client.
+    internal static int StreamCalls(string root,string name){
+        try{
+            using var input=Console.OpenStandardInput();
+            using var output=Console.OpenStandardOutput();
+            using var db=new LibraryStore(root,maintenance:false);
+            var header=new byte[4];
+            while(true){
+                int n=input.Read(header);
+                if(n==0)return 0;
+                if(n<4)input.ReadExactly(header.AsSpan(n));
+                int size=BinaryPrimitives.ReadInt32LittleEndian(header);
+                if(size<2||size>4194304)return 2;
+                var bytes=new byte[size];
+                input.ReadExactly(bytes);
+                var result=Respond(db,bytes,()=>Signal(name));
+                BinaryPrimitives.WriteInt32LittleEndian(header,result.Length);
+                output.Write(header);
+                output.Write(result);
+                output.Flush();
+            }
+        }catch(EndOfStreamException){return 0;}
+        catch(Exception){return 2;}
+    }
+
     static JsonElement Parse(ReadOnlyMemory<byte> packet)
     {
         using var doc=JsonDocument.Parse(packet,new JsonDocumentOptions{MaxDepth=24,AllowDuplicateProperties=false});
@@ -117,17 +164,7 @@ internal static class DeskCommands
                     var data=new byte[size];
                     await client.ReadExactlyAsync(data,limit.Token);
                     limit.CancelAfter(Timeout.Infinite);
-                    object result;
-                    try{
-                        var q=Parse(data);
-                        var op=Field(q,"action");
-                        var response=db.Workspace(q,external:true);
-                        if(!LibraryStore.IsDeskRead(op))committed();
-                        result=new{ok=true,data=response};
-                    }catch(Exception ex){result=Failure(ex);}
-                    byte[] payload=JsonSerializer.SerializeToUtf8Bytes(result,Json);
-                    if(payload.Length>8*1024*1024)
-                        payload=JsonSerializer.SerializeToUtf8Bytes(new{ok=false,error="结果太长，请用更小的 limit 或分段查询。"},Json);
+                    byte[] payload=Respond(db,data,committed);
                     BinaryPrimitives.WriteInt32LittleEndian(header,payload.Length);
                     limit.CancelAfter(TimeSpan.FromSeconds(10));
                     await client.WriteAsync(header,limit.Token);

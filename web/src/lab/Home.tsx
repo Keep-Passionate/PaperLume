@@ -1,9 +1,10 @@
 import {useContext,useEffect,useMemo,useRef,useState} from 'react'
-import {Route as RouteIcon,ArrowDownRight,ArrowRight,ArrowUpRight,BookOpen,BookOpenText,Check,ChevronRight,ChevronDown,ChevronLeft,Circle,Command,Copy,Ellipsis,Feather,FileText,FolderGit2,FolderPlus,GitBranch,Github,Highlighter,Inbox,Layers,LibraryBig,MessagesSquare,Network,NotebookPen,PanelRightOpen,PenLine,Plus,PlusCircle,Search,Settings2,SquareTerminal,StickyNote,Waypoints} from 'lucide-react'
+import {Paperclip,Route as RouteIcon,ArrowDownRight,ArrowRight,ArrowUpRight,BookOpen,BookOpenText,Check,ChevronRight,ChevronDown,ChevronLeft,Circle,Command,Copy,Ellipsis,Feather,FileText,FolderGit2,FolderPlus,GitBranch,Github,Highlighter,Inbox,Layers,LibraryBig,MessagesSquare,Network,NotebookPen,PanelRightOpen,PenLine,Plus,PlusCircle,Search,Settings2,SquareTerminal,StickyNote,Waypoints} from 'lucide-react'
 import {Button,Menu,WindowControls} from '../ui'
 import {copy,type Info,type Preferences} from '../bridge'
 import {Reading,short,citation} from '../catalog'
 import {Cover} from '../Shelf'
+import {startResources} from './resourcePage'
 import {prepareTex,prepareReader,graphScreen,deskScreen,panelScreen} from '../screens'
 import type {Paper} from '../types'
 import {useDesk,labels,age,type RecordItem} from './types'
@@ -39,9 +40,13 @@ function HandOff(){
          onClick={()=>show({view:'arrivals'})}>回传{overview?.unseen&&<i/>}</button>
      </div>
    </div>
-   <button className="labCompose" onClick={()=>show({view:'capture',seed:{kind:'question'}})}>
-     <SquareTerminal/>交给 Codex 研究…<span className="space"/><i><ArrowUpRight/></i>
-   </button>
+   <div className="labComposeBox">
+     <button className="labCompose" onClick={()=>show({view:'capture',seed:{kind:'question'}})}>
+       <SquareTerminal/>交给 Codex 研究…<span className="space"/><i><ArrowUpRight/></i>
+     </button>
+     <button className="resumeJump" title="按阅读、写作或待办范围预览项目交接" onPointerEnter={panelScreen.prepare}
+       onClick={()=>show({view:'handoff'})}><Waypoints/>继续研究</button>
+   </div>
    {items?.slice(0,3).map(r=>
      <button key={r.id} className={'labNote '+r.kind} onClick={()=>show({view:'record',id:r.id})}>
         <span className="labGlyph"><IconItem item={r}/></span>
@@ -54,7 +59,8 @@ function HandOff(){
  </section>
 }
 export default function ResearchHome({prefs,light,info,hidden,inspect,graph,importPdf}:Props){
- const {active,projects,activate,overview,projectPapers:papers,navigate,open,show,write,settings}=useDesk()
+ const {active,projects,activate,overview,projectPapers:papers,navigate,open,show,write,settings,revision}=useDesk()
+ function prepareFiles(){panelScreen.prepare();if(active)void startResources(active.id,revision,papers)}
  const {catalog}=useContext(Reading)
  const [choice,select]=useState(0)
  const [readingTab,filter]=useState<'focus'|'recent'|'new'>('focus')
@@ -72,6 +78,7 @@ export default function ResearchHome({prefs,light,info,hidden,inspect,graph,impo
  const recent=useMemo(()=>papers.filter(p=>p.openedAt&&p.hasPdf).sort((a,b)=>b.openedAt.localeCompare(a.openedAt)),[papers])
  const fresh=useMemo(()=>[...papers].sort((a,b)=>b.addedAt.localeCompare(a.addedAt)),[papers])
  const guide=useMemo(()=>readingOrder(papers),[papers])
+ const files=useMemo(()=>papers.reduce((n,p)=>n+(p.resourceCount??0),0),[papers])
  const queue=readingTab==='focus'?guide:readingTab==='recent'?recent:fresh
  const pending=continueReading(papers,guide)
  const draft=overview?.drafts[0]
@@ -175,6 +182,7 @@ export default function ResearchHome({prefs,light,info,hidden,inspect,graph,impo
         </div>
         <div className="labFoot">
           <button onClick={()=>show({view:'papers'})}><Plus/>管理文献</button>
+          <button className="suppOpen" onPointerEnter={prepareFiles} onFocus={prepareFiles} onClick={()=>{prepareFiles();show({view:'supplements'})}} aria-label="项目资料" title="查找本项目的代码、数据与附录"><Paperclip/>项目资料{!!files&&<code>{files}</code>}</button>
           <span className="space"/>
           {size>1&&<><Button label="上一组文献" disabled={page===0} onClick={()=>select(page-1)}><ChevronLeft/></Button>
             <code>{digits(page+1)} / {digits(size)}</code>

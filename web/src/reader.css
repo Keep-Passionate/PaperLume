@@ -349,7 +349,7 @@
 .pulseBeam::before{content:"";display:block;width:44%;height:100%;background:linear-gradient(90deg,transparent,var(--link),var(--purple),transparent);animation:pending-read 1.28s ease-in-out infinite}
 @keyframes pending-read{from{transform:translateX(-100%)}to{transform:translateX(225%)}}
 .reader .tools .original{color:var(--sub)}
-.reader .tools .translated{font-size:16px;line-height:1.98;color:var(--text)}
+.reader .tools .translated{font-size:var(--reading-type,16px);line-height:1.9;color:var(--text)}
 .pl-sheet{box-shadow:0 4px 32px var(--shade)}
 .reader .canvasArea{background:var(--hover)}
 
@@ -391,3 +391,7 @@
  .trailBar .trailPrompt span{max-width:78%}
 }
 @media(max-width:965px){.trailBar .trailPrompt i{display:none}.trailBar .trailPrompt span{max-width:calc(100% - 33px)}}
+
+.readerTitle .readerMaterial{gap:5px;white-space:nowrap;font-size:12px;flex:none}
+.readerTitle .readerMaterial svg{width:15px;height:15px}
+@media(max-width:1070px){.readerTitle .readerMaterial span{display:none}}
