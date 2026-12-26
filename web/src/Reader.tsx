@@ -1,0 +1,188 @@
+import {Reading} from './catalog'
+import {NotesPane} from './NotesPane'
+import {useNoteDrafts} from './useNoteDrafts'
+import {lazy,useContext,Suspense,useEffect,useRef,useState} from 'react'
+import {ArrowLeft,ArrowUpRight,BookCheck,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,Copy,Languages,ListTree,Loader2,Maximize2,Minimize2,Minus,Network,NotebookPen,PanelRight,PenLine,Plus,Search,Settings2,Star,X} from 'lucide-react'
+import {PdfView,type PdfHandle,type PdfSelection,type OutlineItem} from './pdf/PdfView'
+import type {Note,Paper,Rect} from './types'
+import type {OpenPaper} from './main'
+import type {Overlay} from './Dialogs'
+import {TranslatePanel,type TranslationRequest,type Source} from './TranslatePanel'
+import {Button,Palette,Select,WindowControls} from './ui'
+import {call,colors,copy,notify,useStable,type Info,type Patch,type Preferences} from './bridge'
+import './reader.css'
+const MindMap=lazy(()=>import('./mind/MindMap'))
+interface Props {paper:Paper;route:OpenPaper;info:Info;prefs:Preferences;patch:Patch;show:(v:Overlay)=>void;back:()=>void;setPref:(k:string,v:string)=>Promise<void>}
+type Tool='译文'|'批注'|'目录'
+const emptyNote=(paperId:string,s:Source,color:string,comment=''):Note=>({id:'',paperId,...s,color,comment,createdAt:''})
+export default function Reader({paper:p,route,info,prefs,patch,show,back,setPref}:Props){
+ const {catalog,graph}=useContext(Reading)
+ const guide=catalog[p.id]
+ const initial=useRef(route.page||p.page||1)
+ const pdf=useRef<PdfHandle>(null), finder=useRef<HTMLInputElement>(null)
+ const [page,setPage]=useState(initial.current),[number,editNumber]=useState(String(page)),[pages,setPages]=useState(0)
+ const [outline,toc]=useState<OutlineItem[]>([])
+ const shelf=useNoteDrafts(p.id)
+ const {book,notes,drafts,editor,loaded}=shelf
+ const [selection,select]=useState<PdfSelection|null>(null),[color,paint]=useState(colors[0])
+ const [zoom,setZoom]=useState<number|'width'|'page'>('width'),[level,scale]=useState(1)
+ const [tab,choose]=useState<Tool>(route.note?'批注':'译文'),[side,toggle]=useState(true),[focus,expand]=useState(false),[mind,map]=useState(false)
+ const [request,send]=useState<TranslationRequest>()
+ const [find,searching]=useState(!!route.query),[query,search]=useState(route.query||''),[matches,found]=useState({current:0,total:0,done:true})
+ const [width,resize]=useState(Math.max(310,Math.min(420,Number(prefs.panelWidth)||innerWidth*.275)))
+ const lastPageSent=useRef(p.page), noteInput=useRef<HTMLTextAreaElement>(null)
+ const hydrated=useRef(false)
+ useEffect(()=>{
+   if(!loaded || hydrated.current)return
+   hydrated.current=true
+   const note=notes.find(n=>n.id===route.note)
+   if(note){book.open(note);pdf.current?.goTo(note.page,note.rects[0])}
+   else if(drafts.length&&!route.query&&!route.page){
+     if(!editor)book.resume(drafts[0])
+     choose('批注')
+   }
+ },[loaded,book,notes,drafts,route,editor])
+ useEffect(()=>{
+   const flush=()=>void book.flush()
+   window.addEventListener('blur',flush)
+   window.addEventListener('pagehide',flush)
+   return ()=>{window.removeEventListener('blur',flush);window.removeEventListener('pagehide',flush)}
+ },[book])
+ useEffect(()=>{
+    if(!pages)return
+    if(!find){pdf.current?.search('');return}
+    const t=window.setTimeout(()=>pdf.current?.search(query),100)
+    return ()=>window.clearTimeout(t)
+ },[query,find,pages])
+ const onPage=useStable((n:number)=>{
+   setPage(n);editNumber(String(n))
+   if(lastPageSent.current===n)return
+   lastPageSent.current=n
+   void patch(p.id,{page:n}).catch(()=>{
+     if(lastPageSent.current===n)lastPageSent.current=0
+     notify('阅读进度暂未保存。')
+   })
+ })
+ const getText=useStable((n:number)=>pdf.current?.getPageText(n)??Promise.resolve(''))
+ function go(n:number,r?:Rect){pdf.current?.goTo(Math.max(1,Math.min(n,pages||n)),r)}
+ function showTab(t:Tool){choose(t);toggle(true);expand(false)}
+ function chooseNote(n:Note){book.open(n);showTab('批注');go(n.page,n.rects[0])}
+ function clear(){select(null);pdf.current?.clearSelection()}
+ function highlight(c:string){
+   if(!selection)return
+   if(!loaded){notify('批注正在读取，请稍后重试。');return}
+   paint(c)
+   void book.quickSave(emptyNote(p.id,{page:selection.page,text:selection.text,rects:selection.rects},c))
+   clear()
+ }
+ function addNote(){
+   showTab('批注')
+   if(!loaded){notify('请先等待本地草稿读取完成。');return}
+   book.open(emptyNote(p.id,{page:selection?.page||page,text:selection?.text||'',rects:selection?.rects||[]},color))
+   clear();requestAnimationFrame(()=>noteInput.current?.focus())
+ }
+ function translate(){
+   if(!selection)return
+   showTab('译文')
+   send({source:{page:selection.page,text:selection.text,rects:selection.rects},fire:true});clear()
+ }
+ function setFind(open:boolean){
+   searching(open)
+   if(open)requestAnimationFrame(()=>{finder.current?.focus();finder.current?.select()})
+ }
+ function zoomBy(step:number){setZoom(Math.min(5,Math.max(.25,Math.round((level+step)*100)/100)))}
+ const key=useStable((e:KeyboardEvent)=>{
+   if(e.isComposing||document.querySelector('dialog[open]'))return
+   if(e.key==='Escape'){
+     if(mind)map(false)
+     else if(selection)clear()
+     else if(find)setFind(false)
+     else if(editor&&tab==='批注'&&side&&!focus)book.hide()
+     else if(focus)expand(false)
+     else back()
+     return
+   }
+   if(mind)return
+   if(e.ctrlKey&&e.key.toLowerCase()==='f'){e.preventDefault();setFind(true);return}
+   if(e.key==='F11'){e.preventDefault();expand(!focus);return}
+   if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement)return
+   if(e.altKey&&['t','h'].includes(e.key.toLowerCase())){e.preventDefault();if(e.key.toLowerCase()==='t')translate();else highlight(color)}
+   if(e.ctrlKey&&['+','=','-','0'].includes(e.key)){e.preventDefault();if(e.key==='0')setZoom('width');else zoomBy(e.key==='-'?-.1:.1)}
+   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();go(page+(e.key==='ArrowLeft'?-1:1))}
+ })
+ useEffect(()=>{window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[key])
+ function drag(e:React.PointerEvent){
+  e.currentTarget.setPointerCapture(e.pointerId)
+  const el=e.currentTarget as HTMLElement
+  let current=width
+  el.onpointermove=ev=>{current=Math.round(Math.min(innerWidth*.48,Math.max(285,innerWidth-ev.clientX)));resize(current)}
+  el.onlostpointercapture=()=>{el.onpointermove=null;void setPref('panelWidth',String(current))}
+ }
+ const selectedTool=selection&&<>
+   <div className="bubble" style={{left:Math.max(154,Math.min(innerWidth-154,selection.x)),top:selection.y>140?selection.y-51:Math.max(106,selection.y+25)}} onMouseDown={e=>e.preventDefault()}>
+    <button className="translateBtn" onClick={translate}><Languages/>翻译</button>
+    <i/><Button label="复制选文" onClick={()=>copy(selection.text)}><Copy/></Button>
+    <Button label="添加批注" onClick={addNote}><NotebookPen/></Button>
+    <Palette value={color} options={colors} onChange={highlight}/>
+   </div>
+ </>
+ return <div className={'reader '+(focus?'focused':'')}>
+  <div className="readerTitle drag"><button className="back" onClick={back}><ArrowLeft/>文献库</button><i className="divider"/>
+    <h3 title={p.title}>{p.title}</h3>
+    <Button label={p.starred?'取消星标':'加星标'} cls={p.starred?'starred':''} onClick={()=>patch(p.id,{starred:!p.starred})}><Star fill={p.starred?'currentColor':'none'}/></Button>
+    <div className="space"/>
+    <button className="lineBtn" onClick={()=>graph(p)}><Network/>文献关系</button>
+    <Button label="文献信息"  onClick={()=>show({kind:'edit',paper:p})}><PenLine/></Button>
+    <Button label="设置" onClick={()=>show({kind:'settings'})}><Settings2/></Button>
+    <WindowControls initial={info.maximized}/>
+  </div>
+  <div className="readerBar">
+    <Button label="目录" active={side&&tab==='目录'&&!focus} onClick={()=>showTab('目录')}><ListTree/></Button>
+    <Button label="查找 Ctrl F" active={find} onClick={()=>setFind(!find)}><Search/></Button>
+    <i className="divider"/>
+    <Button label="上一页" disabled={page<=1} onClick={()=>go(page-1)}><ChevronLeft/></Button>
+    <input className="pageNo" aria-label="页码" value={number} onFocus={e=>e.target.select()} onChange={e=>editNumber(e.target.value.replace(/\D/g,''))} onBlur={()=>{go(Number(number)||page);editNumber(String(Math.min(pages||page,Number(number)||page)))}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/>
+    <span className="total">/ {pages||'–'}</span><Button label="下一页" disabled={page>=pages} onClick={()=>go(page+1)}><ChevronRight/></Button>
+    <i className="divider"/>
+    <Button label="缩小" onClick={()=>zoomBy(-.12)}><Minus/></Button>
+    <Select label="缩放" value={String(zoom)} options={{width:'适合宽度',page:'适合页面',...Object.fromEntries([.5,.75,1,1.25,1.5,1.75,2,2.5,3,...typeof zoom==='number'?[zoom]:[]].map(v=>[String(v),Math.round(v*100)+'%']))}} onChange={v=>setZoom(v==='width'||v==='page'?v:Number(v))}/>
+    <Button label="放大" onClick={()=>zoomBy(.12)}><Plus/></Button><div className="space"/>
+    <button className={'lineBtn '+(mind?'on':'')} disabled={!pages} onClick={()=>{clear();map(!mind)}}><Network/>思维导图</button>
+    <Button label="标为已读" active={p.status==='read'} onClick={()=>patch(p.id,{status:p.status==='read'?'reading':'read'})}><BookCheck/></Button>
+    <Button label="专注阅读 F11" active={focus} onClick={()=>expand(!focus)}>{focus?<Minimize2/>:<Maximize2/>}</Button>
+    <Button label="显示或隐藏侧栏" active={side&&!focus} onClick={()=>{if(focus)expand(false);toggle(!side||focus)}}><PanelRight/></Button>
+  </div>
+  <div className="readerBody">
+   <div className="canvasArea">
+    <PdfView ref={pdf} url={'https://papers.paperlume.invalid/'+p.id+'.pdf'} initialPage={initial.current} zoom={zoom} notes={notes}
+      onPage={onPage} onReady={r=>{setPages(r.pages);toc(r.outline);if(r.pages!==p.pages)void patch(p.id,{pages:r.pages})}}
+      onSelect={select} onNote={id=>{const n=notes.find(t=>t.id===id);if(n)chooseNote(n)}}
+      onError={notify} onZoom={setZoom} onSearch={found} onZoomLevel={scale} onExternalLink={url=>call('link',{url})}/>
+    {find&&<div className="finder"><Search/><input ref={finder} value={query} placeholder="在论文中查找…" onChange={e=>search(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')pdf.current?.nextMatch(e.shiftKey)}}/>
+     <span>{matches.done?matches.current+' / '+matches.total:'查找中'}</span>
+     <Button label="上一个" onClick={()=>pdf.current?.nextMatch(true)}><ChevronUp/></Button><Button label="下一个" onClick={()=>pdf.current?.nextMatch()}><ChevronDown/></Button>
+     <Button label="结束查找" onClick={()=>setFind(false)}><X/></Button></div>}
+    {selectedTool}
+   </div>
+   <aside className="tools" style={{width,display:side&&!focus?'flex':'none'}}>
+    <div className="sash" onPointerDown={drag}/>
+    <div className="tabs">{(['译文','批注','目录'] as const).map((t,i)=><button key={t} className={tab===t?'active':''} onClick={()=>choose(t)}>{[<Languages/>,<NotebookPen/>,<ListTree/>][i]}{t}{i===1&&notes.length>0?<small>{notes.length}</small>:null}{i===1&&drafts.length>0&&<i className="draft-badge" title={'保留了 '+drafts.length+' 份草稿'}/>}</button>)}</div>
+    <div className="pane" hidden={tab!=='译文'}>
+     <TranslatePanel paperId={p.id} page={page} pages={pages} available={info.keyAvailable} prefs={prefs} selection={selection} request={request}
+       guide={guide} getText={getText} setPref={setPref} settings={()=>show({kind:'settings'})} goTo={n=>go(n)} save={(s,text)=>{if(loaded)void book.quickSave(emptyNote(p.id,s,color,text));else notify('请等待批注加载完成。')}}/>
+    </div>
+    {tab==='批注'&&<NotesPane shelf={shelf} paper={p} onAdd={addNote} onSelect={chooseNote}
+      onLocate={note=>go(note.page,note.rects[0])} input={noteInput}/>}
+    {tab==='目录'&&<div className="bodyPane toc">
+      {guide&&<div className="readingGuide"><b>建议精读</b>{guide.jumps?.map(j=><button key={j.page+j.comment} onClick={()=>go(j.page)}><strong>P{j.page}</strong><span>{j.comment}</span></button>)}<details><summary>收录依据与来源</summary><p>{guide.provenance}</p><button className="link" onClick={()=>call('link',{url:guide.url})}>{guide.edition||'查看来源'}<ArrowUpRight/></button></details><hr/><b>原文目录</b></div>}
+      {outline.length?outline.map((item,i)=><button key={i} style={{paddingLeft:10+Math.min(item.depth,5)*14}} onClick={()=>go(item.page)}
+      className={item.page<=page&&(!outline[i+1]||outline[i+1].page>page)?'on':''}><span>{item.title}</span><small>{item.page}</small></button>):<>
+       <p className="hint">这份 PDF 没有内置目录，按页跳转。</p><div className="pageGrid">{Array.from({length:Math.min(pages,1500)},(_,i)=><button key={i} className={page===i+1?'on':''} onClick={()=>go(i+1)}>{i+1}</button>)}</div></>}
+    </div>}
+   </aside>
+   {mind&&<div className="mindWrap"><Suspense fallback={<div className="boot"><Loader2 className="spin"/>整理阅读结构</div>}>
+    <MindMap paper={p} pages={pages} notes={notes} outline={outline} getText={getText} close={()=>map(false)} goTo={(n,note)=>{map(false);if(note)chooseNote(note);else go(n)}}/>
+   </Suspense></div>}
+  </div>
+ </div>
+}

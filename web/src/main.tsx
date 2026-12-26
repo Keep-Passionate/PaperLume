@@ -1,0 +1,150 @@
+import {Component,type ReactNode,lazy,memo,useLayoutEffect,Suspense,useMemo,useEffect,useRef,useState} from 'react'
+import {createRoot} from 'react-dom/client'
+import {CheckCircle2,FileUp,Loader2,X} from 'lucide-react'
+import type {Collection,ImportEntry,ImportResult,Library,Paper} from './types'
+import {call,defaults,explain,notify,start,useEvent,useStable,type Info,type Patch} from './bridge'
+import {parseInWorker} from './exchange/client'
+import {Bookcase} from './Bookcase'
+import {Dialogs,type Overlay} from './Dialogs'
+import {Button} from './ui'
+import {Reading,readData,type Catalog} from './catalog'
+import './app.css'
+import './themes.css'
+const Shelves=memo(Bookcase,(a,b)=>a.hidden&&b.hidden&&a.section===b.section)
+const Reader=lazy(()=>import('./Reader'))
+
+export type ImportOp='sample'|'importPdf'|'importFolder'|'openBib'|'drop'|'addBatch'
+export interface OpenPaper {id:string;page?:number;query?:string;note?:string}
+type ImportReport={results:ImportResult[];errors:string[];stopped:boolean}
+
+// Keep a failed PDF, graph or dialog from stranding the user in a blank window.
+class ScreenGuard extends Component<{children:ReactNode;reset:()=>void},{failed:boolean}> {
+ state={failed:false}
+ static getDerivedStateFromError(){return {failed:true}}
+ render(){
+   if(!this.state.failed)return this.props.children
+   return <div className="boot"><span>此视图未能打开</span>
+    <button className="primary" onClick={()=>{this.props.reset();this.setState({failed:false})}}>返回文献库</button>
+    <button className="secondary" onClick={()=>void call('window',{action:'close'})}>关闭窗口</button>
+   </div>
+ }
+}
+
+function App(){
+ const [lib,setLib]=useState<Library>({papers:[],collections:[],settings:{}})
+ const [info,setInfo]=useState<Info>({root:'',maximized:false,keyAvailable:false,version:''})
+ const [overlay,setOverlay]=useState<Overlay|null>(null)
+ const [reader,enter]=useState<OpenPaper|null>(null)
+ const [message,show]=useState('')
+ const [busy,setBusy]=useState('')
+ const [drag,setDrag]=useState(false)
+ const [fatal,setFatal]=useState('')
+ const [section,choose]=useState('all')
+ const [catalog,updateCatalog]=useState<Catalog>({})
+ const [graphId,showGraph]=useState('')
+ const [revision,setRevision]=useState(0)
+ const reloading=useRef(0)
+ const task=useRef(''), toast=useRef(0), indexing=useRef(0), generation=useRef(0)
+ const prefs={...defaults,...lib.settings}
+ const reading=useMemo(()=>({catalog,graph:(p:Paper)=>{showGraph(p.id);choose('relations');enter(null)}}),[catalog])
+ const paper=reader?lib.papers.find(p=>p.id===reader.id):undefined
+ const collection=lib.collections.find(c=>c.id===section)
+ const reload=useStable(async()=>{
+    const id=++generation.current;reloading.current=id
+    const data=await call<Library>('library')
+    if(id===generation.current)setLib(data)
+    else if(id===reloading.current)void reload()
+    return data
+ })
+ useEffect(()=>{
+    if(!info.root)return
+    void call('ready').then(ms=>{if(typeof ms==='object')document.documentElement.dataset.startup=JSON.stringify(ms)})
+    const ticket=requestIdleCallback(()=>{void import('./pdf/session').then(m=>m.warmPdf()).catch(()=>{});void import('./Reader').catch(()=>{})},{timeout:1200})
+    return ()=>cancelIdleCallback(ticket)
+ },[info.root])
+ const recheck=useStable(async()=>{const data=await call<Info>('info');setInfo(data);return data})
+ useEffect(()=>{Promise.all([reload(),call<Info>('info'),readData<Catalog>('graph.catalog',{})]).then(([,s,c])=>{updateCatalog(c);setInfo(s)}).catch(e=>{setFatal(explain(e));void call('ready')})},[])
+ useLayoutEffect(()=>{document.documentElement.dataset.theme=prefs.theme;document.documentElement.dataset.density=prefs.density;document.documentElement.dataset.motion=prefs.motion},[prefs.theme,prefs.density,prefs.motion])
+ useEvent('closing',async()=>{
+    try {
+      if(reader)await import('./useNoteDrafts').then(m=>m.flushDrafts())
+    } finally {void call('finishClose')}
+ })
+ useEvent<{message:string}>('notice',e=>{show(e.message);clearTimeout(toast.current);toast.current=window.setTimeout(()=>show(''),3800)})
+ useEvent('indexed',()=>{clearTimeout(indexing.current);indexing.current=window.setTimeout(()=>void reload(),130)})
+ useEvent<{job:string;done:number;total:number}>('progress',e=>{if(task.current===e.job)setBusy('导入中  '+e.done+' / '+e.total)})
+ const patch:Patch=useStable(async(id,patch)=>{
+    const fresh=await call<Paper>('update',{id,patch})
+    ++generation.current
+    setLib(prev=>({...prev,papers:prev.papers.map(p=>p.id===id?fresh:p)}))
+    return fresh
+ })
+ const setPref=useStable(async(key:string,value:string)=>{
+   ++generation.current
+   setLib(prev=>({...prev,settings:{...prev.settings,[key]:value}}))
+   await call('setting',{key,value})
+ })
+ const open=useStable((p:Paper,page?:number,query?:string,note?:string)=>{
+    if(p.deletedAt)return
+    if(!p.hasPdf){setOverlay({kind:'edit',paper:p});return}
+    enter({id:p.id,page,query,note})
+    void patch(p.id,{openedAt:new Date().toISOString(),status:p.status==='unread'?'reading':p.status})
+ })
+ const runImport=useStable(async(op:ImportOp,extra:Record<string,unknown>={},files?:File[])=>{
+    if(task.current)return
+    const job=start<any>(op,{collection:collection?.name,...extra},files)
+    task.current=job.id
+    setBusy(op==='openBib'?'正在解析书目…':'准备导入…')
+    try{
+      const r=await job.promise
+      if(!r)return
+      if(op==='openBib'){
+        const entries=await parseInWorker(r.text,r.filename)
+        if(!entries.length)throw Error('未找到可导入的文献条目。')
+        setOverlay({kind:'preview',entries,ticket:r.ticket,filename:r.filename})
+        return
+      }
+      const {results,errors,stopped}=r as ImportReport
+      const latest=await reload()
+      const duplicate=results.filter(it=>it.duplicate).length
+      const warnings=results.filter(it=>it.warning).map(it=>it.title+' · '+it.warning)
+      const summary=(stopped?'已停止。':'')+'新增 '+(results.length-duplicate)+' 篇'+(duplicate?'，复用 '+duplicate+' 篇':'')
+      if(errors.length||warnings.length)setOverlay({kind:'report',summary,errors:[...errors,...warnings]})
+      else if(op!=='sample')notify(summary)
+      if(results.length){
+         if(!collection&& !extra.attachTo)choose('all')
+         if(op==='sample'||extra.attachTo){
+           const p=latest.papers.find(p=>p.id===results[0].id)
+           if(p)open(p)
+         }
+      }
+    }catch(e){setOverlay({kind:'report',summary:'导入未完成',errors:[explain(e)]})}
+    finally{task.current='';setBusy('')}
+ })
+ const key=useStable((e:KeyboardEvent)=>{
+   if(overlay)return
+   if(e.ctrlKey&&e.key.toLowerCase()==='o'&&!reader){e.preventDefault();void runImport('importPdf')}
+   if(e.ctrlKey&&e.key===','){e.preventDefault();setOverlay({kind:'settings'})}
+ })
+ useEffect(()=>{window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[key])
+ if(fatal)return <div className="boot">{fatal}<Button label="关闭" onClick={()=>call('window',{action:'close'})}><X/></Button></div>
+ if(!info.root)return <div className="boot"><img src="/mark.svg" alt=""/>PaperLume</div>
+ return <ScreenGuard reset={()=>{enter(null);setOverlay(null);choose('all');setDrag(false);setRevision(x=>x+1)}}><Reading.Provider value={reading}><div className="app" onDragOver={e=>{e.preventDefault();if(!paper&&!overlay&&e.dataTransfer.types.includes('Files'))setDrag(true)}} onDragLeave={e=>{if(!e.relatedTarget)setDrag(false)}} onDrop={e=>{
+   e.preventDefault();setDrag(false)
+   const files=Array.from(e.dataTransfer.files)
+   if(files.length&&!reader&&!overlay)void runImport('drop',{},files)
+ }}>
+   <div style={{display:paper?'none':'contents'}}><Shelves graphId={graphId} showGraph={showGraph} library={lib} info={info} section={section} choose={choose} open={open} patch={patch} show={setOverlay}
+     runImport={runImport} refresh={reload} hidden={!!paper||!!overlay} prefs={prefs} setPref={setPref} revision={revision}/></div>
+   {paper&&reader&&<Suspense fallback={<div className="boot"><Loader2 className="spin"/>正在打开论文</div>}>
+     <Reader key={paper.id} paper={paper} route={reader} info={info} prefs={prefs} patch={patch} show={setOverlay} setPref={setPref}
+       back={()=>{enter(null);setRevision(v=>v+1)}}/>
+   </Suspense>}
+   {overlay&&<Dialogs key={overlay.kind} data={overlay} info={info} prefs={prefs} setPref={setPref} collections={lib.collections} patch={patch}
+     close={()=>setOverlay(null)} choose={choose} refresh={reload} recheck={recheck} runImport={runImport}/>}
+   {drag&&<div className="drop"><FileUp size={42}/>松开鼠标，导入 PDF</div>}
+   {busy&&<div className="toast progress"><Loader2 className="spin"/>{busy}<button onClick={()=>call('cancel',{job:task.current})}>停止</button></div>}
+   {message&&<div className="toast" role="status"><CheckCircle2/>{message}<Button label="知道了" onClick={()=>show('')}><X/></Button></div>}
+ </div></Reading.Provider></ScreenGuard>
+}
+createRoot(document.getElementById('root')!).render(<App/>)

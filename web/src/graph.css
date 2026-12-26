@@ -1,0 +1,78 @@
+.relations{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;margin:9px var(--gutter) 24px;animation:rise .18s var(--rise)}
+.relationTop,.relationNav,.seg,.pickFocus,.flowView,.evidence>div,.candidate{display:flex;align-items:center;gap:9px}
+.relationTop{margin-bottom:15px}
+.relationNav{margin:0 0 15px}
+.pickFocus{font-size:15px;font-weight:600;min-width:0;max-width:45%;padding:6px 10px;color:var(--accent)}
+.pickFocus:hover,.node:hover,.criterion:hover{background:var(--hover)}
+.pickFocus span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seg{padding:3px;background:var(--hover);border-radius:10px;gap:2px;flex:none}
+.seg button{padding:7px 12px;color:var(--muted);font-size:13px;white-space:nowrap}
+.seg button.selected{color:var(--accent);background:var(--surface);box-shadow:0 2px 4px #14332d0c;font-weight:600}
+.flowView,.compareView{flex:1;min-height:0;align-items:stretch;border:1px solid var(--line);background:var(--surface);border-radius:15px;overflow:hidden;gap:0;animation:rise .18s var(--rise)}
+.graphCanvas{overflow:auto;flex:1;display:flex;flex-direction:column;position:relative;background:radial-gradient(circle at 25% 25%,color-mix(in srgb,var(--accent) 16%,transparent) .8px,transparent 1px) 0 0/18px 18px,color-mix(in srgb,var(--hover) 34%,var(--surface))}
+.diagram{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;padding:23px 0;animation:pop .22s var(--rise)}
+.legend{position:sticky;left:0;text-align:center;padding:7px 4px 9px;color:var(--muted);font-size:12px;background:color-mix(in srgb,var(--surface) 84%,transparent)}
+.lane,.node,.central{display:flex;align-items:center;flex-direction:column}
+.lane{gap:9px}
+.lane.after{flex-direction:column-reverse}
+.laneLabel{font-size:12px;color:var(--muted);letter-spacing:.2px}
+.nodeList{display:grid;gap:20px}
+.node,.central{justify-content:center;border-radius:13px;box-shadow:0 3px 8px #0b493b08;gap:5px;min-width:0;transition:box-shadow .15s,background .15s,translate .17s}
+.node{width:190px;padding:12px;height:96px;background:var(--surface);border:1px solid var(--line)}
+.node b,.central b,.central span,.compareList button,.matrix th b{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.node b{font-size:16px;font-weight:620}
+.node span,.node small{font-size:11px;color:var(--muted)}
+.node span{color:var(--accent);font-weight:550;letter-spacing:.2px}
+.node:hover,.node.lit{border-color:var(--accent);box-shadow:0 5px 18px #13584516;translate:0 -3px}
+.node.vacant{box-shadow:none;border:1px dashed var(--line);color:var(--muted);font-size:13px;background:transparent}
+.central{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 94%,white),color-mix(in srgb,var(--accent) 73%,black));color:white;box-shadow:0 9px 22px color-mix(in srgb,var(--accent) 18%,transparent);padding:15px 23px;width:min(380px,42vw);height:110px}
+:root[data-theme=dark] .central{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 49%,var(--surface)),color-mix(in srgb,var(--accent) 15%,var(--surface)));color:var(--text)}
+.central b{font-size:22px}
+.central span,.central small{font-size:12px;color:inherit;opacity:.84}
+.central:hover{box-shadow:0 9px 26px color-mix(in srgb,var(--accent) 30%,transparent)}
+.edges>path{stroke:var(--accent);stroke-width:1.5;fill:none;opacity:.7;stroke-dasharray:1200;animation:draw .55s var(--rise)}
+.edges>path.lit{stroke-width:2.4;opacity:1}
+@keyframes draw{from{stroke-dashoffset:1200}}
+.rightRail{width:clamp(255px,24vw,385px);border-left:1px solid var(--line);padding:20px;overflow:auto;min-height:0}
+.rightRail h3{margin-bottom:10px}
+.rightRail h3:not(:first-child){margin-top:24px}
+.rightRail h3 small{margin-left:6px}
+.evidence{margin-top:9px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;transition:border-color .15s}
+.evidence:hover,.evidence.lit{border-color:var(--accent)}
+.evidence .icon{height:20px;width:20px}
+.evidence .icon svg,.evidence button svg{width:14px;height:14px}
+.evidence b{font-size:13px;overflow-wrap:anywhere}
+.evidence p,.evidence blockquote,.evidence small,.evidence button{font-size:12px;line-height:1.65}
+.evidence p,.evidence blockquote{user-select:text;overflow-wrap:anywhere;color:var(--sub);margin:8px 0}
+.evidence blockquote{color:var(--muted);font-family:Georgia,serif;font-size:13px;border-left:2px solid var(--line);padding-left:9px}
+.evidence button{gap:1px}
+.selectPapers{overflow:auto;max-height:32vh;margin:12px 0 16px}
+.selectPapers button{width:100%;padding:8px 12px;justify-content:space-between;text-align:left}
+.selectPapers button>span{min-width:0}
+.selectPapers button small,.selectPapers button b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.selectPapers button:hover{background:var(--hover)}
+.dialogBody .search{width:100%}
+.candidate{padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+.candidate b{flex:1}
+.compareView{display:flex;flex-direction:column}
+.compareList{padding:11px 15px;display:flex;gap:7px;flex-shrink:0;align-items:center;flex-wrap:wrap;max-height:114px;overflow:auto;border-bottom:1px solid var(--line)}
+.compareList span{font-size:12px;color:var(--muted);margin-right:4px}
+.compareList button{font-size:12px;padding:5px 9px;gap:4px;border:1px solid var(--line);max-width:205px;display:block}
+.compareList button:hover{border-color:var(--accent)}
+.compareList button svg{width:13px;height:13px;margin-right:5px}
+.matrix{flex:1;min-height:0;overflow:auto}
+.matrix table{border-spacing:0;width:100%;table-layout:fixed;min-width:fit-content;user-select:text}
+.matrix th,.matrix td{padding:13px 14px;border-bottom:1px solid var(--line);font-size:13px;text-align:left;line-height:1.7;vertical-align:top;overflow-wrap:anywhere}
+.matrix th{font-weight:600;background:var(--bg)}
+.matrix td{color:var(--sub);border-left:1px solid var(--line);min-width:215px;width:25%}
+.matrix td>div{margin-top:8px}
+.matrix td button:not(.secondary):not(.icon){display:block;text-align:left;line-height:1.7;color:inherit;padding:2px 4px;margin:0 0 4px;max-width:100%}
+.matrix td button:hover{color:var(--accent);background:var(--hover)}
+.matrix td button b{margin-right:6px;color:var(--accent)}
+.matrix td .secondary{height:30px;padding-inline:9px;font-size:12px}
+.matrix table tr th:first-child{position:sticky;left:0;width:100px;min-width:100px;z-index:2}
+.matrix table thead tr th{position:sticky;top:0;z-index:3}
+.matrix table thead tr th:first-child{z-index:4}
+.matrix thead th b{display:block;font-size:15px;color:var(--accent)}
+.matrix thead th small{font-weight:450}
+@media(max-width:1050px){.relations{margin-inline:17px}.rightRail{width:240px;padding:14px}.seg button{padding-inline:9px}}
