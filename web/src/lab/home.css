@@ -86,7 +86,9 @@ html:not([data-tabbed]) .labLogo:focus-visible{outline:none}
 @keyframes labHaze{from{opacity:.58;transform:translateX(-6%)}to{opacity:1;transform:translateX(6%)}}
 .ridge .plate[data-ready]{animation-name:labHaze;animation-duration:25s}
 .ridge .atlasDust{opacity:.24}
-.labAtlas.paused *{animation-play-state:paused!important}
+.labAtlas.paused *,.labAtlas.paused .skyStop::before,
+[data-resting] .labAtlas :is(.plate,.atlasBreathe,.atlasDust,.skyBeam),
+[data-resting] .labAtlas .skyStop::before{animation-play-state:paused!important}
 .mapPin{position:absolute;z-index:2;gap:9px;transform:translate(-8px,-50%);max-width:22%;font:12px/1.2 var(--numeric);animation:labPin .24s var(--rise) both;animation-delay:calc(.02s * var(--seq))}
 @keyframes labPin{from{opacity:0}to{opacity:1}}
 .mapPin i{display:block;position:relative;width:16px;height:16px;border-radius:50%;flex:none;border:1px solid color-mix(in srgb,var(--lab-color),transparent 30%);background:var(--bg);transition:transform .22s var(--rise)}

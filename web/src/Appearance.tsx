@@ -1,4 +1,5 @@
-import {createContext,useContext,useMemo,type ReactNode} from 'react'
+import {createContext,useContext,useMemo,useRef,type ReactNode} from 'react'
+import {allowThemeSnapshot} from './ambient'
 import {flushSync} from 'react-dom'
 import {Check,Moon,Sun} from 'lucide-react'
 import {explain,notify} from './bridge'
@@ -14,11 +15,14 @@ export function motionAllowed(){
 }
 export function ThemeSwitch(){
  const {mode,set}=useContext(Appearance)
+ const previous=useRef(-Infinity)
  const light=mode==='light'
  const label=light?'切换至曜黑':'切换至素白'
  return <button className="themeSwitch no-drag" aria-label={label} title={label} type="button" onClick={e=>{
    const next=light?'dark':'light'
-   if(!motionAllowed()||typeof document.startViewTransition!=='function'){
+   const now=performance.now(),gap=now-previous.current
+   previous.current=now
+   if(!motionAllowed()||typeof document.startViewTransition!=='function'||!allowThemeSnapshot(innerWidth,innerHeight,devicePixelRatio||1,gap)){
      set(next)
      return
    }

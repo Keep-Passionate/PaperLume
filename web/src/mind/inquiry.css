@@ -61,6 +61,7 @@
 .iqLines path{vector-effect:non-scaling-stroke;stroke:currentColor;opacity:.4;stroke-width:1.1}
 .iqLines .iqPulse{opacity:0;stroke-dasharray:3.5 9;stroke-linecap:round;stroke-width:1.5}
 .iqLines g:is(.on,.light) path{opacity:.65}
+[data-resting] .iqLines .iqPulse{animation-play-state:paused!important}
 .iqLines g:is(.on,.light) .iqPulse{opacity:1;animation:iqFlow 1.8s linear infinite}
 .iqMap[data-side=out] .right .iqLines .iqPulse{animation-direction:reverse}
 .iqMap[data-side=across] .right .iqLines .iqPulse{animation-direction:alternate}

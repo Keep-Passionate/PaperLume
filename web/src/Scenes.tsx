@@ -150,7 +150,7 @@ export const Flow=memo(function Flow({index}:{index:number}){
     timer=window.setTimeout(()=>{ticket=requestAnimationFrame(tick)},power>.02||Math.abs(slide)>.03?14:idle)
   }
   function sync(){
-    const show=visible&&!document.hidden&&motionAllowed()
+    const show=visible&&!document.hidden&&!document.documentElement.hasAttribute('data-resting')&&motionAllowed()
     if(show!==run){
       run=show
       if(show)ticket=requestAnimationFrame(tick)
@@ -174,7 +174,7 @@ export const Flow=memo(function Flow({index}:{index:number}){
   const leave=()=>{want=0;tx=.6;ty=.45}
   const io=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting&&!!entry.intersectionRatio;sync()})
   const motion=new MutationObserver(sync)
-  resize.observe(canvas);io.observe(canvas);motion.observe(document.documentElement,{attributes:true,attributeFilter:['data-motion','data-theme']})
+  resize.observe(canvas);io.observe(canvas);motion.observe(document.documentElement,{attributes:true,attributeFilter:['data-motion','data-theme','data-resting']})
   media.addEventListener('change',sync);document.addEventListener('visibilitychange',sync)
   banner.addEventListener('pointermove',move);banner.addEventListener('pointerleave',leave)
   return ()=>{

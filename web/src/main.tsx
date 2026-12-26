@@ -1,4 +1,5 @@
 import {Component,type ReactNode,memo,useLayoutEffect,useMemo,useEffect,useRef,useState} from 'react'
+import {observeAmbientMotion} from './ambient'
 import {AppearanceProvider,type Mode} from './Appearance'
 import {createRoot} from 'react-dom/client'
 import {CheckCircle2,FileUp,Loader2,X} from 'lucide-react'
@@ -49,6 +50,7 @@ class ScreenGuard extends Component<{children:ReactNode;reset:()=>void},{failed:
 }
 
 function App(){
+ useEffect(observeAmbientMotion,[])
  useWindowDrag()
  const [lib,setLib]=useState<Library>({papers:[],collections:[],settings:{}})
  const [info,setInfo]=useState<Info>({root:'',maximized:false,keyAvailable:false,version:''})
