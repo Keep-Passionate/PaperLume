@@ -268,3 +268,11 @@ dialog .error{margin:0 22px 12px;max-height:42px;overflow:auto}
 .readerTitle h3{min-width:0}
 @media(max-width:1180px){.readerTitle h3{max-width:48vw}}
 @media(prefers-reduced-motion:reduce){.shimmer{display:none}.banner:before{translate:0}}
+
+.modelChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 15px}
+.modelChoices button{flex-direction:column;align-items:stretch;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;text-align:left;color:var(--sub);font-size:13px}
+.modelChoices span{display:flex;gap:7px;align-items:center;font-weight:600}
+.modelChoices em{font-style:normal;font-weight:500;color:var(--accent);font-size:11px}
+.modelChoices small{font-size:12px;white-space:nowrap}
+.modelChoices button:is(:hover,[aria-pressed=true]){background:var(--hover);border-color:var(--accent)}
+.modelChoices button[aria-pressed=true] span{color:var(--accent)}

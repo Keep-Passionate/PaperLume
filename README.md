@@ -16,7 +16,7 @@ PaperLume is a local-first Windows desktop reader for PDF annotation, streaming 
 
 ## 选择阅读空间
 
-右上角的调色板可以直接切换外观。程序分别记住三种外观的列表或卡片选择。系统开启减少动态效果时，界面也会简化动效。
+在书库首页可以手动切换近期阅读和推荐的文章。彩色小书封由会议信息和年份排版生成，仅用于快速识别文献。右上角的调色板可以直接切换外观。程序分别记住三种外观的列表或卡片选择。系统开启减少动态效果时，界面也会简化动效。
 
 | 秋刊 · 编号目录 | 星轨 · 卡片浏览 |
 | --- | --- |
@@ -41,7 +41,7 @@ PaperLume is a local-first Windows desktop reader for PDF annotation, streaming 
 
 文献库、文件副本、阅读进度、索引、批注、关系和完成的译文存放在本机。书库和备份 ZIP 未加密，包含回收站中文献和本地译文，请保管好它们。恢复时先退出程序，将备份解压到新的空数据目录，保留原目录，核对文件后再切换。
 
-翻译可选。应用优先读取 Windows 环境变量 `OPENAI_API_KEY`，也能通过偏好设置在本机临时输入、用 Windows DPAPI 保存密钥，或关联仅含密钥的 TXT 文件。关联方式只加密保存文件路径，原 TXT 仍需自行保护。密钥和路径配置不进入备份。请勿在仓库、截图、书目和问题报告中放置密钥。
+翻译可选。此版本默认使用 [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra)，推理强度为 low。偏好设置中可切换模型。应用优先读取 Windows 环境变量 `OPENAI_API_KEY`，也能通过偏好设置在本机临时输入、用 Windows DPAPI 保存密钥，或关联仅含密钥的 TXT 文件。关联方式只加密保存文件路径，原 TXT 仍需自行保护。密钥和路径配置不进入备份。请勿在仓库、截图、书目和问题报告中放置密钥。
 
 用户发起翻译时，桌面进程将指定的文本、术语表及翻译参数发到 OpenAI Responses API，设置 `store: false`。测试按钮使用内置短句。网络延迟与费用取决于服务和调用量。离线时可阅读、整理和查看已保存的译文。翻译能力使用 [OpenAI 流式响应](https://developers.openai.com/api/docs/guides/streaming-responses)。
 

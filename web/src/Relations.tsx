@@ -1,5 +1,5 @@
-import {useState,useEffect,useContext,useRef,useMemo} from 'react'
-import {ArrowLeft,ArrowUpRight,BookOpen,Check,ChevronDown,ChevronRight,Compass,ExternalLink,GitFork,Link2,Loader2,Network,Plus,Search,Table2,X} from 'lucide-react'
+import {useState,useEffect,useLayoutEffect,useContext,useRef,useMemo} from 'react'
+import {ArrowLeft,ArrowLeftRight,ArrowRight,ArrowUp,ArrowUpRight,BookOpen,BookMarked,ChartColumn,Check,ChevronDown,ChevronLeft,ChevronRight,Compass,ExternalLink,FileText,FlaskConical,GitFork,Link2,ListChecks,Loader2,LocateFixed,Network,NotebookPen,Plus,Scale,Search,ScanSearch,Table2,Timer,X} from 'lucide-react'
 import type {Paper} from './types'
 import {Reading,readData,short,sourceLink,citation,type Edge} from './catalog'
 import {Button,Modal,Select} from './ui'
@@ -10,6 +10,21 @@ import './graph.css'
 interface Props {papers:Paper[];focus:string;set:(s:string)=>void;open:(p:Paper,page?:number)=>void;startIds?:string[]}
 type Criteria=Record<string,Record<string,string>>
 const dimensions=['研究问题','方法与证据单元','对照基线','数据与指标','成本与局限']
+const rowIcons=[BookMarked,ScanSearch,FlaskConical,Scale,ChartColumn,Timer,LocateFixed,ArrowLeftRight,NotebookPen]
+// Restrict automatic links to explicit, in-range physical pages in saved notes.
+// Ignore printed proceedings pagination and bare numbers in figures, venues and DOIs.
+function firstPage(note:string,paper:Paper){
+ if(!paper.hasPdf||!Number.isInteger(paper.pages)||paper.pages<1||!note)return
+ for(const m of note.matchAll(/第\s*(\d{1,5})\s*(?:[–—~至-]\s*\d{1,5}\s*)?页/g)){
+   const page=Number(m[1])
+   if(!page||page>paper.pages)continue
+   const before=note.slice(Math.max(0,m.index-50),m.index).split(/[。；;\n]/).at(-1)!
+   const after=note.slice(m.index+m[0].length,m.index+m[0].length+18)
+   const physical=/(?:pdf|物理|文件)\s*(?:原文|物理页码|物理|页码)?\s*[:：]?\s*$/i.test(before)
+   if(!physical&&(/论文集|会议|会刊|期刊|出版|印刷|刊物|卷期|原刊|书目|proceedings|proc\.|\b(?:ACL|EMNLP|AAAI|CVPR|ICML|ICLR|KDD|SIGIR|CIKM|NeurIPS|NAACL)\b/i.test(before)||/^\s*[（(]?\s*(?:会议|论文集|期刊|印刷|原刊|出版|proceedings)/i.test(after)))continue
+   return {page,index:m.index,label:m[0]}
+ }
+}
 const edgeId=(e:Edge)=>e.kind==='compare'?[e.from,e.to].sort().join('.'):[e.from,e.to].join('>')
 const opposite=(e:Edge,id:string)=>e.from===id?e.to:e.from
 function readOrigin(e:Edge){return {verified:'已核对原文',curated:'阅读建议',manual:'手动关联',candidate:'待核实'}[e.origin]}
@@ -34,6 +49,8 @@ export default function Relations({papers,focus,set,open,startIds}:Props){
  const [editing,edit]=useState<Paper|null>(null),[other,pick]=useState(''),[basis,write]=useState(''),[page,locate]=useState('')
  const [kind,define]=useState('cite'),[q,search]=useState(''),[candidates,show]=useState<Edge[]>([]),[error,warn]=useState('')
  const [extra,select]=useState<string[]>(startIds?.slice(1,4)||[]),[remove,ask]=useState<Edge|null>(null)
+ const [draft,pair]=useState<string[]|null>(null)
+ const [capacity,fit]=useState(3),[offset,shift]=useState([0,0])
  const [history,trace]=useState<string[]>([]),[highlight,mark]=useState('')
  const [ready,load]=useState(false)
  const [saving,setSaving]=useState<string[]>([]),[editingBusy,setEditingBusy]=useState(false)
@@ -42,16 +59,18 @@ export default function Relations({papers,focus,set,open,startIds}:Props){
  const p=byId.get(focus)||papers[0]
  const id=p?.id
  const name=(p:Paper)=>short(p,catalog)
- const active=links.filter(e=>(e.from===id||e.to===id)&&byId.has(e.from)&&byId.has(e.to))
+ const active=links.filter(e=>e.origin!=='candidate'&&(e.from===id||e.to===id)&&byId.has(e.from)&&byId.has(e.to))
  const refs=active.filter(e=>e.kind==='cite'),comp=active.filter(e=>e.kind==='compare')
  const cited=refs.filter(e=>e.from===id),citing=refs.filter(e=>e.to===id)
- const selected=[p,...extra.map(k=>byId.get(k)!).filter(Boolean)].filter(Boolean)
+ const partners=extra.filter(k=>k!==id&&byId.has(k))
+ const selected=[p,...partners.map(k=>byId.get(k)!)].filter(Boolean)
+ const recommended=new Set(comp.map(e=>opposite(e,id)))
  const results=useMemo(()=>{
-   if(!choose&&!add)return []
+   if(!choose&&!add&&!draft)return []
    const term=q.trim().toLowerCase()
    if(!term)return papers
    return papers.filter(it=>[it.title,it.authors,...it.tags,short(it,catalog)].join(' ').toLowerCase().includes(term))
- },[papers,catalog,q,choose,add])
+ },[papers,catalog,q,choose,add,draft])
  const catalogEntry=catalog[id]
  const peers=(id:string,all:Edge[])=>all.filter(e=>e.kind==='compare'&&(e.from===id||e.to===id)).map(e=>opposite(e,id)).filter(i=>byId.has(i))
  useEffect(()=>{
@@ -61,6 +80,18 @@ export default function Relations({papers,focus,set,open,startIds}:Props){
    }).catch(err=>warn(explain(err)))
  },[])
  useEffect(()=>{if(ready){select(peers(id,links).slice(0,3));mark('')}},[id])
+ useLayoutEffect(()=>{
+   const box=cards.current
+   if(!box)return
+   function measure(){
+     if(box?.clientWidth)fit(Math.max(1,Math.floor((box.clientWidth-18)/214)))
+   }
+   measure()
+   const observer=new ResizeObserver(measure)
+   observer.observe(box)
+   return ()=>observer.disconnect()
+ },[mode,ready,!!p])
+ useLayoutEffect(()=>{shift([0,0]);mark('');cards.current?.scrollTo(0,0)},[id,mode,capacity])
  function step(next:string,remember=true){
    if(id!==next){if(remember)trace(old=>[...old.slice(-15),id]);set(next)}
    toggle(false);search('');cards.current?.scrollTo(0,0)
@@ -107,27 +138,56 @@ export default function Relations({papers,focus,set,open,startIds}:Props){
       {!results.length&&<p className="hint">没有找到相关论文</p>}</div>
     </>
  }
+ function currentOffset(list:Edge[],lane:number){
+   const final=Math.floor(Math.max(0,list.length-1)/capacity)*capacity
+   return Math.min(offset[lane],final)
+ }
+ function turn(lane:number,at:number){
+   shift(value=>value.map((n,i)=>i===lane?at:n))
+ }
+ function highlightEvidence(e:Edge){
+   mark(edgeId(e))
+   if(e.kind!=='cite')return
+   const lane=e.from===id?0:1,list=lane?citing:cited
+   const index=list.indexOf(e),start=currentOffset(list,lane)
+   if(index<start||index>=start+capacity)turn(lane,Math.floor(index/capacity)*capacity)
+ }
  function lane(edges:Edge[],out:boolean){
-   const n=Math.max(1,edges.length)
+   const i=out?0:1,start=currentOffset(edges,i)
+   const group=edges.slice(start,start+capacity)
+   const label=out?'引用的前序文献':'引用这篇的文献'
    return <div className={'lane '+(out?'before':'after')}>
-    <div className="laneLabel">{out?'引用的前序文献':'引用这篇的文献'} <small>{edges.length}</small></div>
-    <div className="nodeList" style={{gridTemplateColumns:'repeat('+n+',190px)'}}>
-      {edges.length?edges.map(e=>{
+    <div className="laneLabel">
+     <ArrowUp/>{label}<small>{edges.length}</small>
+     {edges.length>capacity&&<div className="lanePager">
+       <Button label={'上一组'+label} disabled={!start} onClick={()=>turn(i,Math.max(0,start-capacity))}><ChevronLeft/></Button>
+       {start+1}–{start+group.length}
+       <Button label={'下一组'+label} disabled={start+capacity>=edges.length} onClick={()=>turn(i,start+capacity)}><ChevronRight/></Button>
+     </div>}
+    </div>
+    <div className="nodeList">
+      {group.length?group.map(e=>{
        const t=byId.get(opposite(e,id))!
-       return <button key={edgeId(e)} className={'node '+(highlight===edgeId(e)?'lit':'')} onMouseEnter={()=>mark(edgeId(e))} onMouseLeave={()=>mark('')} onClick={()=>step(t.id)} title={t.title}>
-          <span>{citation(t)}</span><b>{name(t)}</b><small>{t.hasPdf?'PDF':'题录'}{e.page?' · 引用页 '+e.page:''}</small>
+       return <button key={edgeId(e)} className={'node '+(highlight===edgeId(e)?'lit':'')} onMouseEnter={()=>mark(edgeId(e))} onMouseLeave={()=>mark('')} onFocus={()=>mark(edgeId(e))} onBlur={()=>mark('')} onClick={()=>step(t.id)} title={t.title}>
+          <span>{citation(t)}</span><b>{name(t)}</b>
+          <small><FileText/>{t.hasPdf?'PDF':'题录'}{e.page?' · 引用页 '+e.page:''}</small><ChevronRight className="nodeArrow"/>
        </button>
-      }):<div className="node vacant">{out?'尚未关联参考文献':'暂无库内后续引用'}</div>}
+      }):<button className="node vacant" onClick={()=>{form();define(out?'cite':'cited')}}><Plus/>{out?'添加参考文献':'添加后续引用'}</button>}
     </div>
    </div>
  }
- function connector(edges:Edge[],out:boolean,max:number){
-   const h=56,w=max*210
-   return <svg className="edges" height={h} width={w} aria-hidden="true">
-     <defs><marker id={'arrow'+Number(out)} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7" fill="var(--accent)"/></marker></defs>
-     {edges.map((e,i)=>{
-       const x=w/2+210*(i-(edges.length-1)/2),a=out?w/2:x,b=out?x:w/2
-       return <path key={edgeId(e)} d={'M'+a+' 56 C'+a+' 26 '+b+' 30 '+b+' 2'} markerEnd={'url(#arrow'+Number(out)+')'} className={highlight===edgeId(e)?'lit':''}/>
+ function connector(edges:Edge[],out:boolean){
+   const start=currentOffset(edges,out?0:1)
+   const group=edges.slice(start,start+capacity)
+   const w=Math.max(1,group.length)*214
+   return <svg className={'edges '+(out?'before':'after')} height="60" width={w} viewBox={'0 0 '+w+' 60'} preserveAspectRatio="none" aria-hidden="true">
+     <defs><marker id={'arrow'+Number(out)} markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 L2 5Z" fill="var(--direction)"/></marker></defs>
+     {group.map((e,i)=>{
+       const d=i-(group.length-1)/2,x=w/2+214*d,y=w/2+d*Math.min(84,275/Math.max(1,group.length-1)),a=out?y:x,b=out?x:y
+       return <g key={edgeId(e)} className={highlight===edgeId(e)?'lit':''}>
+         <path d={'M'+a+' 57 C'+a+' 25 '+b+' 37 '+b+' 3'} pathLength="1" markerEnd={'url(#arrow'+Number(out)+')'}/>
+         <circle cx={a} cy="56" r="3.2"/>
+       </g>
      })}
    </svg>
  }
@@ -140,16 +200,27 @@ export default function Relations({papers,focus,set,open,startIds}:Props){
  }
  function evidence(e:Edge){
   const other=byId.get(opposite(e,id))!
-  return <div className={'evidence '+(highlight===edgeId(e)?'lit':'')} key={edgeId(e)} onMouseEnter={()=>mark(edgeId(e))} onMouseLeave={()=>mark('')}>
-    <div><b>{name(byId.get(e.from)!)} {e.kind==='cite'?'→':'↔'} {name(byId.get(e.to)!)}</b><div className="space"/><Button label="解除关联" onClick={()=>{warn('');ask(e)}}><X/></Button></div>
+  const from=byId.get(e.from)!,to=byId.get(e.to)!
+  return <div className={'evidence '+(e.kind==='compare'?'paired':e.from===id?'before':'after')+(highlight===edgeId(e)?' lit':'')} key={edgeId(e)} onMouseEnter={()=>highlightEvidence(e)} onMouseLeave={()=>mark('')} onFocus={()=>highlightEvidence(e)} onBlur={()=>mark('')}>
+    <div className="proofTitle"><b title={from.title}>{name(from)}</b>{e.kind==='cite'?<ArrowRight/>:<ArrowLeftRight/>}<b title={to.title}>{name(to)}</b><div className="space"/><Button label="解除关联" onClick={()=>{warn('');ask(e)}}><X/></Button></div>
     <p>{e.basis}</p>{e.quote&&<blockquote>{e.quote}</blockquote>}
-    <div><small>{readOrigin(e)}</small>
-    {!!e.page&&<button className="link" onClick={()=>open(byId.get(e.from)!,e.page)}>第 {e.page} 页<ArrowUpRight/></button>}
+    <div className="proofActions"><small>{readOrigin(e)}</small>
+    {!!e.page&&from.hasPdf&&<button className="pageProof" title={'返回 '+name(from)+' 的 PDF 核对'} onClick={()=>open(from,e.page)}>第 {e.page} 页<ArrowUpRight/></button>}
     <div className="space"/><button className="link" onClick={()=>step(other.id)}>转到此文<ChevronRight/></button></div>
   </div>
  }
- const max=Math.max(1,cited.length,citing.length)
- useEffect(()=>{const el=cards.current;if(el&&mode==='cite')el.scrollLeft=Math.max(0,(el.scrollWidth-el.clientWidth)/2)},[id,max,mode,ready])
+ function editCriterion(t:Paper){warn('');edit(t)}
+ function field(t:Paper,k:string,i:number){
+   const note=criteria[t.id]?.[k]
+   const text=note??(i===2?t.abstract:'')
+   const jump=firstPage(note??'',t)
+   if(!text)return <button className="criterion blank" onClick={()=>editCriterion(t)}><Plus/>补充记录</button>
+   return <div className="matrixField">
+    {jump?<p className="withPage">{text.slice(0,jump.index)}<button className="matrixPage" title={'打开 '+name(t)+' 的 PDF 第 '+jump.page+' 页'} onClick={()=>open(t,jump.page)}>{jump.label}<ArrowUpRight/></button>{text.slice(jump.index+jump.label.length)}</p>:
+     <button className="criterion" onClick={()=>editCriterion(t)} title="编辑比较笔记">{text}</button>}
+    {jump&&<Button cls="criterion editField" label={'编辑 '+name(t)+' 的'+k} onClick={()=>editCriterion(t)}><NotebookPen/></Button>}
+   </div>
+ }
  if(!p)return <div className="empty"><Network/>先导入论文，再建立引用与对照关系。</div>
  if(!ready)return <div className="empty">{error||<><Loader2 className="spin"/>读取本地关系</>}</div>
  return <div className="relations">
@@ -158,7 +229,7 @@ export default function Relations({papers,focus,set,open,startIds}:Props){
   </div>
   <div className="relationNav">
    <Button label="返回上一节点" disabled={!history.length} onClick={()=>{step(history.at(-1)!,false);trace(history.slice(0,-1))}}><ArrowLeft/></Button>
-   <button className="pickFocus" onClick={()=>{search('');toggle(true)}}><span>{name(p)}</span><ChevronDown/></button>
+   <button className="pickFocus" onClick={()=>{search('');toggle(true)}} title="选择中心论文"><span>{name(p)}</span><ChevronDown/></button>
    <div className="space"/>
    <div className="seg" role="group" aria-label="关系视图">
     <button className={mode==='cite'?'selected':''} aria-pressed={mode==='cite'} onClick={()=>change('cite')}><GitFork/>纵向引用</button>
@@ -169,36 +240,68 @@ export default function Relations({papers,focus,set,open,startIds}:Props){
   {mode==='network'?<NetworkMap papers={papers} edges={links} current={p} select={step}
     follow={()=>change('cite')} read={()=>open(p)}/>:mode==='cite'?<div className="flowView">
     <div className="graphCanvas" ref={cards}>
-     <div key={id} className="diagram" style={{minWidth:max*210+44}}>
-      {lane(cited,true)}{connector(cited,true,max)}
-      <button className="central" onClick={()=>open(p)} title={p.title}><small>{citation(p)} · 当前论文</small><b>{name(p)}</b><span>{p.title}</span></button>
-      {connector(citing,false,max)}
-      <div className="bottomNodes">{lane(citing,false)}</div>
+     <div key={id} className="diagram">
+      {lane(cited,true)}{connector(cited,true)}
+      <button className="central" onClick={()=>open(p)} title={p.title}>
+        <small><BookOpen/>当前论文<i/>{citation(p)}</small>
+        <b>{name(p)}</b><span>{name(p)===p.title?p.authors:p.title}</span>
+        <svg className="flowInsignia" viewBox="0 0 136 156" aria-hidden="true">
+          {Array.from({length:11},(_,i)=><ellipse key={i} cx="114" cy="77" rx={85-i*4} ry={98-i*4} transform={'rotate('+(-43+i*6)+' 114 77)'}/>)}
+          <path d="M94 29Q94 44 109 44Q94 44 94 59Q94 44 79 44Q94 44 94 29Z"/>
+        </svg>
+      </button>
+      {connector(citing,false)}{lane(citing,false)}
      </div>
-     <div className="legend">箭头从引用方指向被引方 · 点击节点沿链追踪</div>
+     <div className="legend"><ArrowUp/>箭头指向被引文献<i/>点击节点追踪引用</div>
     </div>
-    <div className="rightRail">
-     <h3>引用依据 <small>{refs.length}</small></h3>
-     <p className="hint">只显示本地文献之间已确认的关系。可点页码核对引用原文。</p>
+    <div className="rightRail" key={id}>
+     <h3><ScanSearch/>引用依据 <small>{refs.length}</small></h3>
+     <p className="hint">点击页码可回到引用方的 PDF 核对原文。</p>
      {refs.map(evidence)}
-     {!refs.length&&<button className="secondary" onClick={discoverLinks}>从本地全文发现候选</button>}
-     <h3>横向对照 <small>{comp.length}</small></h3>
+     {!refs.length&&<button className="secondary" onClick={discoverLinks}><Compass/>从本地全文发现候选</button>}
+     <h3><ArrowLeftRight/>横向对照 <small>{comp.length}</small></h3>
      {comp.map(evidence)}
-     {catalogEntry&&<><h3>收录依据</h3><p className="hint">{catalogEntry.provenance}</p>{source(p)}</>}
+     {!comp.length&&<button className="secondary" onClick={()=>{form();define('compare')}}><Plus/>添加横向对照</button>}
+     {catalogEntry&&<><h3><ListChecks/>收录依据</h3><p className="hint">{catalogEntry.provenance}</p>{source(p)}</>}
     </div>
   </div>:<div className="compareView">
-   <div className="compareList"><span>选入对照</span>{papers.filter(t=>t.id!==id).sort((a,b)=>Number(comp.some(e=>opposite(e,id)===b.id))-Number(comp.some(e=>opposite(e,id)===a.id))).map(t=>
-    <button key={t.id} title={t.title} className={extra.includes(t.id)?'on':''} onClick={()=>{if(!extra.includes(t.id)&&extra.length>=3){notify('最多同时对照四篇，请先移除一篇。');return}select(extra.includes(t.id)?extra.filter(i=>i!==t.id):[...extra,t.id])}}>{extra.includes(t.id)?<Check/>:<Plus/>}{name(t)}</button>)}</div>
-   <div className="matrix"><table><thead><tr><th>比较维度</th>{selected.map(t=><th key={t.id}><b>{name(t)}</b><small>{citation(t)}</small></th>)}</tr></thead>
-    <tbody>{['论文',...dimensions,'精读定位','对照理由','来源'].map((k,i)=><tr key={k}><th>{k}</th>{selected.map(t=>{
-     const guide=catalog[t.id]
-     const auto=[t.title,'',t.abstract,'','','']
-     const relation=comp.find(e=>opposite(e,id)===t.id)
-     return <td key={t.id}>{i===0?<>{t.title}<div>{source(t)}</div></>:i===6?guide?.jumps?.length?guide.jumps.map(j=><button key={j.page+j.comment} onClick={()=>open(t,j.page)}><b>P{j.page}</b>{j.comment}</button>):'暂无定位':i===7?(t.id===id?'当前参照论文':relation?.basis||'临时选择，尚无关联说明'):i===8?<>{guide?.provenance||'本地导入'}<button className="link" onClick={()=>{warn('');edit(t)}}>编辑比较笔记</button></>:
-      <button className="criterion" title="点击编辑" onClick={()=>{warn('');edit(t)}}>{(criteria[t.id]?.[k]??auto[i])||<small>＋ 补充记录</small>}</button>}</td>
-    })}</tr>)}</tbody></table>
+   <div className="compareList">
+    <span className="compareCount">对照组 <b>{selected.length} / 4</b></span>
+    {selected.slice(1).map(t=><button className="compareTag" key={t.id} title={'移出对照组 · '+t.title} onClick={()=>select(partners.filter(k=>k!==t.id))}><span>{name(t)}</span><X/></button>)}
+    <div className="space"/>
+    <button className="choosePeers" onClick={()=>{pair(partners);search('')}}><Plus/>选择论文</button>
+   </div>
+   <div className="matrix"><table style={{minWidth:128+selected.length*214}}><thead><tr><th scope="col"><Table2/>比较维度</th>{selected.map((t,i)=><th scope="col" key={t.id} className={'articleHeader column'+i}>
+      <div><b title={t.title}>{name(t)}</b>{!i&&<span>参照</span>}<Button label={'编辑 '+name(t)+' 的比较笔记'} cls="editColumn" onClick={()=>editCriterion(t)}><NotebookPen/></Button></div>
+      <small title={citation(t)}>{citation(t)}</small>
+    </th>)}</tr></thead>
+    <tbody>{['论文',...dimensions,'精读定位','对照理由','来源'].map((k,i)=>{
+      const RowIcon=rowIcons[i]
+      return <tr key={k}><th scope="row"><RowIcon/>{k}</th>{selected.map((t,n)=>{
+       const guide=catalog[t.id]
+       const relation=comp.find(e=>opposite(e,id)===t.id)
+       return <td key={t.id} className={'column'+n}>{i===0?<div className="matrixReference"><span>{t.title}</span>{source(t)}</div>:i===6?guide?.jumps?.length&&t.hasPdf?guide.jumps.map(j=><button className="jumpRow" key={j.page+j.comment} onClick={()=>open(t,j.page)}><b>P{j.page}</b>{j.comment}</button>):'暂无定位':i===7?(t.id===id?'当前参照论文':relation?.basis||'临时选择，尚无关联说明'):i===8?<>{guide?.provenance||'本地导入'}<button className="link" onClick={()=>editCriterion(t)}>编辑比较笔记</button></>:field(t,k,i)}</td>
+      })}</tr>
+    })}</tbody></table>
    </div>
   </div>}
+  {draft&&<Modal title="选择对照论文" close={()=>{pair(null);search('')}}>
+    <div className="dialogBody">
+      <p className="hint">以 {name(p)} 为参照，已选 {draft.length} / 3。{draft.length===3?'如需更换，请先移出一篇。':'最多再选三篇。'}</p>
+      {!!draft.length&&<div className="compareList draftSelection">{draft.map(k=>{
+        const t=byId.get(k)
+        return t&&<button className="compareTag" key={k} title={'移出对照组 · '+t.title} onClick={()=>pair(draft.filter(i=>i!==k))}><span>{name(t)}</span><X/></button>
+      })}</div>}
+      <div className="search"><Search/><input autoFocus placeholder="查找文献标题、作者或标签" value={q} onChange={e=>search(e.target.value)}/></div>
+      <div className="selectPapers">{results.filter(t=>t.id!==id).sort((a,b)=>Number(recommended.has(b.id))-Number(recommended.has(a.id))).slice(0,120).map(t=>{
+         const chosen=draft.includes(t.id)
+         return <button key={t.id} aria-pressed={chosen} disabled={!chosen&&draft.length>=3} className={chosen?'on':''} onClick={()=>{
+           pair(chosen?draft.filter(i=>i!==t.id):[...draft,t.id])
+         }}><span><b>{name(t)} {recommended.has(t.id)&&<em>已有对照</em>}</b><small>{t.title}</small></span>{chosen?<Check/>:<Plus/>}</button>
+      })}{!results.some(t=>t.id!==id)&&<p className="hint">没有其他匹配的论文</p>}</div>
+    </div>
+    <div className="actions"><button className="secondary" onClick={()=>{pair(null);search('')}}>取消</button><button className="primary" onClick={()=>{select(draft);pair(null);search('')}}>更新对照组</button></div>
+  </Modal>}
   {choose&&<Modal title="选择中心论文" close={()=>toggle(false)}><div className="dialogBody">{list(false)}</div></Modal>}
   {add&&<Modal title="添加文献关系" close={()=>{if(!saving.length)creating(false)}} wide>
     <div className="dialogBody">

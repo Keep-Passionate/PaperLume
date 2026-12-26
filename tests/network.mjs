@@ -3,6 +3,7 @@
  * Uses the real Relations view, synthetic papers, an in-memory build and no network.
  */
 import assert from 'node:assert/strict'
+import {mkdir} from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { build } from '../web/node_modules/vite/dist/node/index.js'
 import { chromium } from '../web/node_modules/playwright-core/index.mjs'
@@ -25,7 +26,7 @@ const { output } = await build({
         "function Demo(){",
         " const [focus,set]=useState('p0')",
         " return h(Reading.Provider,{value:{catalog:window.catalog}},",
-        "   h(Relations,{papers:window.papers,focus,set,open:p=>window.chosen=p.id}))",
+        "   h(Relations,{papers:window.papers,focus,set,open:(p,page)=>{window.chosen=p.id;window.jump=page}}))",
         "}",
         "createRoot(document.getElementById('root')).render(h(Demo))",
       ].join('\n')
@@ -59,11 +60,39 @@ async function setup(count, kind, width=1050, height=805) {
     window.papers=Array.from({length:count},(_,i)=>({...item,id:'p'+i,title:'测试文章 '+i+' 较长的中英文字段 title',hasPdf:i!==2}))
     window.catalog=Object.fromEntries(window.papers.map((p,i)=>[p.id,{code:'Topic '+(i+1),rank:i+1}]))
     const edges=[]
+    const notes={}
     const cite=(i,j)=>edges.push({from:'p'+i,to:'p'+j,kind:'cite',origin:'verified',basis:'sample'})
     if(kind==='ordinary'){
       for(let i=0;i<count-1;i++)cite(i,i+1)
       for(let i=0;i<16;i++)edges.push({from:'p'+i,to:'p'+(i+2),kind:'compare',origin:'curated',basis:'pair'})
       edges.push({from:'p1',to:'p20',kind:'cite',origin:'candidate',basis:'pending'})
+      notes.p0={'研究问题':'会议论文集，第 2 页；PDF 第 3 页表 1 显示结果。','方法与证据单元':'会议第 1 页','对照基线':'第 4 页超过论文长度','数据与指标':'第 1 页和第 2 页的结果','成本与局限':'页码 1，表 2'}
+      notes.p2={'研究问题':'第 1 页缺少附件'}
+    }else if(kind==='review'){
+      const titles=['Predicting Which Query to Use for Efficient Evidence Retrieval','Training Query Rewriters with Local Evidence','Methods for Selecting Supporting Sentences','Routing Questions Between Sparse and Dense Retrieval']
+      const names=['Atlas','Iris','Orbit','Stride','Flora','Branch','Pine','Lumen','Weave','Horizon','Bridge','Index','Echo','Ember','Logica','Ridge','Tide','Peak','Maple','River','Origin']
+      window.papers.forEach((p,i)=>{
+        p.title=titles[i%4]
+        p.venue=['SIGIR','ACL','NAACL','CIKM'][i%4]
+        p.pages=12
+        p.hasPdf=true
+        window.catalog[p.id].code=names[i]
+        window.catalog[p.id].provenance='演示文献'
+        notes[p.id]={
+          '研究问题':'第 '+(i+1)+' 页讨论如何在多种改写之间选择，比较不同检索器能否找回足够的支持证据。',
+          '方法与证据单元':'第 3 页图 1 展示从原始问题到句子筛选的流程，同一问题下比较候选答案的证据覆盖率。',
+          '对照基线':'第 5 页表 1 对照原始问句、随机改写与可学习的打分器。',
+          '数据与指标':'第 6 页表 2 记录检索召回率与下游问答表现。',
+          '成本与局限':'仅在公开评测集上验证。第 7 页给出参数和运行时间。'
+        }
+      })
+      for(const [i,j] of [[0,1],[3,0],[3,1],[3,5],[4,5],[2,5],[7,5],[8,5],[9,1],[10,1],[11,1],[8,1],[12,4],[9,6],[15,6],[17,5],[12,19],[10,8],[14,8],[9,2]]){
+        cite(i,j)
+        Object.assign(edges.at(-1),{page:i%8+3,quote:titles[j%4],basis:'参考文献 ['+(i+1)+'] 中的作者、论文题名与收录条目一致。'})
+      }
+      for(const [i,j] of [[0,2],[0,3],[0,4],[2,3],[5,6],[2,14],[4,11],[13,19],[2,9],[6,16],[5,20],[18,13],[12,7],[13,4],[18,20],[10,19]]){
+        edges.push({from:'p'+i,to:'p'+j,kind:'compare',origin:'curated',basis:'同一任务下比较检索分数与答案证据覆盖率。'})
+      }
     }else if(kind==='large'){
       for(let i=0;i<36;i++)for(let j=i+1;j<36;j++)cite(i,j)
       for(let i=36;i<count;i++)cite(i,i-1)
@@ -73,7 +102,7 @@ async function setup(count, kind, width=1050, height=805) {
     window.chrome.webview={
       addEventListener(name,fn){deliver=fn},
       postMessage({id,op,args}){
-        const result=op==='getSetting'&&args.key==='graph.edges'?JSON.stringify(edges):''
+        const result=op==='getSetting'?({'graph.edges':JSON.stringify(edges),'graph.criteria':JSON.stringify(notes)})[args.key]||'':''
         setTimeout(()=>deliver({data:{id,result}}))
       },
     }
@@ -85,6 +114,15 @@ async function setup(count, kind, width=1050, height=805) {
   if(kind==='ordinary'){
     await button('横向对照').click()
     await page.locator('.matrix').waitFor()
+    assert.equal(await page.locator('button.matrixPage').count(),2)
+    await page.locator('.matrixPage').first().click()
+    assert.deepEqual(await page.evaluate(()=>[window.chosen,window.jump]),['p0',3])
+    await page.locator('.matrixPage').last().click()
+    assert.deepEqual(await page.evaluate(()=>[window.chosen,window.jump]),['p0',1])
+    await button('选择论文').click()
+    await page.locator('dialog .selectPapers button').nth(3).click()
+    await button('更新对照组').click()
+    assert.equal(await page.locator('.articleHeader').count(),3)
   }
   await map.evaluate(button=>button.addEventListener('click',()=>{
     const start=performance.now()
@@ -120,13 +158,37 @@ async function checkBounds(page){
 }
 
 try {
+  if(process.argv.includes('--screens')){
+    await mkdir('work/screens',{recursive:true})
+    const review=await setup(21,'review',1180,865)
+    const {page,button}=review
+    for(const [theme,width,height] of [['light',1180,865],['dark',1040,660],['paper',720,535]]){
+      await page.setViewportSize({width,height})
+      await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme)
+      for(const [key,name] of [['cite','纵向引用'],['compare','横向对照'],['network','全库图谱']]){
+        await button(name).click()
+        await page.mouse.move(10,10)
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+        await page.screenshot({path:'work/screens/review-'+theme+'-'+key+'.png'})
+      }
+    }
+    await page.close()
+  }
   const {page,button,map}=await setup(21,'ordinary')
   assert.equal(await page.locator('.netNode').count(),21)
   assert.equal(await page.locator('.netEdge.cite').count(),20)
   assert.equal(await page.locator('.netEdge.compare').count(),16)
   assert.equal(await page.locator('.networkMap').evaluate(e=>getComputedStyle(e).animationName),'none')
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.evaluate(()=>document.documentElement.dataset.motion='off')
+  assert.equal(await page.locator('.netNode.current .netRing').evaluate(e=>getComputedStyle(e).animationName),'none')
   const positions=()=>page.locator('.netNode').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('transform')))
   const initial=await positions()
+  await button('仅看当前关联').click()
+  assert.equal(await page.locator('.netEdge').count(),2)
+  assert.deepEqual(await positions(),initial)
+  await button('仅看当前关联').click()
+  assert.equal(await page.locator('.netEdge').count(),36)
   await page.locator('.netCompare').click()
   assert.equal(await page.locator('.netEdge.compare').count(),0)
   assert.deepEqual(await positions(),initial)
@@ -179,6 +241,16 @@ try {
   await large.button('上一页图谱').click()
   await large.page.locator('.netNode').first().waitFor()
   assert.match(await large.page.locator('.netPages').innerText(),/^1\s*\/\s*50/)
+  await large.page.locator('[data-paper="p0"]').press('Enter')
+  await large.button('纵向引用').click()
+  const nextCitations=large.button('下一组引用的前序文献')
+  await nextCitations.waitFor()
+  const previous=await large.page.locator('.lane.before .node b').allTextContents()
+  await nextCitations.click()
+  const following=await large.page.locator('.lane.before .node b').allTextContents()
+  assert.ok(previous.length&&following.length&&previous.every(t=>!following.includes(t)))
+  await large.button('上一组引用的前序文献').click()
+  assert.deepEqual(await large.page.locator('.lane.before .node b').allTextContents(),previous)
   await large.page.close()
   assert.deepEqual(errors,[])
   assert.deepEqual(external,[])

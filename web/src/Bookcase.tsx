@@ -1,4 +1,5 @@
-import {Scenery,ThemeSwitch} from './Scenes'
+import {ThemeSwitch} from './Scenes'
+import {Cover,LibraryStatus,PrintPlates,Spotlight} from './Shelf'
 import {Reading,citation} from './catalog'
 import {lazy,Suspense,useContext,useEffect,useMemo,useRef,useState} from 'react'
 import {Network,Loader2,ArchiveRestore,ArrowDownWideNarrow,ArrowRight,ArrowUpRight,BookCheck,BookOpen,BookOpenText,Bookmark,Check,CheckSquare2,ChevronDown,ChevronRight,Clock3,Database,Download,Ellipsis,FilePlus2,Files,FileText,Folder,FolderInput,FolderPlus,Highlighter,Import,Languages,Layers3,LayoutGrid,LibraryBig,List,NotebookPen,PanelLeft,PenLine,Plus,Quote,Search,Settings2,Star,Tags,Trash2,UploadCloud,X} from 'lucide-react'
@@ -8,6 +9,15 @@ import type {Overlay} from './Dialogs'
 import type {ImportOp} from './main'
 import {Button,Menu,Select,WindowControls} from './ui'
 
+let lastWarm=-Infinity
+function anticipateReading(){
+ // Reuse the existing parser when the paper list regains focus after a long idle.
+ // Only code is warmed. No PDF data or network requests are involved.
+ if(performance.now()-lastWarm<15000)return
+ lastWarm=performance.now()
+ void import('./Reader').catch(()=>{})
+ void import('./pdf/session').then(m=>m.warmPdf()).catch(()=>{})
+}
 const Relations=lazy(()=>import('./Relations'))
 interface Props {
  graphId:string;showGraph:(s:string)=>void;
@@ -18,9 +28,6 @@ interface Props {
 type Hit={id:string;page:number;snippet:string}
 const sections=[['all','全部论文',LibraryBig],['recent','最近阅读',Clock3],['star','星标论文',Star],['notes','我的批注',Highlighter],['trash','回收站',Trash2]] as const
 const pct=(p:Paper)=>p.status==='read'?100:p.status==='unread'?0:p.pages?Math.min(100,Math.round(100*p.page/p.pages)):0
-function Appearance({p}:{p:Paper}){
- return <span className={'fileMark tone'+(parseInt(p.id[0],16)%4)}><FileText/><i>{p.hasPdf?'PDF':'REF'}</i></span>
-}
 export function Bookcase({graphId,showGraph,library,info,section,choose,open,patch,show,runImport,refresh,hidden,prefs,setPref,revision}:Props){
  const {papers,collections}=library
  const {catalog,graph}=useContext(Reading)
@@ -34,8 +41,8 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
  const byId=useMemo(()=>new Map(alive.map(p=>[p.id,p])),[alive])
  const recent=useMemo(()=>alive.filter(p=>p.openedAt&&p.hasPdf).sort((a,b)=>b.openedAt.localeCompare(a.openedAt)),[alive])
  const latest=recent[0]
- const homePick=alive.find(t=>t.hasPdf&&catalog[t.id]?.rank===1)||alive.find(t=>t.hasPdf)
- const guide=homePick?catalog[homePick.id]:undefined
+ const coverOrder=useMemo(()=>new Map(papers.map((p,i)=>[p.id,i])),[papers])
+ const finished=useMemo(()=>alive.filter(p=>p.status==='read').length,[alive])
  const viewKey='view.'+prefs.theme
  const tags=useMemo(()=>[...new Set(alive.flatMap(p=>p.tags))].sort(),[alive])
  const group=collections.find(c=>c.id===section)
@@ -125,6 +132,7 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
   </>}</Menu>
  }
  return <div className={'shell '+(collapsed?'compact':'')}>
+   <PrintPlates/>
    <aside className="sidebar">
     <div className="brand drag"><img src="/mark.svg" alt=""/><b>PaperLume</b></div>
     <div className="sideScroll">
@@ -141,7 +149,7 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
     </div>
     <div className="sideBottom">
      <button className="nav" title="设置" onClick={()=>show({kind:'settings'})}><Settings2/><span>偏好设置</span><kbd>Ctrl ,</kbd></button>
-     <button className="local" title={'打开本地数据目录\n'+info.root} onClick={()=>call('folder')}><Database/><span>本地文献库</span><i/></button>
+     <LibraryStatus count={alive.length} finished={finished} open={()=>call('folder')}/>
     </div>
    </aside>
    <div className="workbench">
@@ -150,43 +158,22 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
       {relations?<span className="muted">研究地图</span>:<div className="search no-drag"><Search/><input aria-label="搜索" ref={input} value={query} onChange={e=>search(e.target.value)} placeholder={noteMode?'搜索批注和论文标题':'搜索标题、作者、标签或全文…'}/>{query?<Button label="清空" onClick={()=>search('')}><X/></Button>:<kbd>Ctrl K</kbd>}</div>}
      <div className="space"/>
      <ThemeSwitch theme={prefs.theme} select={v=>setPref('theme',v)}/>
-     <WindowControls initial={info.maximized}/>
-    </header>
-     {relations?<Suspense fallback={<div className="boot"><Loader2 className="spin"/></div>}><Relations papers={alive} focus={graphId} set={showGraph} open={open} startIds={compareIds}/></Suspense>:<main ref={main} onScroll={e=>{const el=e.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<400)more(n=>n+80)}}>
-     <div className="inner" key={section}>
-       {hasBanner&&<section onPointerMove={e=>{
-        const r=e.currentTarget.getBoundingClientRect()
-        e.currentTarget.style.setProperty('--drift',(e.clientX-r.left-r.width/2)*.009+'px')
-       }} onPointerLeave={e=>e.currentTarget.style.setProperty('--drift','0px')} className={'banner '+(!latest?'intro':'')}>
-       <Scenery theme={prefs.theme}/>
-       <div className="bannerText">
-       {latest?<><div className="eyebrow"><BookOpen/>继续阅读<span>·</span>第 {latest.page} 页{latest.pages>0?' / '+latest.pages:''}</div>
-        <h2 title={latest.title}>{latest.title}</h2>
-        <button className="primary" onClick={()=>open(latest)}>接着读 <ArrowRight/></button>
-       </>:homePick?<><div className="eyebrow"><BookOpenText/>今日精读 <span>·</span> {citation(homePick)}</div>
-         <h2 title={homePick.title}>{guide?.headline||homePick.title}</h2>
-         <p className="lead">{guide?.subtitle?[guide.code,guide.subtitle].join('　·　'):homePick.authors||'从第 1 页开始阅读'}</p>
-         <div className="buttonRow"><button className="primary" onClick={()=>open(homePick,guide?.jumps?.[0]?.page??1)}>开始精读 <ArrowRight/></button><button className="seeGraph" onClick={()=>graph(homePick)}><Network/>查看关系</button></div>
-       </>:<><div className="eyebrow"><BookOpenText/>PAPERLUME  &nbsp; / &nbsp; 阅读空间</div>
-        <h2>从一篇论文开始</h2>
-        <p>双击段落翻译，随手标记值得重读的地方。</p>
-        <button className="primary" onClick={()=>runImport('sample')}>打开示例论文 <ArrowRight/></button>
-       </>}
-       </div></section>}
-      <div className="heading"><h1>{q?'搜索结果':title}</h1><span className="counter">{noteMode?annotations.length:rows.length}</span>
-       {group&&<Button label="修改分类" onClick={()=>show({kind:'collection',group})}><PenLine/></Button>}
-       <div className="space"/>
-       {noteMode?<button className="secondary" disabled={!annotations.length} onClick={()=>exportPapers('md',Array.from(new Set(annotations.map(n=>byId.get(n.paperId)!))),annotations)}><Download/>导出笔记{q?' · 匹配 '+annotations.length+' 条':''}</button>:
-        !trash&&<div className="split">
+     {!trash&&!relations&&!noteMode&&<div className="split">
          <button className="primary" onClick={()=>runImport('importPdf')}><Plus/>导入论文</button>
          <Menu label="更多导入方式" cls="primary" trigger={<ChevronDown/>}>{()=>importActions()}</Menu>
         </div>}
+     <WindowControls initial={info.maximized}/>
+    </header>
+     {relations?<Suspense fallback={<div className="boot"><Loader2 className="spin"/></div>}><Relations papers={alive} focus={graphId} set={showGraph} open={open} startIds={compareIds}/></Suspense>:<main className="shelf" ref={main} onScroll={e=>{const el=e.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<400)more(n=>n+80)}}>
+     <div className="inner" key={section}>
+       {hasBanner&&<Spotlight key={latest?.id||'fresh'} library={alive} last={latest} theme={prefs.theme} open={open} sample={()=>runImport('sample')}/>}
+      <div className={'libraryTools '+(noteMode?'solo':'')+(batch.length?' selectMode':'')}>
+      <div className="heading"><h1 title={title}>{q?'搜索结果':title}</h1><span className="counter">{noteMode?annotations.length:rows.length}</span>
+       {group&&<Button label="修改分类" onClick={()=>show({kind:'collection',group})}><PenLine/></Button>}
+       <div className="space"/>
+       {noteMode?<button className="secondary" disabled={!annotations.length} onClick={()=>exportPapers('md',Array.from(new Set(annotations.map(n=>byId.get(n.paperId)!))),annotations)}><Download/>导出笔记{q?' · 匹配 '+annotations.length+' 条':''}</button>:
+        null}
       </div>
-      {noteMode?<div className="journal">{annotations.slice(0,limit).map(n=><button className="extract" key={n.id} onClick={()=>open(byId.get(n.paperId)!,n.page,undefined,n.id)}>
-       <div><span style={{background:n.color}}/>第 {n.page} 页 <span>·</span> {new Date(n.createdAt).toLocaleDateString()}</div>
-       {n.text&&<blockquote>{n.text}</blockquote>}{n.comment&&<p>{n.comment}</p>}
-       <footer><FileText/>{byId.get(n.paperId)?.title}<ArrowUpRight/></footer>
-      </button>)}</div>:null}
       {!noteMode&&!!(alive.length||trash||q)&&<div className="controls">
        {batch.length?<><button onClick={()=>mark(new Set())}><X/>已选 {batch.length} 篇</button><button onClick={()=>mark(new Set(rows.map(p=>p.id)))}>全选</button><div className="space"/>
         {trash?<><button onClick={()=>destiny('restore',batch)}><ArchiveRestore/>恢复</button><button className="danger" onClick={()=>destiny('purge',batch)}>永久删除</button></>:<>
@@ -203,19 +190,28 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
         <Button label="卡片视图" active={cards} onClick={()=>setPref(viewKey,'grid')}><LayoutGrid/></Button>
        </>}
       </div>}
+      </div>
+      {noteMode?<div className="journal">{annotations.slice(0,limit).map(n=><button className="extract" key={n.id} onClick={()=>open(byId.get(n.paperId)!,n.page,undefined,n.id)}>
+       <div><span style={{background:n.color}}/>第 {n.page} 页 <span>·</span> {new Date(n.createdAt).toLocaleDateString()}</div>
+       {n.text&&<blockquote>{n.text}</blockquote>}{n.comment&&<p>{n.comment}</p>}
+       <footer><FileText/>{byId.get(n.paperId)?.title}<ArrowUpRight/></footer>
+      </button>)}</div>:null}
       {!noteMode&&rows.length>0&&<div className={cards?'papers cards':'papers'}>
        {rows.slice(0,limit).map((p,i)=><article className={'paper '+(marked.has(p.id)?'marked':'')} key={p.id} onClick={e=>{if(e.ctrlKey||e.shiftKey)toggle(p.id);else startPaper(p)}} tabIndex={0}
-         onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget)startPaper(p)}} onPointerEnter={()=>{if(p.hasPdf)void import('./Reader')}}>
-        <div className="check" onClick={e=>{e.stopPropagation();toggle(p.id)}}>{prefs.theme==='paper'?<span className="issueNo">{String(i+1).padStart(2,'0')}<small>{p.hasPdf?'PDF':'REF'}</small></span>:<Appearance p={p}/>}<input aria-label={'选择 '+p.title} type="checkbox" checked={marked.has(p.id)} readOnly/></div>
+         onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget)startPaper(p)}} onPointerEnter={()=>{if(p.hasPdf)anticipateReading()}} onFocus={()=>{if(p.hasPdf)anticipateReading()}}>
+        <div className="check" onClick={e=>{e.stopPropagation();toggle(p.id)}}>{prefs.theme==='paper'?<span className="issueNo">{String(i+1).padStart(2,'0')}<small>{p.hasPdf?'PDF':'REF'}</small></span>:<Cover paper={p} index={coverOrder.get(p.id)??i} code={catalog[p.id]?.code}/>}<input aria-label={'选择 '+p.title} type="checkbox" checked={marked.has(p.id)} readOnly/></div>
         {cards&&<span className="cardMeta">{p.pages?p.pages+' 页':p.hasPdf?'PDF':'仅题录'}</span>}
         <div className="paperInfo">
           <h3 title={p.title}>{p.title}</h3>
-          <div className="sub">{[citation(p),p.authors].filter(Boolean).join('   ·   ')||(p.hasPdf?(p.pages?p.pages+' 页':'PDF 文档'):'仅文献条目')}</div>
+          <div className="sub" title={p.authors}>
+           <strong>{p.venue||p.year?citation(p):p.hasPdf?'PDF':'仅题录'}</strong>
+           {!p.hasPdf&&<em>待补全文</em>}{p.authors&&<span>{p.authors}</span>}
+          </div>
           {body.has(p.id)&&<div className="snippet">第 {body.get(p.id)?.page} 页 · {body.get(p.id)?.snippet}</div>}
           {p.tags.length>0&&<div className="rowTags">{p.tags.slice(0,3).map(t=><span key={t}>{t}</span>)}</div>}
         </div>
         <div className="paperTools" onClick={e=>e.stopPropagation()}>
-         <Button label="查看文献关系" cls="rowGraph" onClick={()=>{compare([]);graph(p)}}><Network/></Button>
+         {!trash&&<Button label="查看文献关系" cls="rowGraph" onClick={()=>{compare([]);graph(p)}}><Network/></Button>}
          <div className={'readStatus '+p.status}><Select label="阅读状态" value={p.status} options={statusText} onChange={status=>patch(p.id,{status:status as Paper['status']})}/>{p.status==='reading'&&!!p.pages&&<i><b style={{width:pct(p)+'%'}}/></i>}</div>
          {!trash&&<Button label={p.starred?'取消星标':'加星标'} cls={p.starred?'starred':''} onClick={()=>patch(p.id,{starred:!p.starred})}><Star fill={p.starred?'currentColor':'none'}/></Button>}
          {actions(p)}

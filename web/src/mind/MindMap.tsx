@@ -13,7 +13,7 @@ import { fit, layout, zoomAt, type Camera, type Frame, type NodeBox } from './la
 import './mind.css'
 
 export interface MindMapProps {
-  paper:Paper; outline:OutlineItem[]; notes:Note[]; pages:number
+  paper:Paper; outline:OutlineItem[]; notes:Note[]; pages:number; currentPage?:number
   getText:(page:number)=>Promise<string>
   goTo:(page:number,note?:Note)=>void
   close:()=>void
@@ -29,13 +29,17 @@ const textKey=(s:string)=>s.trim().normalize('NFKC').toLowerCase()
 
 interface DiagramProps {
   frame:Frame; paper:Paper; pages:number; selected:string; matches:Set<string>; hit?:string
+  activeId?:string; path:Set<string>
   select:(node:Branch)=>void; jump:(node:Branch)=>void; fold:(node:Branch)=>void
 }
-const Diagram=memo(function Diagram({frame,paper,pages,selected,matches,hit,select,jump,fold}:DiagramProps) {
+const Diagram=memo(function Diagram({frame,paper,pages,selected,matches,hit,activeId,path,select,jump,fold}:DiagramProps) {
   return <>
     <svg className="mm-lines" width="1" height="1" aria-hidden="true">
-      {frame.curves.map(({to,path})=>(
-        <path key={to.item.id} d={path} className={'mm-'+to.color+(to.item.id===selected?' mm-hot':'')} />
+      {frame.curves.map(({to,path:d})=>(
+        <g key={to.item.id} className={'mm-'+to.color+(path.has(to.item.id)?' mm-hot':'')+(to.depth>1?' mm-secondary':'')}>
+          <path d={d}/>
+          <circle cx={to.x-to.side*to.width/2} cy={to.y} r="3.8"/>
+        </g>
       ))}
     </svg>
     {frame.boxes.map(box=>{
@@ -43,11 +47,14 @@ const Diagram=memo(function Diagram({frame,paper,pages,selected,matches,hit,sele
       const Icon=Icons[item.kind]
       const hasChildren=depth>0 && item.children.length>0
       const active=selected===item.id || hit===item.id
-      const label=item.kind==='note'&&!item.note?.comment?'高亮':kinds[item.kind]
+      const chapter=item.kind==='section'&&!item.original?item.title.match(/^(\d{1,2}(?:\.\d{1,2}){0,3})[.、]?\s+(.+)$/):null
+      const label=chapter?'章节 '+chapter[1]:item.kind==='note'&&!item.note?.comment?'高亮':kinds[item.kind]
+      const reading=activeId===item.id
       const classes=['mm-node','mm-'+box.color,depth?'mm-branch':'mm-root',side<0?'mm-left':'mm-right',
-        active?'mm-active':'',matches.has(item.id)?'mm-match':'',depth>1?'mm-deep':''].join(' ')
+        active?'mm-active':'',matches.has(item.id)?'mm-match':'',depth>1?'mm-deep':'',
+        reading?'mm-reading':'',path.has(item.id)?'mm-route':''].join(' ')
       const style={width,height,transform:'translate('+(x-width/2)+'px,'+(y-height/2)+'px)'} as CSSProperties
-      return <div key={item.id} className={classes} style={style} data-id={item.id}>
+      return <div key={item.id} className={classes} style={style} data-id={item.id} data-kind={item.kind}>
         <button className="mm-card" type="button" title={item.title}
           aria-label={item.title} aria-pressed={active} onClick={()=>select(item)}>
           {depth===0 ? <>
@@ -57,9 +64,10 @@ const Diagram=memo(function Diagram({frame,paper,pages,selected,matches,hit,sele
           </> : <>
             <span className="mm-cap"><Icon size={14}/>{label}
               {item.original && <Pencil size={12}/>}
+              {reading&&<em>当前</em>}
               {!item.page&&<span>{item.children.length?item.children.length+' 项':''}</span>}
             </span>
-            <b>{item.title}</b>
+            <b>{chapter?.[2]??item.title}</b>
           </>}
         </button>
         {item.page&&<button className="mm-page" type="button" title={'定位'+pageLabel(item)+'原文'}
@@ -75,9 +83,34 @@ const Diagram=memo(function Diagram({frame,paper,pages,selected,matches,hit,sele
   </>
 })
 
+interface OverviewProps {
+  frame:Frame; camera:Camera; width:number; height:number; active?:string
+  focus:(x:number,y:number)=>void
+}
+function Overview({frame,camera,width,height,active,focus}:OverviewProps) {
+  if (width<770 || height<450 || (frame.width*camera.zoom<=width && frame.height*camera.zoom<=height)) return null
+  const x=-camera.x/camera.zoom,y=-camera.y/camera.zoom
+  const w=width/camera.zoom,h=height/camera.zoom
+  return <button type="button" className="mm-overview" title="点击定位到导图区域" aria-label="导图缩略导航"
+    onClick={e=>{
+      const svg=e.currentTarget.querySelector('svg')!
+      const matrix=svg.getScreenCTM()
+      if (!matrix || !e.detail) {focus(0,0);return}
+      const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse())
+      focus(point.x,point.y)
+    }}>
+    <svg viewBox={[frame.x-20,frame.y-20,frame.width+40,frame.height+40].join(' ')} aria-hidden="true">
+      {frame.curves.map(c=><path key={c.to.item.id} d={c.path}/>)}
+      {frame.boxes.map(b=><rect key={b.item.id} className={'mm-'+b.color+(active===b.item.id?' active':'')}
+        x={b.x-b.width/2} y={b.y-b.height/2} width={b.width} height={b.height} rx={15}/>)}
+      <rect className="mm-window" x={x} y={y} width={w} height={h} rx={16}/>
+    </svg>
+  </button>
+}
+
 interface Edit { mode:'rename'|'add'; value:string; page:string }
 
-export default function MindMap({paper,outline,notes,pages,getText,goTo,close}:MindMapProps) {
+export default function MindMap({paper,outline,notes,pages,currentPage=paper.page,getText,goTo,close}:MindMapProps) {
   const stage=useRef<HTMLDivElement>(null)
   const searchInput=useRef<HTMLInputElement>(null)
   const recent=useRef<{item:Branch;time:number;x:number;y:number}|null>(null)
@@ -97,7 +130,7 @@ export default function MindMap({paper,outline,notes,pages,getText,goTo,close}:M
   const [query,setQuery]=useState('')
   const [index,step]=useState(0)
   const [expanded,setExpanded]=useState(()=>new Set<string>(
-    outline.length>0 && outline.length<=4 ? outline.map((_,i)=>'s_'+i):
+    window.innerWidth<1080 ? []:outline.length>0 && outline.length<=4 ? outline.map((_,i)=>'s_'+i):
     !outline.length && pages<=4 ? Array.from({length:pages},(_,i)=>'p_'+(i+1)):[]
   ))
   const [focus,focusOn]=useState('')
@@ -129,6 +162,18 @@ export default function MindMap({paper,outline,notes,pages,getText,goTo,close}:M
     return open
   },[expanded,hit,parents])
   const frame=useMemo(()=>layout(root,visible),[root,visible])
+  const activeId=useMemo(()=>{
+    const index=outline.findLastIndex(item=>item.page<=currentPage)
+    let target:string|undefined=index>=0?'s_'+index:'p_'+currentPage
+    while (target && !frame.boxes.some(b=>b.item.id===target)) target=parents.get(target)
+    return target==='root'?undefined:target
+  },[currentPage,outline,frame,parents])
+  const path=useMemo(()=>{
+    const route=new Set<string>()
+    let id:string|undefined=hit||selected||activeId
+    while (id) {route.add(id);id=parents.get(id)}
+    return route
+  },[hit,selected,activeId,parents])
 
   // Load only the visible page and section sources that the reader has
   // explicitly brought into the map. Removing the map stops the queue.
@@ -353,7 +398,7 @@ export default function MindMap({paper,outline,notes,pages,getText,goTo,close}:M
   }}>
     <div className="mm-head">
       <span className="mm-title"><Network size={18}/>思维导图</span>
-      <span className="mm-info">{outline.length?'根据论文目录':'按页整理'} · {notes.length} 条批注</span>
+      <span className="mm-info">{outline.length?outline.length+' 个目录项':'按页整理'}{notes.length?' · '+notes.length+' 条批注':''}</span>
       <div className="mm-find">
         <Search size={15}/>
         <input ref={searchInput} placeholder="搜索节点" aria-label="搜索节点" value={query}
@@ -379,8 +424,11 @@ export default function MindMap({paper,outline,notes,pages,getText,goTo,close}:M
         onPointerDown={startDrag} onPointerMove={pan} onLostPointerCapture={()=>{drag.current=null;setDragging(false)}}>
         <div className="mm-world" style={{transform:'translate('+camera.x+'px,'+camera.y+'px) scale('+camera.zoom+')'}}>
           <Diagram frame={frame} paper={paper} pages={pages} selected={selected} matches={matches} hit={hit}
+            activeId={activeId} path={path}
             select={select} jump={jump} fold={fold}/>
         </div>
+        <Overview frame={frame} camera={camera} width={size.width} height={size.height} active={selected||activeId}
+          focus={(x,y)=>{setManual(true);move(p=>({...p,x:size.width/2-x*p.zoom,y:size.height/2-y*p.zoom}))}}/>
         <div className="mm-controls">
           <button title="缩小" aria-label="缩小导图" onClick={()=>adjust(1/1.18)}><Minus/></button>
           <button title="恢复 100%" className="mm-zoom" onClick={()=>adjust(0)}>{Math.round(camera.zoom*100)}%</button>

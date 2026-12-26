@@ -1,14 +1,14 @@
 .networkMap{
-  --net-peer:#7561b2;
+  --net-peer:#7640be;--net-light:#31c69c;--net-dark:#034c48;
   --net-paper:color-mix(in srgb,var(--surface) 69%,var(--bg));
   --net-ink:color-mix(in srgb,var(--accent) 74%,var(--text));
   display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:hidden;
   background:var(--surface);border:1px solid var(--line);border-radius:16px;
   container:map / inline-size;
-  animation:rise .2s var(--rise);
+  animation:rise .18s var(--rise);box-shadow:var(--rel-shadow)
 }
-:root[data-theme=paper] .networkMap{--net-peer:#467577}
-:root[data-theme=dark] .networkMap{--net-peer:#e4b176}
+:root[data-theme=paper] .networkMap{--net-peer:#14787b;--net-light:#fd9d44;--net-dark:#79230f}
+:root[data-theme=dark] .networkMap{--net-peer:#ffc36a;--net-light:#f0eaff;--net-dark:#6252cd}
 .netStrip,.netPages,.netCitations,.netReadout,.netDetails>div,.netZoom{display:flex;align-items:center}
 .netStrip{gap:22px;padding:8px 18px;min-height:46px;border-bottom:1px solid var(--line);color:var(--sub);font-size:13px;white-space:nowrap}
 .netCount{font-weight:650;color:var(--text)}
@@ -25,10 +25,13 @@
 .netCompare[aria-pressed=true] span{background:var(--net-peer)}
 .netCompare[aria-pressed=true] span:before{translate:11px}
 .netCompare[aria-pressed=false] i{border-color:var(--muted)}
+.netFocus{height:30px;padding:0 9px;gap:5px;border:1px solid var(--line);color:var(--sub);font-size:12px}
+.netFocus svg{width:15px;height:15px}
+.netFocus:hover,.netFocus[aria-pressed=true]{background:var(--soft);color:var(--rel-ink);border-color:var(--rel-line)}
 .netCanvas{
   flex:1;min-height:0;position:relative;isolation:isolate;
-  background:radial-gradient(ellipse at 32% 43%,color-mix(in srgb,var(--accent) 6%,transparent),transparent 63%),
-             radial-gradient(ellipse at 83% 75%,color-mix(in srgb,var(--net-peer) 5%,transparent),transparent 64%),var(--net-paper);
+  background:radial-gradient(ellipse at 34% 38%,color-mix(in srgb,var(--rel-glow) 13%,transparent),transparent 60%),
+             radial-gradient(ellipse at 84% 89%,color-mix(in srgb,var(--net-peer) 9%,transparent),transparent 55%),var(--net-paper);
 }
 .netPlane{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:grab;outline:none;
   background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--muted) 20%,transparent) .7px,transparent 1px) 0 0 / 18px 18px}
@@ -42,25 +45,27 @@
 .netZoom .icon:last-child{margin-left:6px;position:relative}
 .netZoom .icon:last-child:before{content:"";position:absolute;left:-4px;height:14px;border-left:1px solid var(--line)}
 .netZoom svg{height:15px;width:15px}
-.netEdge{fill:none;stroke:var(--accent);opacity:.50;stroke-width:1.45;pointer-events:none;transition:opacity .16s,stroke-width .16s}
-.netEdge.compare{stroke:var(--net-peer);stroke-dasharray:4.5 5;stroke-linecap:round;opacity:.6}
-.netEdge.near{opacity:1;stroke-width:2.25}
-.netNode{outline:none;cursor:pointer}
+.netBridge{fill:none;stroke:var(--net-paper);stroke-width:6.5;pointer-events:none;opacity:.9}
+.netEdge{fill:none;stroke:var(--accent);opacity:.68;stroke-width:1.65;pointer-events:none;transition:opacity .16s,stroke-width .16s}
+.netEdge.compare{stroke:var(--net-peer);stroke-dasharray:5 5;stroke-linecap:round;opacity:.68}
+.netEdge.near{opacity:1;stroke-width:2.65}
+.netNode{outline:none;cursor:pointer;transition:opacity .16s}
+.focused .netNode:not(:is(.current,.related,:hover,:focus-visible)){opacity:.39}
 .netHit{fill:transparent}
-.netNode.current .netHit{fill:color-mix(in srgb,var(--accent) 13%,transparent)}
-.netRing{fill:var(--net-paper);stroke:var(--accent);stroke-width:1.25;stroke-opacity:0;transition:stroke-opacity .18s,stroke-width .18s}
-.netDot{fill:color-mix(in srgb,var(--accent) 74%,var(--surface));transform-box:fill-box;transform-origin:center;transition:fill .17s,scale .17s var(--rise)}
+.netNode.current .netHit{fill:color-mix(in srgb,var(--accent) 18%,transparent)}
+.netRing{fill:var(--net-paper);stroke:var(--accent);stroke-width:1.25;stroke-opacity:.19;transition:stroke-opacity .18s,stroke-width .18s;filter:drop-shadow(0 2px 2px color-mix(in srgb,var(--net-dark) 20%,transparent))}
+.netDot{fill:url(#netMarble);transform-box:fill-box;transform-origin:center;transition:scale .17s var(--rise)}
 .netCore{fill:var(--surface)}
 .netNode.orphan .netDot{fill:var(--surface);stroke:var(--muted);stroke-width:1.4}
-.netNode.related .netRing{stroke-opacity:.4}
-.netNode.related .netDot,.netNode.current .netDot,.netNode.lit .netDot{fill:var(--accent);stroke:none}
-.netNode.lit .netDot{scale:1.12}
+.netNode.related .netRing{stroke-opacity:.66;stroke-width:1.65}
+.netNode.current .netDot,.netNode.lit .netDot{fill:url(#netMarble);stroke:none;scale:1.1}
 .netNode.lit .netRing,.netNode.current .netRing,.netNode:focus-visible .netRing{stroke-opacity:.85;stroke-width:2}
 .netNode.current .netRing{animation:netSignal .36s var(--rise);stroke-width:2.5}
 .netNode:focus-visible .netRing{stroke:var(--text);stroke-width:2.5}
-.netNode text{font-size:13px;font-weight:600;fill:var(--sub);stroke:var(--net-paper);stroke-width:5;stroke-linejoin:round;paint-order:stroke fill;transition:fill .17s}
-.netNode.related text{fill:var(--text)}
-.netNode.lit text,.netNode.current text,.netNode:focus-visible text{fill:var(--net-ink);font-weight:720}
+.netNode text{font-size:13px;font-weight:600;fill:var(--text);stroke:var(--net-paper);stroke-width:5;stroke-linejoin:round;paint-order:stroke fill}
+.netNode.related text{fill:var(--net-ink);font-weight:650}
+.netCaption{fill:var(--rel-solid);stroke:var(--net-paper);stroke-width:2;paint-order:stroke fill}
+.netNode.lit text,.netNode.current text{fill:#fff;stroke:none;font-weight:670}
 .netReadout{gap:10px;border-top:1px solid var(--line);padding:13px 18px}
 .netDetails{flex:1;min-width:0;animation:rise .16s var(--rise)}
 .netDetails>div{gap:14px;line-height:1.55}
@@ -70,13 +75,18 @@
 .netDetails span:last-child{flex:none}
 .netDetails p{font-size:13px;color:var(--sub);margin-top:3px;user-select:text}
 @keyframes netSignal{from{stroke-width:10;stroke-opacity:.05}}
-@container map (max-width:850px){
+@container map (max-width:940px){
   .netStrip{gap:14px;padding-inline:13px}
   .netStrip small{display:none}
   .netReadout{padding:10px 13px}
   .netReadout button{height:32px;padding-inline:10px}
   .netDetails>div{gap:9px}
   .netDetails span:not(:last-child){display:none}
+}
+@container map (max-width:730px){
+  .netStrip{gap:10px}
+  .netFocus span{display:none}
+  .netFocus{padding-inline:6px}
 }
 @container map (max-width:650px){
   .netStrip{gap:9px;font-size:12px}
@@ -88,3 +98,4 @@
 @media(prefers-reduced-motion:reduce){
   .networkMap,.networkMap *,.networkMap *:before{animation:none!important;transition:none!important}
 }
+:root[data-motion=off] .networkMap,:root[data-motion=off] .networkMap *,:root[data-motion=off] .networkMap *:before{animation:none!important;transition:none!important}

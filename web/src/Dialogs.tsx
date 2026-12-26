@@ -4,7 +4,7 @@ import {useState,useContext,useEffect,type ReactNode} from 'react'
 import {Archive,Check,ChevronRight,CircleAlert,CircleCheck,Database,FilePlus2,FolderOpen,Loader2,RefreshCw,Trash2} from 'lucide-react'
 import type {Collection,ImportEntry,ImportResult,Library,Paper} from './types'
 import type {ImportOp} from './main'
-import {call,explain,exportPapers,notify,targets,type Info,type Preferences,type Patch} from './bridge'
+import {call,defaults,explain,exportPapers,notify,targets,type Info,type Preferences,type Patch} from './bridge'
 import {Modal,Palette,Select} from './ui'
 
 export type Overlay={kind:'settings'}|{kind:'edit';paper?:Paper}|{kind:'collection';group?:Collection}|{kind:'export';papers:Paper[]}
@@ -126,8 +126,13 @@ export function Dialogs({data:d,info,prefs,setPref,close,collections,patch,choos
     <div className="buttonRow" style={{marginBottom:16}}><button type="button" className="secondary" onClick={async()=>{if(await call('bindFile')){const r=await recheck();tell(r.keySource==='file'?'已关联原始文件。移动或改名后请重新选择。':'已关联，现有环境变量或本机加密密钥优先。');setTest('')}}}>关联密钥 TXT</button>
     <button type="button" className="secondary" onClick={async()=>{if(await call('promptKey')){const r=await recheck();tell(r.keyAvailable?'本地翻译配置已更新。':'已清除本机密钥。');setTest('')}}}>{info.keyAvailable?'管理本机密钥':'在本机输入密钥'}</button></div>
     <div className="pair">
-     <label className="field">OpenAI 模型<input required list="models" value={config.model} onChange={e=>change({...config,model:e.target.value})}/><datalist id="models"><option value="gpt-5.4-mini"/><option value="gpt-5.4-nano"/><option value="gpt-5-mini"/></datalist></label>
+     <label className="field">OpenAI 模型<input required list="models" value={config.model} onChange={e=>change({...config,model:e.target.value})}/><datalist id="models"><option value="gpt-6.3-astra"/><option value="gpt-6.2-sol"/><option value="gpt-6-luna"/><option value="gpt-5.4-mini"/></datalist></label>
      <div className="field">目标语言<Select label="目标语言" options={options} value={config.target} onChange={target=>change({...config,target})}/></div>
+    </div>
+    <div className="modelChoices">
+     {[[defaults.model,'旗舰'],['gpt-6.2-sol','均衡'],['gpt-6-luna','轻量']].map(([id,name])=><button key={id} type="button" aria-pressed={id===config.model} onClick={()=>change({...config,model:id})}>
+        <span>{name}{id===defaults.model&&<em>默认</em>}</span><small>{id}</small>
+     </button>)}
     </div>
     <label className="field">术语表<textarea rows={3} maxLength={2000} value={config.glossary} placeholder={'每行一对术语，例如\nworking memory = 工作记忆'} onChange={e=>change({...config,glossary:e.target.value})}/></label>
     <p className="hint">点击翻译时，所选文本和术语表会发送到 OpenAI，可能产生 API 费用。测试使用一条内置短句。已完成的译文会保存在本机。</p>

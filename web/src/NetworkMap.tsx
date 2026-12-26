@@ -1,5 +1,5 @@
 import {memo,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,type PointerEvent as DragEvent,type KeyboardEvent,type ReactNode} from 'react'
-import {ArrowRight,BookOpen,ChevronLeft,ChevronRight,FileText,GitFork,Maximize,Minus,Plus} from 'lucide-react'
+import {ArrowRight,BookOpen,ChevronLeft,ChevronRight,FileText,Focus,GitFork,Maximize,Minus,Plus} from 'lucide-react'
 import type {Paper} from './types'
 import {Reading,short,citation,type Catalog,type Edge} from './catalog'
 import {Button} from './ui'
@@ -121,6 +121,40 @@ function layout(items:Vertex[],size:Size){
     }
     if(!changed)break
   }
+  // Spend a fixed extra pass on crossings only for modest graphs. A swap is
+  // accepted only when it removes crossings without greatly lengthening links.
+  const segments:[string,string][]=[]
+  for(const [item,neighbors] of local){
+    for(const key of neighbors)if(key>item.paper.id)segments.push([item.paper.id,key])
+  }
+  if(n<=30&&segments.length<=54){
+    const side=(a:Point,b:Point,c:Point)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)
+    const crossings=(a:string,b:string)=>{
+      let count=0
+      for(let i=0;i<segments.length;i++){
+        const [u,v]=segments[i]
+        if(u!==a&&u!==b&&v!==a&&v!==b)continue
+        const p=positions.get(u)!,q=positions.get(v)!
+        for(let j=0;j<segments.length;j++){
+          const [s,t]=segments[j]
+          if(s===u||s===v||t===u||t===v||j<i&&(s===a||s===b||t===a||t===b))continue
+          const r=positions.get(s)!,z=positions.get(t)!
+          if(side(p,q,r)*side(p,q,z)<0&&side(r,z,p)*side(r,z,q)<0)count++
+        }
+      }
+      return count
+    }
+    for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+      const a=items[i],b=items[j],u=a.paper.id,v=b.paper.id,x=positions.get(u)!,y=positions.get(v)!
+      const delta=attraction(a,y,v)+attraction(b,x,u)-attraction(a,x,v)-attraction(b,y,u)
+      if(delta>3.5)continue
+      const before=crossings(u,v)
+      if(!before)continue
+      positions.set(u,y);positions.set(v,x)
+      const saved=before-crossings(u,v)
+      if(saved<=0||delta>saved*1.7){positions.set(u,x);positions.set(v,y)}
+    }
+  }
   const ctx=document.createElement('canvas').getContext('2d')
   if(ctx)ctx.font='600 13px "Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif'
   const result=new Map<string,Placed>()
@@ -132,9 +166,9 @@ function layout(items:Vertex[],size:Size){
       if(dest){sx+=dest.x-p.x;sy+=dest.y-p.y;k++}
     }
     const x=p.x+(k?clamp(sx/k*.14,-dx*.10,dx*.10):0)
-    const r=Math.min(7+Math.sqrt(item.incoming)*3.5,18,dy*.18,dx*.19)
-    const y=clamp(p.y+(k?clamp(sy/k*.13,-dy*.12,dy*.12):0),r+7,height-r-25)
-    const caption=compactLabel(ctx,item.name,Math.max(30,Math.min(164,dx*.82-8)))
+    const r=Math.min(9+Math.sqrt(item.incoming)*4,21,dy*.19,dx*.20)
+    const y=clamp(p.y+(k?clamp(sy/k*.13,-dy*.12,dy*.12):0),r+9,height-r-29)
+    const caption=compactLabel(ctx,item.name,Math.max(29,Math.min(164,dx*.82-12)))
     result.set(item.paper.id,{...item,x,y,r,caption,labelWidth:ctx?.measureText(caption).width??caption.length*8})
   }
   return result
@@ -144,7 +178,7 @@ function layout(items:Vertex[],size:Size){
 // intermediate nodes and their captions. Compute paths once per layout, never on pan.
 function route(a:Placed,b:Placed,compare:boolean,obstacles:Placed[]){
   const dx=b.x-a.x,dy=b.y-a.y,len=Math.max(1,Math.hypot(dx,dy))
-  const bend=Math.min(30,len*.095)*(compare?-1.65:1)
+  const bend=Math.min(38,len*.107)*(compare?-1.65:1)
   const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2}
   let center=mid,best=Infinity
   for(const offset of [bend,-bend,40,-40,70,-70,110,-110,150,-150]){
@@ -166,17 +200,28 @@ function route(a:Placed,b:Placed,compare:boolean,obstacles:Placed[]){
     if(score===0)break
   }
   function end(p:Placed){
-    const d=Math.max(1,Math.hypot(center.x-p.x,center.y-p.y)),f=(p.r+5)/d
-    return (p.x+(center.x-p.x)*f)+','+(p.y+(center.y-p.y)*f)
+    const d=Math.max(1,Math.hypot(center.x-p.x,center.y-p.y))
+    const vx=(center.x-p.x)/d,vy=(center.y-p.y)/d
+    let gap=p.r+6
+    // When the destination is above the source, land the arrow just outside
+    // its caption instead of letting the text or selected badge cover the tip.
+    if(p===b&&!compare&&vy>0){
+      const side=(p.labelWidth/2+8)/Math.max(.001,Math.abs(vx))
+      if(side*vy>=p.r+7){
+        const clear=Math.min(side,(p.r+29)/vy)+2
+        gap=Math.max(gap,Math.min(clear,len-a.r-19))
+      }
+    }
+    return (p.x+vx*gap)+','+(p.y+vy*gap)
   }
   return 'M'+end(a)+' Q'+center.x+','+center.y+' '+end(b)
 }
 
-const Drawing=memo(function Drawing({positions,edges,id}:{
-  positions:Map<string,Placed>;edges:Edge[];id:string
+const Drawing=memo(function Drawing({positions,edges,id,focused}:{
+  positions:Map<string,Placed>;edges:Edge[];id:string;focused:boolean
 }){
   const [hover,point]=useState('')
-  const looking=positions.has(hover)?hover:id
+  const looking=!focused&&positions.has(hover)?hover:id
   const nearby=new Set<string>()
   const paths=useMemo(()=>{
     const nodes=[...positions.values()]
@@ -186,19 +231,28 @@ const Drawing=memo(function Drawing({positions,edges,id}:{
       return route(positions.get(swap?e.to:e.from)!,positions.get(swap?e.from:e.to)!,e.kind==='compare',nodes)
     })
   },[positions,edges])
-  function path(e:Edge,i:number){
+  const back=[],front=[]
+  for(let i=0;i<edges.length;i++){
+    const e=edges[i]
     const on=e.from===looking||e.to===looking
     if(on){nearby.add(e.from);nearby.add(e.to)}
-    return <path key={e.kind+e.from+'>'+e.to} d={paths[i]}
+    const stroke=<path key={e.kind+e.from+'>'+e.to} d={paths[i]}
       className={'netEdge '+e.kind+(on?' near':'')} markerEnd={e.kind==='cite'?'url(#paper-arrow)':''}/>
+    if(on)front.push(<path key={'bridge'+e.kind+e.from+'>'+e.to} className="netBridge" d={paths[i]}/>,stroke)
+    else back.push(stroke)
   }
   return <>
     <defs>
-      <marker id="paper-arrow" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" viewBox="0 0 9 9" refX="8" refY="4.5" orient="auto">
+      <radialGradient id="netMarble" cx=".34" cy=".18" r=".90">
+        <stop offset="0" stopColor="var(--net-light)"/>
+        <stop offset=".56" stopColor="var(--accent)"/>
+        <stop offset="1" stopColor="var(--net-dark)"/>
+      </radialGradient>
+      <marker id="paper-arrow" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" viewBox="0 0 9 9" refX="8" refY="4.5" orient="auto">
         <path d="M0 0L9 4.5 0 9 2 4.5Z" fill="var(--accent)"/>
       </marker>
     </defs>
-    <g aria-hidden="true">{edges.map(path)}</g>
+    <g aria-hidden="true">{back}{front}</g>
     {[...positions.values()].map(p=>{
       const key=p.paper.id,current=key===id,lit=key===looking
       return <g key={key} data-paper={key} tabIndex={0} role="button" aria-pressed={current}
@@ -207,17 +261,18 @@ const Drawing=memo(function Drawing({positions,edges,id}:{
         className={'netNode'+(current?' current':'')+(lit?' lit':nearby.has(key)?' related':'')+(!p.neighbors.size?' orphan':'')}
         onPointerEnter={()=>point(key)} onPointerLeave={()=>point('')} onFocus={()=>point(key)} onBlur={()=>point('')}>
         <title>{p.paper.title+' · '+citation(p.paper)}</title>
-        <circle className="netHit" r={p.r+10}/>
+        <circle className="netHit" r={p.r+11}/>
         <circle className="netRing" r={p.r+4}/>
         <circle className="netDot" r={p.r}/>
-        <circle className="netCore" r={Math.max(1.8,p.r*.29)}/>
-        <text y={p.r+18} textAnchor="middle">{p.caption}</text>
+        <circle className="netCore" r={Math.max(1.8,p.r*.26)}/>
+        {(lit||current)&&<rect className="netCaption" x={-p.labelWidth/2-7} width={p.labelWidth+14} y={p.r+8} height={21} rx={6}/>}
+        <text y={p.r+23} textAnchor="middle">{p.caption}</text>
       </g>
     })}
   </>
 })
 
-function Viewport({items,edges,id,select,children}:{items:Vertex[];edges:Edge[];id:string;select:(id:string)=>void;children:ReactNode}){
+function Viewport({items,edges,id,select,children,focused}:{items:Vertex[];edges:Edge[];id:string;select:(id:string)=>void;children:ReactNode;focused:boolean}){
   const frame=useRef<HTMLDivElement>(null)
   const [size,resize]=useState<Size>({width:0,height:0})
   const [camera,move]=useState(HOME)
@@ -316,7 +371,7 @@ function Viewport({items,edges,id,select,children}:{items:Vertex[];edges:Edge[];
        onKeyDown={keys}>
       <svg width="100%" height="100%">
         <g transform={'translate('+(camera.x+size.width*(1-zoom)/2)+' '+(camera.y+size.height*(1-zoom)/2)+') scale('+zoom+')'}>
-          {positions.size>0&&<Drawing positions={positions} edges={edges} id={id}/>}
+          {positions.size>0&&<Drawing positions={positions} edges={edges} id={id} focused={focused}/>}
         </g>
       </svg>
     </div>
@@ -326,6 +381,7 @@ function Viewport({items,edges,id,select,children}:{items:Vertex[];edges:Edge[];
 export default function NetworkMap({papers,edges,current,select,follow,read}:Props){
   const {catalog}=useContext(Reading)
   const [compare,toggle]=useState(true)
+  const [focused,isolate]=useState(false)
   const {nodes,pages}=useMemo(()=>indexGraph(papers,edges,catalog),[papers,edges,catalog])
   const active=nodes.get(current.id)!
   const page=Math.floor(active.index/PAGE)
@@ -333,13 +389,14 @@ export default function NetworkMap({papers,edges,current,select,follow,read}:Pro
   const comparisons=sheet.edges.filter(e=>e.kind==='compare').length
   const visible=useMemo(()=>{
     const list=compare?sheet.edges:sheet.edges.filter(e=>e.kind==='cite')
-    if(list.length<=MAX_EDGES)return list
     const near=(e:Edge)=>e.from===current.id||e.to===current.id
+    if(focused)return list.filter(near).slice(0,MAX_EDGES)
+    if(list.length<=MAX_EDGES)return list
     return [...list.filter(near),...list.filter(e=>!near(e))].slice(0,MAX_EDGES)
-  },[sheet,compare,current.id])
-  const clipped=(compare?sheet.edges.length:sheet.edges.length-comparisons)>MAX_EDGES
-  return <section className="networkMap" aria-label="全库图谱">
-    <Viewport key={page} items={sheet.items} edges={visible} id={current.id} select={select}>
+  },[sheet,compare,current.id,focused])
+  const clipped=!focused&&(compare?sheet.edges.length:sheet.edges.length-comparisons)>MAX_EDGES
+  return <section className={'networkMap'+(focused?' focused':'')} aria-label="全库图谱">
+    <Viewport key={page} items={sheet.items} edges={visible} id={current.id} select={select} focused={focused}>
       <span className="netCount">{nodes.size} 篇{clipped?' · 展示 '+visible.length+' 条':'论文'}</span>
       {pages.length>1&&<div className="netPages" title="按文献关联分页，仅显示当前页内的连线。跨页关系可在纵向引用中查看。">
         <Button label="上一页图谱" disabled={!page} onClick={()=>select(pages[page-1].items[0].paper.id)}><ChevronLeft/></Button>
@@ -353,7 +410,8 @@ export default function NetworkMap({papers,edges,current,select,follow,read}:Pro
       </button>
       </>}
       <div className="space"/>
-      <small>{clipped?'优先显示选中文献的关系':'拖动画布 · 滚轮缩放'}</small>
+      <small>{focused?'当前可见 '+visible.length+' 条连线':clipped?'优先显示选中文献的关系':'拖动画布 · 滚轮缩放'}</small>
+      {(sheet.edges.length>0||focused)&&<button className="netFocus" aria-pressed={focused} onClick={()=>isolate(v=>!v)} title="只显示与当前论文直接相连的关系" aria-label="仅看当前关联"><Focus/><span>仅看关联</span></button>}
     </Viewport>
     <div className="netReadout">
       <div key={current.id} className="netDetails" aria-live="polite">

@@ -49,7 +49,14 @@ internal sealed class Translation
         if (string.IsNullOrWhiteSpace(token)) throw new InvalidOperationException("未检测到 OPENAI_API_KEY。请在 Windows 环境变量中配置后，在设置里重新检测。");
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/responses");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.Trim());
-        request.Content = JsonContent.Create(new { model, instructions = instruction, input, stream = true, store = false });
+        // Keep the reasoning budget low for short, interactive translations.
+        // A custom model may not accept the reasoning option.
+        var payload = new Dictionary<string, object> {
+            ["model"] = model, ["instructions"] = instruction, ["input"] = input,
+            ["stream"] = true, ["store"] = false
+        };
+        if (model == "gpt-6.3-astra") payload["reasoning"] = new { effort = "low" };
+        request.Content = JsonContent.Create(payload);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(45));
         try

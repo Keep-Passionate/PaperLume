@@ -10,6 +10,7 @@ import {Button} from './ui'
 import {Reading,readData,type Catalog} from './catalog'
 import './app.css'
 import './themes.css'
+import './shelf.css'
 const Shelves=memo(Bookcase,(a,b)=>a.hidden&&b.hidden&&a.section===b.section)
 const Reader=lazy(()=>import('./Reader'))
 

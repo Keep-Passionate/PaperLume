@@ -9,7 +9,7 @@ internal static class Program
     public static async Task<int> Main()
     {
         Func<Task>[] tests = [
-            RequestAndStream, CacheAndKeys, MissingKey, ArgumentValidation, MaximumLengths,
+            RequestAndStream, AstraRequest, CacheAndKeys, MissingKey, ArgumentValidation, MaximumLengths,
             HttpErrors, EventErrors, UnexpectedEnd, DisconnectedSocket, BadJson,
             InvalidText, NetworkErrors, CancelBeforeRequest, CancelDuringRead, CancelBeforeCompletion
         ];
@@ -80,6 +80,21 @@ internal static class Program
         Check(result.GetProperty("text").GetString() == "注意力 [5]" && !result.GetProperty("cached").GetBoolean(),
             "Wrong final text.");
         Check(f.Writes == 1 && f.Cache.Values.Single() == "注意力 [5]", "Cache did not commit exactly once.");
+    }
+
+    static async Task AstraRequest()
+    {
+        using var f = new Fixture();
+        f.Handler.OnSend = async (request, ct) =>
+        {
+            using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+            var req = json.RootElement;
+            Check(req.GetProperty("model").GetString() == "gpt-6.3-astra", "Wrong Astra model.");
+            Check(req.GetProperty("reasoning").GetProperty("effort").GetString() == "low", "Wrong reasoning effort.");
+            Check(req.GetProperty("stream").GetBoolean() && !req.GetProperty("store").GetBoolean(), "Invalid response options.");
+            return Stream(Delta("检查") + Done);
+        };
+        await f.Run(Args(model: "gpt-6.3-astra"));
     }
 
     static async Task CacheAndKeys()

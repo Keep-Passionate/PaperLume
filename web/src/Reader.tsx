@@ -1,8 +1,9 @@
 import {Reading} from './catalog'
+import {ThemeSwitch} from './Scenes'
 import {NotesPane} from './NotesPane'
 import {useNoteDrafts} from './useNoteDrafts'
 import {lazy,useContext,Suspense,useEffect,useRef,useState} from 'react'
-import {ArrowLeft,ArrowUpRight,BookCheck,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,Copy,Languages,ListTree,Loader2,Maximize2,Minimize2,Minus,Network,NotebookPen,PanelRight,PenLine,Plus,Search,Settings2,Star,X} from 'lucide-react'
+import {ArrowLeft,ArrowUpRight,BookCheck,BookOpenText,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,Copy,FileText,FolderTree,Languages,ListTree,Loader2,Maximize2,Minimize2,Minus,Network,NotebookPen,PanelRight,PenLine,Plus,Search,Settings2,Star,Waypoints,X} from 'lucide-react'
 import {PdfView,type PdfHandle,type PdfSelection,type OutlineItem} from './pdf/PdfView'
 import type {Note,Paper,Rect} from './types'
 import type {OpenPaper} from './main'
@@ -118,6 +119,7 @@ export default function Reader({paper:p,route,info,prefs,patch,show,back,setPref
   el.onpointermove=ev=>{current=Math.round(Math.min(innerWidth*.48,Math.max(285,innerWidth-ev.clientX)));resize(current)}
   el.onlostpointercapture=()=>{el.onpointermove=null;void setPref('panelWidth',String(current))}
  }
+ const currentSection=outline.findLastIndex(item=>item.page<=page)
  const selectedTool=selection&&<>
    <div className="bubble" style={{left:Math.max(154,Math.min(innerWidth-154,selection.x)),top:selection.y>140?selection.y-51:Math.max(106,selection.y+25)}} onMouseDown={e=>e.preventDefault()}>
     <button className="translateBtn" onClick={translate}><Languages/>翻译</button>
@@ -126,34 +128,45 @@ export default function Reader({paper:p,route,info,prefs,patch,show,back,setPref
     <Palette value={color} options={colors} onChange={highlight}/>
    </div>
  </>
- return <div className={'reader '+(focus?'focused':'')}>
+ return <div className={'reader'+(focus?' focused':'')+(mind?' show-map':'')}>
   <div className="readerTitle drag"><button className="back" onClick={back}><ArrowLeft/>文献库</button><i className="divider"/>
+    <FileText className="reader-doc-icon" size={16} aria-hidden="true"/>
     <h3 title={p.title}>{p.title}</h3>
     <Button label={p.starred?'取消星标':'加星标'} cls={p.starred?'starred':''} onClick={()=>patch(p.id,{starred:!p.starred})}><Star fill={p.starred?'currentColor':'none'}/></Button>
     <div className="space"/>
-    <button className="lineBtn" onClick={()=>graph(p)}><Network/>文献关系</button>
+    <button className="lineBtn reader-graph" onClick={()=>graph(p)}><Waypoints/>文献关系</button>
+    <ThemeSwitch theme={prefs.theme} select={value=>void setPref('theme',value)}/>
+    <i className="divider reader-pref-divider"/>
     <Button label="文献信息"  onClick={()=>show({kind:'edit',paper:p})}><PenLine/></Button>
     <Button label="设置" onClick={()=>show({kind:'settings'})}><Settings2/></Button>
     <WindowControls initial={info.maximized}/>
   </div>
   <div className="readerBar">
-    <Button label="目录" active={side&&tab==='目录'&&!focus} onClick={()=>showTab('目录')}><ListTree/></Button>
-    <Button label="查找 Ctrl F" active={find} onClick={()=>setFind(!find)}><Search/></Button>
-    <i className="divider"/>
+   <div className="reader-actions reader-browse" role="group" aria-label="浏览论文">
+    <Button cls="reader-label" label="目录" active={side&&tab==='目录'&&!focus} onClick={()=>showTab('目录')}><ListTree/><span>目录</span></Button>
+    <Button cls="reader-label" label="查找 Ctrl F" active={find} onClick={()=>setFind(!find)}><Search/><span>查找</span><kbd>Ctrl F</kbd></Button>
+   </div>
+   <div className="reader-actions reader-position" role="group" aria-label="翻页与缩放">
     <Button label="上一页" disabled={page<=1} onClick={()=>go(page-1)}><ChevronLeft/></Button>
     <input className="pageNo" aria-label="页码" value={number} onFocus={e=>e.target.select()} onChange={e=>editNumber(e.target.value.replace(/\D/g,''))} onBlur={()=>{go(Number(number)||page);editNumber(String(Math.min(pages||page,Number(number)||page)))}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/>
     <span className="total">/ {pages||'–'}</span><Button label="下一页" disabled={page>=pages} onClick={()=>go(page+1)}><ChevronRight/></Button>
     <i className="divider"/>
     <Button label="缩小" onClick={()=>zoomBy(-.12)}><Minus/></Button>
     <Select label="缩放" value={String(zoom)} options={{width:'适合宽度',page:'适合页面',...Object.fromEntries([.5,.75,1,1.25,1.5,1.75,2,2.5,3,...typeof zoom==='number'?[zoom]:[]].map(v=>[String(v),Math.round(v*100)+'%']))}} onChange={v=>setZoom(v==='width'||v==='page'?v:Number(v))}/>
-    <Button label="放大" onClick={()=>zoomBy(.12)}><Plus/></Button><div className="space"/>
-    <button className={'lineBtn '+(mind?'on':'')} disabled={!pages} onClick={()=>{clear();map(!mind)}}><Network/>思维导图</button>
-    <Button label="标为已读" active={p.status==='read'} onClick={()=>patch(p.id,{status:p.status==='read'?'reading':'read'})}><BookCheck/></Button>
-    <Button label="专注阅读 F11" active={focus} onClick={()=>expand(!focus)}>{focus?<Minimize2/>:<Maximize2/>}</Button>
+    <Button label="放大" onClick={()=>zoomBy(.12)}><Plus/></Button>
+   </div>
+   <div className="reader-actions reader-modes" role="group" aria-label="阅读工具">
+    <button className="lineBtn reader-map" disabled={!pages} onClick={()=>{clear();map(true)}}><Network/>思维导图</button>
+    <i className="divider"/>
+    <Button cls="reader-label" label="标为已读" active={p.status==='read'} onClick={()=>patch(p.id,{status:p.status==='read'?'reading':'read'})}><BookCheck/><span>{p.status==='read'?'已读':'标为已读'}</span></Button>
+    <Button cls="reader-label" label="专注阅读 F11" active={focus} onClick={()=>expand(!focus)}>{focus?<Minimize2/>:<Maximize2/>}<span>{focus?'退出专注':'专注'}</span></Button>
     <Button label="显示或隐藏侧栏" active={side&&!focus} onClick={()=>{if(focus)expand(false);toggle(!side||focus)}}><PanelRight/></Button>
+   </div>
   </div>
   <div className="readerBody">
    <div className="canvasArea">
+    <div className="reader-progress" role="progressbar" aria-label="当前页进度" aria-valuemin={0}
+      aria-valuemax={pages||1} aria-valuenow={pages?page:0} style={{transform:'scaleX('+(pages?page/pages:0)+')'}}/>
     <PdfView ref={pdf} url={'https://papers.paperlume.invalid/'+p.id+'.pdf'} initialPage={initial.current} zoom={zoom} notes={notes}
       onPage={onPage} onReady={r=>{setPages(r.pages);toc(r.outline);if(r.pages!==p.pages)void patch(p.id,{pages:r.pages})}}
       onSelect={select} onNote={id=>{const n=notes.find(t=>t.id===id);if(n)chooseNote(n)}}
@@ -166,7 +179,7 @@ export default function Reader({paper:p,route,info,prefs,patch,show,back,setPref
    </div>
    <aside className="tools" style={{width,display:side&&!focus?'flex':'none'}}>
     <div className="sash" onPointerDown={drag}/>
-    <div className="tabs">{(['译文','批注','目录'] as const).map((t,i)=><button key={t} className={tab===t?'active':''} onClick={()=>choose(t)}>{[<Languages/>,<NotebookPen/>,<ListTree/>][i]}{t}{i===1&&notes.length>0?<small>{notes.length}</small>:null}{i===1&&drafts.length>0&&<i className="draft-badge" title={'保留了 '+drafts.length+' 份草稿'}/>}</button>)}</div>
+    <div className="tabs" data-active={tab}>{(['译文','批注','目录'] as const).map((t,i)=><button key={t} aria-pressed={tab===t} className={tab===t?'active':''} onClick={()=>choose(t)}>{[<Languages/>,<NotebookPen/>,<ListTree/>][i]}{t}{i===1&&notes.length>0?<small>{notes.length}</small>:null}{i===1&&drafts.length>0&&<i className="draft-badge" title={'保留了 '+drafts.length+' 份草稿'}/>}</button>)}</div>
     <div className="pane" hidden={tab!=='译文'}>
      <TranslatePanel paperId={p.id} page={page} pages={pages} available={info.keyAvailable} prefs={prefs} selection={selection} request={request}
        guide={guide} getText={getText} setPref={setPref} settings={()=>show({kind:'settings'})} goTo={n=>go(n)} save={(s,text)=>{if(loaded)void book.quickSave(emptyNote(p.id,s,color,text));else notify('请等待批注加载完成。')}}/>
@@ -174,14 +187,19 @@ export default function Reader({paper:p,route,info,prefs,patch,show,back,setPref
     {tab==='批注'&&<NotesPane shelf={shelf} paper={p} onAdd={addNote} onSelect={chooseNote}
       onLocate={note=>go(note.page,note.rects[0])} input={noteInput}/>}
     {tab==='目录'&&<div className="bodyPane toc">
-      {guide&&<div className="readingGuide"><b>建议精读</b>{guide.jumps?.map(j=><button key={j.page+j.comment} onClick={()=>go(j.page)}><strong>P{j.page}</strong><span>{j.comment}</span></button>)}<details><summary>收录依据与来源</summary><p>{guide.provenance}</p><button className="link" onClick={()=>call('link',{url:guide.url})}>{guide.edition||'查看来源'}<ArrowUpRight/></button></details><hr/><b>原文目录</b></div>}
-      {outline.length?outline.map((item,i)=><button key={i} style={{paddingLeft:10+Math.min(item.depth,5)*14}} onClick={()=>go(item.page)}
-      className={item.page<=page&&(!outline[i+1]||outline[i+1].page>page)?'on':''}><span>{item.title}</span><small>{item.page}</small></button>):<>
+      {guide&&<div className="readingGuide"><b>建议精读</b>{guide.jumps?.map(j=><button key={j.page+j.comment} className={page===j.page?'here':''} onClick={()=>go(j.page)}><strong>P{j.page}</strong><span>{j.comment}</span></button>)}<details><summary>收录依据与来源</summary><p>{guide.provenance}</p><button className="link" onClick={()=>call('link',{url:guide.url})}>{guide.edition||'查看来源'}<ArrowUpRight/></button></details></div>}
+      <div className="reader-toc-title">
+        {outline.length?<><FolderTree/>原文目录</>:<><BookOpenText/>按页浏览</>}
+        <small>{outline.length?outline.length+' 项':pages+' 页'}</small>
+      </div>
+      {outline.length?outline.map((item,i)=><button key={i} style={{paddingLeft:12+Math.min(item.depth,5)*14}} onClick={()=>go(item.page)}
+      data-level={item.depth} aria-current={i===currentSection?'page':undefined}
+      className={i===currentSection?'on':''}><span>{item.title}</span><small>{item.page}</small></button>):<>
        <p className="hint">这份 PDF 没有内置目录，按页跳转。</p><div className="pageGrid">{Array.from({length:Math.min(pages,1500)},(_,i)=><button key={i} className={page===i+1?'on':''} onClick={()=>go(i+1)}>{i+1}</button>)}</div></>}
     </div>}
    </aside>
    {mind&&<div className="mindWrap"><Suspense fallback={<div className="boot"><Loader2 className="spin"/>整理阅读结构</div>}>
-    <MindMap paper={p} pages={pages} notes={notes} outline={outline} getText={getText} close={()=>map(false)} goTo={(n,note)=>{map(false);if(note)chooseNote(note);else go(n)}}/>
+    <MindMap paper={p} pages={pages} currentPage={page} notes={notes} outline={outline} getText={getText} close={()=>map(false)} goTo={(n,note)=>{map(false);if(note)chooseNote(note);else go(n)}}/>
    </Suspense></div>}
   </div>
  </div>

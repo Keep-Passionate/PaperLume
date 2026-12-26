@@ -7,10 +7,10 @@ export interface NodeBox {
 export interface Curve { from:NodeBox; to:NodeBox; path:string }
 export interface Frame { boxes:NodeBox[]; curves:Curve[]; x:number; y:number; width:number; height:number }
 export interface Camera { x:number; y:number; zoom:number }
-const GAP=17, BRIDGE=74
+const GAP=17, BRIDGE=81
 export const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value))
-const width=(depth:number)=>depth===0?266:depth===1?218:198
-const height=(depth:number)=>depth===0?160:depth===1?86:78
+const width=(depth:number)=>depth===0?288:depth===1?222:200
+const height=(depth:number)=>depth===0?176:depth===1?87:80
 
 export function layout(root:Branch,expanded:Set<string>):Frame {
   const boxes:NodeBox[]=[], curves:Curve[]=[]
