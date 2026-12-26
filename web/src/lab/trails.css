@@ -1,0 +1,39 @@
+.trailCard,.trailLead,.trailStop{display:flex;flex-direction:column;text-align:left;align-items:stretch;line-height:1.55;min-width:0;overflow-wrap:anywhere}
+.trailCard{width:100%;gap:7px;border:1px solid var(--line);border-radius:14px;padding:15px 18px;background:var(--surface)}
+.trailCard+.trailCard{margin-top:10px}
+.trailCard:hover,.trailStop:hover{background:var(--hover)}
+.trailCard>span,.trailLead>div:first-child,.trailStop small,.stepSource,.stepSource label,.jumpChoices{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--sub)}
+.trailCard>span svg,.trailLead svg,.trailStop small svg,.jumpChoices svg{width:15px;height:15px;flex:none}
+.trailCard>b{font-size:16px}
+.trailCard p,.trailLead p,.trailStop>span{font-size:14px;color:var(--sub);line-height:1.8;white-space:pre-wrap}
+.trailMeter{margin-top:5px;width:100%;height:3px;border-radius:3px;overflow:hidden;background:color-mix(in srgb,var(--text) 10%,var(--surface))}
+.trailMeter i{height:100%;display:block;background:var(--accent);transition:width .22s var(--rise)}
+.trailLead{padding:6px 5px 21px;gap:10px}
+.trailLead h3{font:600 23px/1.45 var(--editorial);color:var(--text);letter-spacing:-.025em}
+.trailSteps{margin:0 0 10px;isolation:isolate}
+.trailLine{position:relative;display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;align-items:start;margin:0 0 8px;padding-left:2px}
+.trailLine:not(:last-child)::before{content:"";position:absolute;top:34px;left:18px;height:calc(100% + 12px);width:1px;background:var(--line);z-index:-1}
+.trailNumber{width:33px;height:33px;display:grid;place-items:center;color:var(--sub);border-radius:50%;border:1px solid var(--line);background:var(--surface);font:13px Consolas,monospace;margin-top:12px;transition:color var(--fast),border-color var(--fast)}
+.trailNumber:hover,.trailLine.upcoming .trailNumber{color:var(--text);border-color:var(--sub)}
+.trailLine.done .trailNumber{border-color:var(--text);color:var(--on-solid);background:var(--solid)}
+.trailLine.done::before{background:var(--sub)}
+.trailStop{border:1px solid transparent;border-radius:13px;padding:13px 16px;gap:5px}
+.trailLine.upcoming .trailStop{background:var(--soft);border-color:var(--line)}
+.trailLine.upcoming .trailStop:hover{border-color:var(--accent)}
+.trailStop strong{font-size:16px;line-height:1.55;letter-spacing:.01em}
+.trailStop small{flex-wrap:wrap;gap:6px 11px}
+.trailStop small b{color:var(--accent);font-size:13px;max-width:52%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trailStop em{font:12px Consolas,monospace;margin-left:auto}
+.trailStop:is(:hover,:focus-visible) small svg{transform:translate(1px,-1px)}
+.trailForm .stepEdit{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;border:1px solid var(--line);border-radius:13px;padding:13px 16px;margin:3px 0}
+.trailForm .stepEdit b{letter-spacing:.05em;font-size:14px}
+.trailForm .labField textarea{height:auto;min-height:68px}
+.stepSource{gap:10px;justify-content:space-between}
+.stepSource .select{flex:1;padding:7px 10px;min-width:0;white-space:nowrap;font-size:14px}
+.stepSource .select span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.stepSource label:not(.select){white-space:nowrap}
+.stepSource input{width:76px;background:var(--surface);padding:7px 9px;font-size:14px;border:1px solid var(--line);border-radius:7px}
+.jumpChoices{gap:4px;flex-wrap:wrap}
+.jumpChoices svg{margin-right:5px}
+.jumpChoices button{padding:4px 8px;font-size:12px;font-variant-numeric:tabular-nums}
+.jumpChoices button:hover,.jumpChoices button[aria-pressed=true]{background:var(--soft);color:var(--accent)}

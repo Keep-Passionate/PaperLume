@@ -242,6 +242,12 @@ public sealed partial class LibraryStore : IDisposable
             || key.StartsWith("draft.", StringComparison.Ordinal)
             || key.StartsWith("graph.", StringComparison.Ordinal);
         var value = Str(args, "value", large ? 2 * 1024 * 1024 : 256_000, trim: false);
+        // A desktop edit and a connector import may be based on the same graph.
+        // Compare the original bytes under the database write transaction.
+        if(key is "graph.edges" or "graph.criteria" && args.TryGetProperty("expected",out _)){
+            var expected=Str(args,"expected",2*1024*1024,trim:false);
+            if((sql.Text("SELECT value FROM settings WHERE key=@0",key)??"")!=expected)return false;
+        }
         sql.Run("INSERT OR REPLACE INTO settings VALUES (@0,@1)", key, value);
         return true;
     }

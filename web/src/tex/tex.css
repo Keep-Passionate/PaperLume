@@ -97,3 +97,48 @@
  .texSubbar .texLink>svg{display:none}
  .typePage{padding:25px 20px}
 }
+
+.texProse .quickImage{margin:1.2em auto .5em;text-align:center;cursor:text}
+.quickImage img{display:inline-block;max-width:100%;height:auto;vertical-align:middle}
+.quickImage span,.quickImage.missing img{display:none}
+.quickImage.missing span{display:block;font:14px/2 var(--editorial);color:#99462a;background:#bd603616}
+.insertImage{padding:4px 25px 22px;display:grid;gap:15px}
+.chooseImage,.figureRatio,.chooseImage>span,.insertImage footer{display:flex;align-items:center;gap:10px}
+.chooseImage{position:relative;background:var(--soft);border-radius:12px;border:1px dashed var(--line);height:clamp(130px,25vh,275px);overflow:hidden;justify-content:center;flex-direction:column;cursor:pointer}
+.chooseImage:is(:hover,:focus-within,.dragging){border-color:var(--accent);color:var(--accent)}
+.chooseImage>input{position:absolute;width:100%;height:100%;opacity:0;cursor:pointer;z-index:1}
+.chooseImage>img{max-height:100%;object-fit:contain;display:block;transition:width .12s ease-out}
+.chooseImage>svg{width:26px;height:26px}
+.chooseImage>span{position:absolute;bottom:8px;right:8px;background:var(--surface);padding:5px 8px;font-size:12px;border:1px solid var(--line);border-radius:8px;gap:6px}
+.chooseImage>span svg{width:14px;height:14px}
+.figureRatio{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+.figureRatio input{flex:1;accent-color:var(--solid);cursor:pointer}
+.figureRatio output{min-width:36px}
+.insertImage small{font-size:12px;color:var(--sub);line-height:1.6;overflow-wrap:anywhere}
+.insertImage small.figureError{color:var(--danger,#c2574c)}
+.insertImage footer{justify-content:flex-end}
+@container (max-width:444px){.texSubbar{gap:0;padding-inline:6px}.typePanel .texLink{padding:5px 7px;gap:4px}}
+@container (max-width:355px){.texSubbar>.texLink>svg{display:none}}
+
+.texSuggest{position:fixed;z-index:1100;background:var(--surface);box-shadow:0 16px 45px #0003,0 1px 4px #0001;border:1px solid var(--line);padding:5px;border-radius:12px;overflow:hidden;animation:wsAppear .09s ease-out}
+.texSuggest button{height:40px;display:flex;align-items:center;width:100%;color:var(--sub);padding:0 11px;text-align:left;gap:10px;border-radius:8px;white-space:nowrap}
+.texSuggest button[aria-selected=true]{color:var(--text);background:var(--soft)}
+.texSuggest button:hover{background:var(--hover);color:var(--text)}
+.texSuggest button svg{width:15px;height:15px;color:var(--muted);flex:none}
+.texSuggest button[aria-selected=true] svg{color:var(--accent)}
+.texSuggest button code,.texSuggest button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.texSuggest button code{font:600 14px/1.4 var(--numeric);max-width:46%;flex-shrink:0}
+.texSuggest button span{font-size:12px;flex:1;color:var(--sub)}
+.suggestKeys{height:31px;display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:5px 11px 0;margin-top:2px;font-size:11px;color:var(--sub)}
+.suggestKeys i{flex:1}
+
+.texProse>[data-row]{position:relative}
+.texProse>[data-current]::before{content:"";display:block;position:absolute;top:0;bottom:0;left:-16px;width:2px;background:#478b8c;opacity:.8;border-radius:3px;animation:wsAppear .13s ease-out}
+.texFollow{font-size:12px;color:var(--muted);gap:5px;white-space:nowrap;padding:4px 6px}
+.texFollow[aria-pressed=true]{color:var(--text)}
+.texFollow:hover{background:var(--soft)}
+.texFollow svg{width:14px;height:14px}
+@container (max-width:440px){.typeLegend>small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+
+.typeRefs button b{white-space:nowrap;flex:none}
+.typeRefs button span{min-width:0}

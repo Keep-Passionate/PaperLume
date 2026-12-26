@@ -74,3 +74,22 @@ describe('Writing privacy and draft integrity',()=>{
   expect(wordCount('中文 multi-hop 1.25')).toBe(4)
  })
 })
+
+import {wordDiff} from '../web/src/lab/wordDiff'
+
+describe('Word-level review',()=>{
+ it('round trips English, CJK, markup, emoji, citations and long unmatched sequences',()=>{
+   for(const [original,changed] of [
+     ['A passage is selected.','A passage was selected.'],
+     ['检索了十篇，但只保留了两句。','检索了十篇，抽取了三句，保留了两句。'],
+     ['The result \\cite{original}.','The result \\cite{updated}.'],
+     ['','An insert'],['Delete',''],['same','same'],['💡 e\u0301','Idea\n💡'],
+     ['start '+'a '.repeat(3200)+'end','start '+'b '.repeat(3200)+'end']
+   ]){
+     const tokens=wordDiff(original,changed)
+     expect(tokens.filter(v=>v.change!=='add').map(v=>v.text).join('')).toBe(original)
+     expect(tokens.filter(v=>v.change!=='remove').map(v=>v.text).join('')).toBe(changed)
+     expect(tokens.filter(v=>!v.text)).toHaveLength(0)
+   }
+ })
+})

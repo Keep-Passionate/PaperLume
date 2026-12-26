@@ -251,8 +251,9 @@ internal sealed partial class ReaderWindow : Form
             core.Settings.IsGeneralAutofillEnabled = false;
             core.Settings.IsPasswordAutosaveEnabled = false;
             core.SetVirtualHostNameToFolderMapping(Host,Path.Combine(AppContext.BaseDirectory,"web"),CoreWebView2HostResourceAccessKind.Deny);
-            // Only managed PDFs are mapped. The app never navigates this view to external documents.
+            // Serve managed documents and raster figures separately from private state.
             core.SetVirtualHostNameToFolderMapping("papers.paperlume.invalid",Path.Combine(root,"papers"),CoreWebView2HostResourceAccessKind.Allow);
+            core.SetVirtualHostNameToFolderMapping("figures.paperlume.invalid",Figures.Folder(root),CoreWebView2HostResourceAccessKind.DenyCors);
             core.SetVirtualHostNameToFolderMapping("proof.paperlume.invalid",typesetter.Prepare(),CoreWebView2HostResourceAccessKind.Allow);
             core.NavigationStarting += (_,args) => args.Cancel = args.Uri != Origin + "/index.html";
             core.NewWindowRequested += (_,args) => args.Handled = true;
@@ -444,6 +445,8 @@ internal sealed partial class ReaderWindow : Form
                 if(files.Length!=1||LaunchTarget.Parse(files[0])?.Kind!="tex")throw new ArgumentException("请一次选择一个 .tex 文件。");
                 return await LoadSource(files[0],".tex",ct);
             case "texInfo": return await Task.Run(()=>new{available=LocalTex.Engine()!=null},ct);
+            case "texImagePart": return await ImagePart(a,ct);
+            case "texFigure": return await ChooseFigure(files,ct);
             case "texOpen": return await OpenTex(ct);
             case "bibOpen": return await OpenTex(ct,true);
             case "texSave": return await SaveTex(a,ct);

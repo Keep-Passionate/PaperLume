@@ -38,7 +38,7 @@ internal sealed partial class ReaderWindow
         string path=save.FileName;
         await Task.Run(async()=>{
             var bytes=format=="pdf"?typesetter.Bytes(Str(args,"token")):
-                LocalTex.PackSource(format,Str(args,"body"),Str(args,"bib"));
+                LocalTex.PackSource(format,Str(args,"body"),Str(args,"bib"),root);
             await WriteBytes(path,bytes,ct);
         },ct);
         return true;

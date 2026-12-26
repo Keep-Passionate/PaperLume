@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties 
 import { TextLayer, type PDFPageProxy } from 'pdfjs-dist'
 import type { Note, Rect } from '../types'
 import { collectRects, rectStyle, type Box, type Size } from './layout'
+import {drawFrame,frameFor} from './frame'
 import { linksFor, type PageLink, type PdfSession } from './session'
 import type { Match, PageText } from './text'
 
@@ -100,10 +101,7 @@ function Sheet({session,page,scale,dpr,visible,report}:{session:PdfSession;page:
     }
   },[session,page])
   useLayoutEffect(()=>{
-    const view=page.getViewport({scale})
-    const device=Math.min(dpr,8192/Math.max(view.width,view.height),Math.sqrt(9_000_000/(view.width*view.height)))
-    const width=Math.max(1,Math.floor(view.width*device)), height=Math.max(1,Math.floor(view.height*device))
-    const key=[page.pageNumber,width,height].join('/')
+    const frame=frameFor(page,scale,dpr),key=frame.key
     if (current.current?.key===key) return
     const display=(canvas:HTMLCanvasElement)=>{
       holder.current!.replaceChildren(canvas)
@@ -113,29 +111,16 @@ function Sheet({session,page,scale,dpr,visible,report}:{session:PdfSession;page:
     }
     const cached=session.takeFrame(key)
     if (cached) { display(cached); return }
-    const canvas=document.createElement('canvas')
-    canvas.width=width
-    canvas.height=height
+    const {canvas,done,cancel}=drawFrame(page,frame,()=>foreground.current)
     let stopped=false
-    const task=page.render({
-      viewport:view,canvas,
-      transform:[width/view.width,0,0,height/view.height,0,0],
-    })
-    let start=performance.now()
-    task.onContinue=(resume:()=>void)=>{
-      if (foreground.current && performance.now()-start<10) resume()
-      else requestAnimationFrame(()=>{
-        if (!stopped) { start=performance.now(); resume() }
-      })
-    }
-    task.promise.then(()=>{
+    done.then(()=>{
       if (!stopped) display(canvas)
       else canvas.width=0
     }).catch(()=>{
       canvas.width=0
       if (!stopped) report(true)
     })
-    return ()=>{ stopped=true; task.cancel() }
+    return ()=>{ stopped=true; cancel() }
   },[page,session,scale,dpr,report])
   return <div ref={holder} className="pl-raster" aria-hidden="true" />
 }

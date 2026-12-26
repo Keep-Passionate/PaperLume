@@ -32,7 +32,7 @@ try{
   await pg.evaluate(()=>{window.labChanges=0;window.chrome.webview.addEventListener('message',e=>{if(e.data.evt==='workspaceChanged')window.labChanges++})})
   assert.equal((await rpc('initialize',{protocolVersion:'2025-06-18'})).result.protocolVersion,'2025-06-18')
   proc.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
-  assert.equal((await rpc('tools/list')).result.tools.length,12)
+  assert.equal((await rpc('tools/list')).result.tools.length,14)
   assert.equal((await rpc('tools/call',{name:'paperlume_project',arguments:{}})).error.code,-32602)
   assert.equal((await call('projects')).active,project)
   await call('projects',{action:'setting'},false)

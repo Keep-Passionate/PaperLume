@@ -6,7 +6,7 @@ import type {Collection,ImportEntry,ImportResult,Library,Paper} from './types'
 import {call,defaults,explain,notify,start,useEvent,useStable,type Info,type Patch} from './bridge'
 import {parseInWorker} from './exchange/client'
 import {Bookcase} from './Bookcase'
-import {Desk,lab} from './lab/types'
+import {Desk,lab,type ReviewPanel,type Study,type Trail} from './lab/types'
 import {useWorkspace} from './lab/useWorkspace'
 import {panelScreen} from './screens'
 import {readerScreen,prepareReader,beginReading,deskScreen,graphScreen} from './screens'
@@ -29,8 +29,8 @@ const Shelves=memo(Bookcase,(a,b)=>a.hidden&&b.hidden&&a.section===b.section)
 const Reader=readerScreen.View,LabPanels=panelScreen.View
 
 export type ImportOp='sample'|'externalPdf'|'externalBib'|'importPdf'|'importFolder'|'openBib'|'drop'|'addBatch'
-interface Activation {kind:'project'|'home'|'record'|'draft'|'library'|'writing'|'graph'|'paper'|'collection'|'pdf'|'bib'|'zotero'|'tex';idValue:string;page:number;section?:string;tex?:boolean}
-export interface OpenPaper {id:string;page?:number;query?:string;note?:string}
+interface Activation {kind:'trail'|'project'|'home'|'record'|'draft'|'library'|'writing'|'graph'|'paper'|'collection'|'pdf'|'bib'|'zotero'|'tex';idValue:string;page:number;section?:string;tex?:boolean}
+export interface OpenPaper {id:string;study?:Study;restore?:ReviewPanel;page?:number;query?:string;note?:string}
 type ImportReport={results:ImportResult[];errors:string[];stopped:boolean}
 
 // Keep a failed PDF, graph or dialog from stranding the user in a blank window.
@@ -113,11 +113,11 @@ function App(){
    setLib(prev=>({...prev,settings:{...prev.settings,[key]:value}}))
    await call('setting',{key,value})
  })
- const open=useStable((p:Paper,page?:number,query?:string,note?:string)=>{
+ const open=useStable((p:Paper,page?:number,query?:string,note?:string,study?:Study,restore?:ReviewPanel)=>{
     if(p.deletedAt)return
     if(!p.hasPdf){setOverlay({kind:'edit',paper:p});return}
-    if(!reader)beginReading(p.id,page||p.page||1)
-    enter({id:p.id,page,query,note})
+    if(reader?.id!==p.id)beginReading(p.id,page||p.page||1)
+    enter({id:p.id,page,query,note,study,restore})
     void patch(p.id,{openedAt:new Date().toISOString(),status:p.status==='unread'?'reading':p.status})
  })
  const sync=useStable(async()=>{
@@ -129,7 +129,7 @@ function App(){
     if(reader)void import('./useNoteDrafts').then(m=>m.flushDrafts())
     enter(null);choose(target)
  })
- const desk=useWorkspace({library:lib,open:(p,page)=>{if(reader)jump(v=>v+1);open(p,page)},reload,choose:switchScene,carry,setPref,onSync:sync,settings:()=>setOverlay({kind:'settings'})})
+ const desk=useWorkspace({library:lib,open:(p,page,study,restore)=>{if(reader)jump(v=>v+1);open(p,page,undefined,undefined,study,restore)},reload,choose:switchScene,carry,setPref,onSync:sync,settings:()=>setOverlay({kind:'settings'})})
  const runImport=useStable(async(op:ImportOp,extra:Record<string,unknown>={},files?:File[])=>{
     if(task.current)return
     const job=start<any>(op,{collection:op.startsWith('external')?undefined:collection?.name,...extra},files)
@@ -173,14 +173,25 @@ function App(){
      await runImport(kind==='pdf'?'externalPdf':'externalBib',{ticket:id})
      return
    }
-   if(kind==='home'||kind==='project'||kind==='record'||kind==='draft'){
+   if(kind==='trail'||kind==='home'||kind==='project'||kind==='record'||kind==='draft'){
      const project=kind==='home'?'':kind==='project'?id:await lab<string>('locate',{id,type:kind})
      if(project&&!lib.projects?.some(p=>p.id===project)){notify('本机没有该科研项目。');return}
      if(project)await desk.activate(project)
      enter(null)
      if(kind==='draft'){desk.write(id,item.section||undefined,item.tex);return}
      choose('home')
-     if(kind==='record')desk.show({view:'record',id})
+     if(kind==='trail'&&page){
+       const trail=await lab<Trail>('trails',{id,project})
+       const step=trail.steps.find(s=>s.position===page&&s.available)
+       const p=lib.papers.find(p=>p.id===step?.paper&&!p.deletedAt&&p.hasPdf)
+       if(p&&step&&!trail.route.archived){
+         desk.show();jump(n=>n+1);open(p,step.page,undefined,undefined,{trail,position:page})
+         return
+       }
+       notify('该位置暂不能打开，请核对精读路线。')
+     }
+     if(kind==='trail'||kind==='record')desk.show({view:kind,id})
+     else desk.show()
      return
    }
    if(kind==='paper'){
@@ -230,8 +241,8 @@ function App(){
    <div style={{display:paper?'none':'contents'}}><Shelves clip={clip} tookClip={()=>carry(undefined)} graphId={graphId} showGraph={showGraph} library={lib} info={info} section={section} choose={choose} open={open} patch={patch} show={setOverlay}
      runImport={runImport} refresh={reload} hidden={!!paper||!!overlay} prefs={prefs} setPref={setPref} revision={revision}/></div>
    {paper&&reader&&<Suspense fallback={<div className="boot"><Loader2 className="spin"/>正在打开论文</div>}>
-     <Reader origin={section==='home'?'科研工作台':section==='writing'?'写作台':section==='relations'?'文献关系':undefined} key={paper.id+'-'+routeVersion} paper={paper} extract={item=>{carry(item);choose('writing');enter(null);setRevision(n=>n+1)}} route={reader} info={info} prefs={prefs} patch={patch} show={setOverlay} setPref={setPref}
-       back={()=>{enter(null);setRevision(v=>v+1)}}/>
+     <Reader origin={reader.restore?'协作记录':section==='home'?'科研工作台':section==='writing'?'写作台':section==='relations'?'文献关系':undefined} key={paper.id+'-'+routeVersion} paper={paper} extract={item=>{carry(item);choose('writing');enter(null);setRevision(n=>n+1)}} route={reader} info={info} prefs={prefs} patch={patch} show={setOverlay} setPref={setPref}
+       back={()=>{enter(null);setRevision(v=>v+1);if(reader.restore)desk.show(reader.restore)}}/>
    </Suspense>}
    {desk.panel&&<Suspense fallback={<div className="toast"><Loader2 className="spin"/>正在打开</div>}>
       <LabPanels panel={desk.panel} papers={lib.papers} info={info}/></Suspense>}

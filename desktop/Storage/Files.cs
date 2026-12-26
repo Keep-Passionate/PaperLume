@@ -272,6 +272,11 @@ public sealed partial class LibraryStore
                     Add(snapshot, "library.sqlite3", CompressionLevel.Fastest);
                     foreach (var id in ids)
                         Add(ManagedPath(id), "papers/" + id + ".pdf", CompressionLevel.NoCompression);
+                    foreach(var image in Figures.All(Path.GetDirectoryName(_db)!)){
+                        ct.ThrowIfCancellationRequested();
+                        using var part=zip.CreateEntry("figures/"+image.name,CompressionLevel.NoCompression).Open();
+                        part.Write(image.bytes);
+                    }
                 }
                 ct.ThrowIfCancellationRequested();
                 File.Move(staging, absolutePath, overwrite);

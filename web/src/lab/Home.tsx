@@ -1,5 +1,5 @@
 import {useContext,useEffect,useMemo,useState} from 'react'
-import {ArrowDownRight,ArrowRight,ArrowUpRight,BookOpen,BookOpenText,Check,ChevronRight,ChevronDown,ChevronLeft,Circle,Command,Copy,Ellipsis,Feather,FileText,FolderGit2,FolderPlus,GitBranch,Github,Highlighter,Inbox,Layers,LibraryBig,MessagesSquare,Network,NotebookPen,PanelRightOpen,PenLine,Plus,PlusCircle,Search,Settings2,SquareTerminal,StickyNote,Waypoints} from 'lucide-react'
+import {Route as RouteIcon,ArrowDownRight,ArrowRight,ArrowUpRight,BookOpen,BookOpenText,Check,ChevronRight,ChevronDown,ChevronLeft,Circle,Command,Copy,Ellipsis,Feather,FileText,FolderGit2,FolderPlus,GitBranch,Github,Highlighter,Inbox,Layers,LibraryBig,MessagesSquare,Network,NotebookPen,PanelRightOpen,PenLine,Plus,PlusCircle,Search,Settings2,SquareTerminal,StickyNote,Waypoints} from 'lucide-react'
 import {Button,Menu,WindowControls} from '../ui'
 import {copy,type Info} from '../bridge'
 import {Reading,short,citation} from '../catalog'
@@ -74,6 +74,7 @@ export default function ResearchHome({light,info,hidden,inspect,graph,importPdf}
  const queue=readingTab==='focus'?guide:readingTab==='recent'?recent:fresh
  const pending=recent.find(p=>p.status==='reading')||guide.find(p=>p.hasPdf)
  const draft=overview?.drafts[0]
+ const trail=overview?.trails?.[0]
  const [low,compact]=useState(()=>matchMedia('(max-height:704px)').matches)
  useEffect(()=>{
    const threshold=matchMedia('(max-height:704px)')
@@ -98,7 +99,7 @@ export default function ResearchHome({light,info,hidden,inspect,graph,importPdf}
      <div className="labNav no-drag">
        <button aria-current="page" onClick={()=>document.querySelector('.labScroll')?.scrollTo({top:0})}>工作台</button>
        <button onPointerEnter={prepareReader} onClick={()=>navigate('all')}>论文库</button>
-       <button onPointerEnter={graphScreen.prepare} onClick={()=>navigate('relations')}>文献关系</button>
+       <button onPointerEnter={graphScreen.prepare} onClick={()=>pending?graph(pending):navigate('relations')}>文献关系</button>
        <button onPointerEnter={deskScreen.prepare} onClick={()=>draft?write(draft.id):navigate('writing')}>写作台</button>
      </div>
      <div className="space"/>
@@ -120,6 +121,7 @@ export default function ResearchHome({light,info,hidden,inspect,graph,importPdf}
      <Github/>GitHub{active.head?<><i/><code>{active.head.slice(0,7)}</code></>:<Plus/>}</button>
      <Menu label="项目选项" trigger={<Ellipsis/>}>{()=> <>
       <button onClick={()=>show({view:'project'})}><PenLine/>编辑项目</button>
+      <button onClick={()=>show({view:'trails'})}><RouteIcon/>精读路线</button>
       <button onClick={()=>show({view:'papers'})}><LibraryBig/>管理项目文献</button>
       <button onClick={()=>show({view:'drafts'})}><FileText/>管理项目稿件</button>
       <button onClick={()=>show({view:'codex'})}><SquareTerminal/>Codex 联动</button>
@@ -138,6 +140,10 @@ export default function ResearchHome({light,info,hidden,inspect,graph,importPdf}
          <BookOpen/>{pending?(pending.openedAt?'继续阅读':'开始阅读'):'选择论文'}{pending&&<b>{short(pending,catalog)}</b>}<ArrowRight/>
         </button>
         <button className="labSecondBtn" onPointerEnter={deskScreen.prepare} onClick={chooseDraft}><Feather/>{draft?'接着写':'新建稿件'}</button>
+        <button className="trailShortcut" aria-label="精读路线" title={trail?trail.title+' · '+trail.done+' / '+trail.total:'新建精读路线'}
+         onPointerEnter={panelScreen.prepare} onClick={()=>show(trail?{view:'trail',id:trail.id}:{view:'trails'})}>
+          <RouteIcon/><span>精读路线</span>{trail&&<em>{trail.done}/{trail.total}</em>}
+        </button>
        </>:<>
         <button className="labMainBtn" onClick={()=>show({view:'project',create:true})}><Plus/>新建科研项目</button>
         <button className="labSecondBtn" onClick={()=>navigate('all')}>打开论文库<ArrowRight/></button>

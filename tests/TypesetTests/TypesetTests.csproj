@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../desktop/Storage/SensitiveText.cs" Link="SensitiveText.cs" />
+    <Compile Include="../../desktop/Storage/Figures.cs" Link="Figures.cs" />
     <Compile Include="../../desktop/Typesetting/*.cs" LinkBase="Typesetting" />
   </ItemGroup>
 </Project>

@@ -122,3 +122,16 @@ button.labRow:active,button.labRecordRow:active{scale:.994}
  .labForm{gap:14px}
  .labSheetBar h2{font-size:19px}
 }
+
+.pairedRefs{display:grid;gap:1px;border:1px solid var(--line);border-radius:13px;overflow:hidden;background:var(--line)}
+.pairedRefs button{display:flex;align-items:center;gap:11px;border-radius:0;background:var(--surface);padding:10px 12px;min-width:0;text-align:left}
+.pairedRefs button[disabled]{opacity:1}
+.pairedRefs button:enabled:hover{background:var(--hover)}
+.pairedRefs b,.pairedRefs small,.inlinePaper span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pairedRefs b{font-size:14px;font-weight:600;color:var(--text);flex:1}
+.pairedRefs small{max-width:38%;font-size:12px;color:var(--sub)}
+.pairedRefs span{font:11px/22px Consolas,monospace;min-width:22px;border-radius:50%;text-align:center;color:var(--sub);background:var(--hover)}
+.pairedRefs svg{width:15px;height:15px;color:var(--sub)}
+.labProse .inlinePaper{display:inline-flex;align-items:center;vertical-align:baseline;gap:5px;padding:2px 7px;margin:0 3px;max-width:calc(100% - 6px);border:1px solid var(--line);background:var(--hover);color:var(--accent);font-weight:500;font-size:13px;line-height:1.65;white-space:nowrap}
+.labProse .inlinePaper svg{width:13px;height:13px}
+.labProse .inlinePaper:hover{border-color:var(--accent)}

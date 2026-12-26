@@ -2,11 +2,11 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import type {Library,Paper} from '../types'
 import {explain,notify,useEvent,useStable} from '../bridge'
 import type {Material} from '../writing/document'
-import {empty,lab,type DeskState,type Panel,type Overview,type DraftTarget} from './types'
+import {empty,lab,type DeskState,type ReviewPanel,type Study,type Trail,type Panel,type Overview,type DraftTarget} from './types'
 import {forgetRecentDraft} from '../writing/recent'
 
 export function useWorkspace({library,choose,open,reload,onSync,carry,setPref,settings}:{
-  library:Library;choose:(section:string)=>void;open:(paper:Paper,page?:number)=>void
+  library:Library;choose:(section:string)=>void;open:(paper:Paper,page?:number,study?:Study,restore?:ReviewPanel)=>void
   reload:()=>Promise<Library>;onSync:()=>Promise<void>;carry:(item:Material)=>void
   setPref:(key:string,value:string)=>Promise<void>;settings:()=>void
 }):DeskState{
@@ -37,7 +37,10 @@ export function useWorkspace({library,choose,open,reload,onSync,carry,setPref,se
     choose('writing')
   })
   const clip=useStable((item:Material,target:string)=>{carry({...item,destination:target});write(target)})
-  const read=useStable((paper:Paper,page?:number)=>{show(undefined);open(paper,page)})
+  const read=useStable((paper:Paper,page?:number,study?:Study,restore?:ReviewPanel)=>{show(undefined);open(paper,page,study,restore)})
+  const [trailVersion,pulse]=useState(0)
+  const [trailChange,changed]=useState<Trail>()
+  const refreshTrails=useStable((value?:Trail)=>{changed(value);pulse(n=>n+1)})
   const consume=useStable((item:DraftTarget)=>request(r=>r===item?undefined:r))
   const preferences=useStable(()=>{show(undefined);settings()})
   useEffect(()=>{
@@ -47,7 +50,7 @@ export function useWorkspace({library,choose,open,reload,onSync,carry,setPref,se
       if(live){cache.current.set(id,data);display(data)}
     }).catch(e=>{if(live)notify(explain(e))})
     return ()=>{live=false}
-  },[id,revision,library.projects,library.papers.length])
+  },[id,revision,library.projects,library.papers.length,trailVersion])
   const syncing=useRef(0)
   useEvent('workspaceChanged',()=>{
     forgetRecentDraft()
@@ -58,5 +61,5 @@ export function useWorkspace({library,choose,open,reload,onSync,carry,setPref,se
     },24)
   })
   return useMemo(()=>({projects,active,overview,projectPapers,pending,consume,panel,show,revision,refresh,activate,write,clip,
-    navigate,open:read,settings:preferences}),[projects,active,overview,projectPapers,pending,consume,panel,revision,refresh,activate,write,clip,navigate,read,preferences])
+    navigate,open:read,trailChange,refreshTrails,settings:preferences}),[projects,active,overview,projectPapers,pending,consume,panel,revision,refresh,activate,write,clip,navigate,read,trailChange,refreshTrails,preferences])
 }

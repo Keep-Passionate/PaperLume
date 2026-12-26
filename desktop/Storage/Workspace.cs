@@ -41,6 +41,24 @@ public sealed partial class LibraryStore
           quote TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0,local_only INTEGER NOT NULL DEFAULT 0,prior TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS lab_records_recent ON lab_records(project,updated DESC);
+        CREATE TABLE IF NOT EXISTS lab_rewrites (
+          record TEXT PRIMARY KEY REFERENCES lab_records(id) ON DELETE CASCADE,
+          choices TEXT NOT NULL, chosen INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS lab_routes (
+          id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES lab_projects(slug),
+          title TEXT NOT NULL, goal TEXT NOT NULL DEFAULT '', author TEXT NOT NULL,
+          created TEXT NOT NULL, updated TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS lab_routes_by_project ON lab_routes(project,archived,updated DESC);
+        CREATE TABLE IF NOT EXISTS lab_stops (
+          route TEXT NOT NULL REFERENCES lab_routes(id) ON DELETE CASCADE,
+          position INTEGER NOT NULL, paper TEXT REFERENCES papers(id) ON DELETE SET NULL,
+          page INTEGER NOT NULL, heading TEXT NOT NULL, question TEXT NOT NULL,
+          completed TEXT NOT NULL DEFAULT '',
+          PRIMARY KEY(route,position)
+        );
+        CREATE INDEX IF NOT EXISTS lab_stops_by_paper ON lab_stops(paper);
         CREATE TABLE IF NOT EXISTS lab_receipts (
           ticket TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES lab_projects(slug),
           digest TEXT NOT NULL, response TEXT NOT NULL, saved TEXT NOT NULL

@@ -13,6 +13,8 @@ internal record LaunchTarget(string Kind, string Value="", int Page=0, string Se
         if(argument.StartsWith("paperlume:",StringComparison.OrdinalIgnoreCase)){
             var project=Regex.Match(argument,@"^paperlume://project/([a-z][a-z0-9_-]{0,47})/?\z",RegexOptions.CultureInvariant);
             if(project.Success)return new("project",project.Groups[1].Value);
+            var trail=Regex.Match(argument,@"^paperlume://trail/([a-fA-F0-9]{32})/?(?:\?step=([1-9][0-9]?))?\z",RegexOptions.CultureInvariant);
+            if(trail.Success)return new("trail",trail.Groups[1].Value.ToLowerInvariant(),trail.Groups[2].Success?int.Parse(trail.Groups[2].Value):0);
             var draft=Regex.Match(argument,@"^paperlume://draft/([a-fA-F0-9]{32})/?(?:\?(?:section=([a-zA-Z0-9_-]{1,72})(?:&(tex=1))?|(tex=1)))?\z",RegexOptions.CultureInvariant);
             if(draft.Success)return new("draft",draft.Groups[1].Value.ToLowerInvariant(),0,draft.Groups[2].Value,draft.Groups[3].Success||draft.Groups[4].Success);
             var m=Regex.Match(argument,@"^paperlume://(?:(home|library|writing|graph|zotero)/?|(paper|collection|record)/([a-f0-9]{32})/?(?:\?page=([1-9][0-9]{0,5}))?)\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);

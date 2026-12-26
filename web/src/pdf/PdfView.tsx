@@ -25,6 +25,7 @@ export interface PdfViewProps {
   onExternalLink?:(url:string)=>void
 }
 export interface PdfHandle {
+  width():number
   goTo(page:number,rect?:Rect):void
   search(query:string):void
   nextMatch(backwards?:boolean):void
@@ -284,7 +285,7 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
   },[loaded,query,publish,goTo])
 
   useImperativeHandle(ref,()=>({
-    goTo, search:setQuery, clearSelection,
+    goTo, search:setQuery, clearSelection, width:()=>root.current?.clientWidth||0,
     nextMatch(backwards=false) {
       const {matches,active,done}=searchState.current
       if (!matches.length) return

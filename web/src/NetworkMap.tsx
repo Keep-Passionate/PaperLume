@@ -6,7 +6,7 @@ import {Button} from './ui'
 import './network.css'
 
 interface Props {
-  papers:Paper[]; edges:Edge[]; current:Paper
+  papers:Paper[]; edges:Edge[]; current:Paper; scope?:string
   select:(id:string)=>void; follow:()=>void; read:()=>void
 }
 type Point={x:number;y:number}
@@ -378,7 +378,7 @@ function Viewport({items,edges,id,select,children,focused}:{items:Vertex[];edges
   </div></>
 }
 
-export default function NetworkMap({papers,edges,current,select,follow,read}:Props){
+export default function NetworkMap({papers,edges,current,select,follow,read,scope='全库图谱'}:Props){
   const {catalog}=useContext(Reading)
   const [compare,toggle]=useState(true)
   const [focused,isolate]=useState(false)
@@ -395,7 +395,7 @@ export default function NetworkMap({papers,edges,current,select,follow,read}:Pro
     return [...list.filter(near),...list.filter(e=>!near(e))].slice(0,MAX_EDGES)
   },[sheet,compare,current.id,focused])
   const clipped=!focused&&(compare?sheet.edges.length:sheet.edges.length-comparisons)>MAX_EDGES
-  return <section className={'networkMap'+(focused?' focused':'')} aria-label="全库图谱">
+  return <section className={'networkMap'+(focused?' focused':'')} aria-label={scope}>
     <Viewport key={page} items={sheet.items} edges={visible} id={current.id} select={select} focused={focused}>
       <span className="netCount">{nodes.size} 篇{clipped?' · 展示 '+visible.length+' 条':'论文'}</span>
       {pages.length>1&&<div className="netPages" title="按文献关联分页，仅显示当前页内的连线。跨页关系可在纵向引用中查看。">

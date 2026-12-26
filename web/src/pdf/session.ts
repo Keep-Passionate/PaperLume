@@ -1,6 +1,7 @@
 import { getDocument, GlobalWorkerOptions, PDFWorker, VerbosityLevel, type PDFDocumentLoadingTask, type PDFDocumentProxy,
   type PDFPageProxy } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import {drawFrame,nextFrame} from './frame'
 import type { Rect } from '../types'
 import { asPage, clamp, normalized } from './layout'
 import { findMatches, normalizeQuery, pageText, type Match, type PageText } from './text'
@@ -241,12 +242,59 @@ function removeRecent(url:string){
   recentFiles.delete(url)
   return entry.file
 }
-let opening:{url:string;file:PdfSession;timer:number}|undefined
+type Opening={url:string;file:PdfSession;timer:number;planned?:boolean;cancel?:()=>void}
+let opening:Opening|undefined
 function clearOpening(){
-  if(opening){window.clearTimeout(opening.timer);opening.file.dispose();opening=undefined}
+  if(!opening)return
+  const entry=opening
+  opening=undefined
+  window.clearTimeout(entry.timer)
+  entry.cancel?.()
+  entry.file.dispose()
+}
+
+// Once a reader enters a route, prepare at most one explicit next stop. Keep
+// this separate from open history, reading position, selection and user notes.
+// The caller retires the speculative read upon navigation or route dismissal.
+export function stageStop(id:string,page:number,width:number) {
+  if(!/^[a-f0-9]{32}$/.test(id)||!Number.isSafeInteger(page)||page<1)return
+  const url='https://papers.paperlume.invalid/'+id+'.pdf'
+  if(opening||recentFiles.has(url)||document.hidden)return
+  let file:PdfSession
+  try{file=new PdfSession(url)}catch{return}
+  const entry:Opening={url,file,planned:true,timer:window.setTimeout(clearOpening,90000)}
+  opening=entry
+  const active=()=>entry===opening&&entry.planned&&!file.stopped&&!document.hidden
+  const prepare=async()=>{
+    const doc=await file.document
+    if(!active())return
+    if(doc.numPages>100||page>doc.numPages||(await doc.getDownloadInfo()).length>16*1024*1024){
+      if(active())clearOpening()
+      return
+    }
+    if(!active())return
+    const p=await file.page(page)
+    if(!active())return
+    await file.text(page)
+    if(!active()||!width)return
+    const frame=nextFrame(p,width,window.devicePixelRatio||1)
+    if(!frame)return
+    const {canvas,done,cancel}=drawFrame(p,frame,()=>false)
+    entry.cancel=cancel
+    try{
+      await done
+      if(active())file.storeFrame(frame.key,canvas)
+      else canvas.width=0
+    }catch{canvas.width=0}
+    finally{entry.cancel=undefined}
+  }
+  void prepare().catch(()=>{if(active())clearOpening()})
+  function retire(){if(entry===opening&&entry.planned)clearOpening()}
+  return retire
 }
 export function beginPdf(url:string,page:number) {
-  if(recentFiles.has(url)||opening?.url===url)return
+  if(opening?.url===url){opening.planned=false;return}
+  if(recentFiles.has(url))return
   clearOpening()
   try{
     const file=new PdfSession(url)
@@ -256,7 +304,8 @@ export function beginPdf(url:string,page:number) {
 }
 export function resumePdf(url:string){
   if(opening?.url===url){
-    const {file,timer}=opening
+    const {file,timer,cancel}=opening
+    cancel?.()
     window.clearTimeout(timer)
     opening=undefined
     return file

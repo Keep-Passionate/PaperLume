@@ -1,4 +1,5 @@
 import katex from 'katex'
+import {displayLabels,figureAt} from './figures'
 
 // Only KaTeX can generate markup from math, with trust disabled. Source text,
 // diagnostic details and citation keys are escaped in every other context.
@@ -23,7 +24,7 @@ function formula(value:string,display:boolean){
  return out
 }
 const mathOpen=/^\s*(\\\[|\$\$|\\begin\{(equation\*?|align\*?|gather\*?|multline\*?|displaymath)\})/
-const block=/^\s*(?:\\(?:begin\{|end\{|item\b|section|subsection|subsubsection|paragraph|caption)|#{1,4}\s|[-*]\s|\$\$|\\\[|%)/
+const block=/^\s*(?:\\(?:begin\{|end\{|item\b|includegraphics\b|label\b|centering\b|section|subsection|subsubsection|paragraph|caption)|#{1,4}\s|[-*]\s|\$\$|\\\[|%)/
 const plainCodes=/\\(textbf|emph|textit|texttt|underline|textnormal|cite|citet|citep|eqref|ref|label|url|footnote)\{([^{}]*)\}|\*\*([^*]+)\*\*|\\\((.+?)\\\)|(?<!\\)\$((?:\\.|[^$\\])+)\$|\\([$&#_%{}])|\\\\/g
 const renderTag:Record<string,string>={textbf:'strong',textit:'em',emph:'em',texttt:'code',underline:'u',url:'code',textnormal:'span',footnote:'small'}
 
@@ -32,12 +33,7 @@ export function renderText({id,source,numbers}:RenderRequest):RenderReply{
  const problems:RenderReply['problems']=[]
  const lines=source.replace(/\r\n?/g,'\n').split('\n')
  let n=0,no=0,mathCount=0,outputSize=0
- const labels=new Map<string,number>()
- for(const line of lines){
-   if(/\\begin\{(?:equation|align|gather|multline)\}/.test(line))no++
-   for(const m of line.matchAll(/\\label\{([^}]+)\}/g))labels.set(m[1],no)
- }
- no=0
+ const {labels,captions}=displayLabels(lines)
  function problem(line:number,reason:string){
    if(problems.length<25&&!problems.some(x=>x.line===line&&x.reason===reason))problems.push({line,reason})
  }
@@ -57,9 +53,10 @@ export function renderText({id,source,numbers}:RenderRequest):RenderReply{
    let output='',idx=0
    for(const m of v.matchAll(plainCodes)){
       const end=m.index!
-      output+=escape(v.slice(idx,end));idx=end+m[0].length
+      output+=escape(v.slice(idx,end)).replaceAll('~','&nbsp;');idx=end+m[0].length
       const op=m[1],value=m[2]||''
       if(op==='cite'||op==='citep'||op==='citet'){
+         if(!value.trim()){output+='<span class="weakRef">[…]</span>';continue}
          const codes=value.split(',').map(k=>k.trim())
          output+=codes.map(key=>{
            const seq=Object.hasOwn(numbers,key)?numbers[key]:0
@@ -78,7 +75,7 @@ export function renderText({id,source,numbers}:RenderRequest):RenderReply{
       else if(m[6])output+=escape(m[6])
       else output+='<br/>'
    }
-   return output+escape(v.slice(idx))
+   return output+escape(v.slice(idx)).replaceAll('~','&nbsp;')
  }
  const html:string[]=[]
  let listKind='',listIndex=0
@@ -89,6 +86,16 @@ export function renderText({id,source,numbers}:RenderRequest):RenderReply{
    function emit(tag:string,text:string,cls=''){
      html.push('<'+tag+' data-row="'+line+'"'+(cls?' class="'+cls+'"':'')+'>'+text+'</'+tag+'>')
      outputSize+=text.length
+   }
+   if(s.startsWith('\\includegraphics')){
+     const picture=figureAt(s)
+     if(!picture){
+       problem(line,'请用插图按钮选择本机图片。')
+       emit('code','插图路径不受支持','mathError')
+     }else{
+       emit('figure','<img src="'+picture.url+'" style="width:'+picture.percent+'%" alt="本机插图" decoding="async"/><span>图片缺失，请重新插入</span>','quickImage')
+     }
+     continue
    }
    const opening=s.match(mathOpen)
    if(opening){
@@ -114,7 +121,7 @@ export function renderText({id,source,numbers}:RenderRequest):RenderReply{
 
    const heading=s.match(/^\\(section|subsection|subsubsection|paragraph|caption)\*?\{(.*)\}$/)
    if(heading){
-     emit(heading[1]==='section'?'h3':heading[1]==='caption'?'figcaption':'h4',inline(heading[2],line));continue
+     emit(heading[1]==='section'?'h3':heading[1]==='caption'?'figcaption':'h4',(captions.get(line)||'')+inline(heading[2],line));continue
    }
    const markdown=s.match(/^(#{1,4})\s+(.+)$/)
    if(markdown){emit(markdown[1].length===1?'h3':'h4',inline(markdown[2],line));continue}

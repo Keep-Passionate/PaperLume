@@ -106,6 +106,7 @@ export function DraftDialog({d,papers,catalog,editor,busy,panel,close}:Props){
        {!record.sections.length&&<p>稿件还没有正文。先到正文章节写下一段，或采纳一条写法。</p>}
      </div>
      <p className="wsFine">包含 {record.sections.length} 节正文与 {record.references.length} 条引用。{format==='tex'||format==='zip'?'保留公式，按内置 XeLaTeX 模板排版。':format==='bib'?'仅包含已匹配的参考文献。':'公式保留为可编辑的 LaTeX 文本。'}</p>
+     {d.sections.some(s=>s.text.includes('\\includegraphics'))&&format!=='bib'&&<div className="wsFine">{format==='zip'?'附带正文中的本机插图。':'当前格式仅保留插图的源码。选择“源码包”可附带图片，或到 LaTeX 面板保存带图 PDF。'}</div>}
      {!!refs.missing.length&&<div className="wsWarn">以下引用尚未匹配，导出时会保留原键名。{refs.missing.join('、').slice(0,240)}</div>}
      <div className="wsPolicy"><ShieldCheck/>不附带研究简报、未引用的参考、私库摘录和建议历史。请在共享前复核正文与引用。</div>
      <div className="wsBetween"><button className="secondary" disabled={!record.sections.length} onClick={()=>copy(manuscriptMarkdown(record))}><Copy/>复制 Markdown</button>

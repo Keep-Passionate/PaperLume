@@ -13,21 +13,34 @@ export type ItemKind='note'|'task'|'decision'|'evidence'|'quote'|'question'|'ans
 export const labels:Record<ItemKind,string>={
   note:'写作素材',task:'待办',decision:'研究决定',evidence:'研究证据',quote:'原文摘录',question:'提问',answer:'回复',proposal:'修改建议'
 }
+export type WordingSource={paper:string;page:number;link:string;why:string}
+export type Wording={label:string;text:string;chinese:string;strength:string;limit:string;sources:WordingSource[]}
+export type ReviewContext={revision:number;heading:string;match:boolean;line:number;problem:string;before:string;after:string}
+export type ReviewPanel={view:'record';id:string;scope?:RecordScope;choice?:number;compare?:boolean}
 export type RecordItem={
+  variants?:Wording[];chosen?:number
   id:string;project:string;kind:ItemKind;author:'user'|'codex';title:string;body:string
   state:'open'|'saved'|'done'|'archived';parent:string;paper:string;page:number
   draft:string;section:string;link:string;quote:string;pinned:boolean;localOnly:boolean;created:string;updated:string
 }
 export type ItemDraft=Partial<Omit<RecordItem,'id'|'state'|'author'|'updated'|'created'>>&{detached?:boolean}
 export type DraftCard={id:string;title:string;updated:string;revision:number;managed:boolean}
-export type Overview={project:Project;papers:string[];drafts:DraftCard[];records:RecordItem[];pending:RecordItem[]}
+export type TrailHead={id:string;project:string;title:string;goal:string;author:'user'|'codex';created:string;updated:string;archived:boolean;total:number;done:number;available:number;link:string}
+export type Checkpoint={paper:string;page:number;heading:string;question:string}
+export type Stop=Checkpoint&{position:number;available:boolean;completed:string;link:string}
+export type Trail={route:TrailHead;steps:Stop[]}
+export type Study={trail:Trail;position:number}
+export type Overview={project:Project;papers:string[];trails?:TrailHead[];drafts:DraftCard[];records:RecordItem[];pending:RecordItem[]}
 export type DraftTarget={id:string;section?:string;latex?:boolean}
 export type RecordScope={paper?:string;draft?:string;section?:string;label:string}
 export type RecordFilter='all'|'open'|'archived'|'codex'|'evidence'|'note'|'proposal'
 export type Panel=
+  | {view:'trails';archived?:boolean}
+  | {view:'trail';id:string}
+  | {view:'plan';from?:Trail;first?:Partial<Checkpoint>}
   | {view:'importTex';source:{title:string;text:string}}
   | {view:'papers'|'git'|'search'|'projects'|'setup'|'drafts'|'newDraft'|'connect'|'codex'}
-  | {view:'record';id:string;scope?:RecordScope}
+  | ReviewPanel
   | {view:'toDraft';id:string;item:Material;preferred?:string}
   | {view:'records';filter?:RecordFilter;scope?:RecordScope}
   | {view:'membership';papers:Paper[]}
@@ -38,7 +51,7 @@ export type DeskState={
   pending?:DraftTarget;consume:(d:DraftTarget)=>void;revision:number;panel?:Panel
   show:(panel?:Panel)=>void;refresh:()=>Promise<void>;activate:(slug:string)=>Promise<void>
   write:(id?:string,section?:string,latex?:boolean)=>void;clip:(item:Material,target:string)=>void
-  navigate:(place:string)=>void;open:(paper:Paper,page?:number)=>void;settings:()=>void
+  navigate:(place:string)=>void;open:(paper:Paper,page?:number,study?:Study,restore?:ReviewPanel)=>void;trailChange?:Trail;refreshTrails:(result?:Trail)=>void;settings:()=>void
 }
 export const Desk=createContext<DeskState>(null!)
 export const useDesk=()=>useContext(Desk)

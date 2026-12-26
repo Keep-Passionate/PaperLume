@@ -98,6 +98,8 @@ internal static class WriterChecks
 
     public static Task FileAssociations()
     {
+        Check(LaunchTarget.Parse("paperlume://trail/"+Draft+"?step=4") is {Kind:"trail",Page:4},"Reading plan link");
+        Check(LaunchTarget.Parse("paperlume://trail/"+Draft+"?step=0")==null,"Invalid reading step");
         Check(LaunchTarget.Parse("paperlume://writing")?.Kind=="writing","Protocol routing");
         Check(LaunchTarget.Parse("paperlume://paper/"+Draft+"?page=11")?.Page==11,"Page routing");
         Check(LaunchTarget.Parse("paperlume://draft/"+Draft+"?section=intro_1&tex=1") is {Section:"intro_1",Tex:true},"Draft routing");

@@ -1,5 +1,5 @@
-import {memo,useContext,useDeferredValue,useEffect,useMemo,useRef,useState} from 'react'
-import {ArrowDownToLine,ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,Braces,Check,ChevronDown,ChevronLeft,ChevronRight,CircleAlert,ClipboardCopy,Code2,Copy,Download,ExternalLink,FileCode2,FileText,FileUp,FolderOpen,HelpCircle,LibraryBig,Loader2,Maximize2,Minimize2,Minus,MoreHorizontal,PenLine,Play,Plus,RefreshCw,RotateCcw,Search,Square,Table2,X,ZoomIn,ZoomOut} from 'lucide-react'
+import {type RefObject,memo,useContext,useDeferredValue,useEffect,useMemo,useRef,useState} from 'react'
+import {ImagePlus,ArrowDownToLine,ArrowLeft,ArrowRight,ArrowUpRight,BookOpen,Braces,Check,ChevronDown,ChevronLeft,ChevronRight,CircleAlert,ClipboardCopy,Code2,Copy,Download,ExternalLink,FileCode2,FileText,FileUp,FolderOpen,HelpCircle,LibraryBig,Loader2,Maximize2,Minimize2,Minus,MoreHorizontal,PenLine,Play,Plus,RefreshCw,RotateCcw,Search,Square,Table2,X,ZoomIn,ZoomOut} from 'lucide-react'
 import {Reading} from '../catalog'
 import {Button,Menu,Modal} from '../ui'
 import {call,copy,explain,notify,start,useStable,useEvent} from '../bridge'
@@ -9,6 +9,9 @@ import type {Paper} from '../types'
 import type {Draft,LocalRef,Section} from '../writing/document'
 import type {Editor} from '../writing/useManuscript'
 import {Live} from './Live'
+import {Suggest} from './Suggest'
+import type {Prefix,Completion} from './complete'
+import {InsertFigure} from './InsertFigure'
 import {AddBib} from './AddBib'
 import {citeInText,typeset,originOf,references,type ArticleText} from './article'
 import './tex.css'
@@ -16,6 +19,7 @@ import './tex.css'
 type Status={ok:boolean;token:string;passes:number;ms:number;line:number;error:string;detail:string;warnings:string[];cached:boolean}
 type Snapshot={result:Status;source:ArticleText}
 type Props={d:Draft;editor:Editor;papers:Paper[];active?:Section;hidden:boolean
+ source:RefObject<HTMLTextAreaElement|null>;apply:(p:Prefix,it:Completion)=>void
  insert:(s:string,ref?:LocalRef)=>void;jump:(id:string,line:number)=>void;close:()=>void
 }
 const clear=()=>{}
@@ -82,11 +86,29 @@ const templates=[
  ['小节','\n\\subsection{小节标题}\n'],['项目列表','\n\\begin{itemize}\n  \\item 第一项\n  \\item 第二项\n\\end{itemize}\n']
 ] as const
 
-export default function TexPane({d,editor,papers,active,hidden,insert,jump,close}:Props){
+export default function TexPane({d,editor,papers,active,hidden,insert,jump,close,source,apply}:Props){
  const {catalog}=useContext(Reading)
  const workspace=useDesk()
  const [mode,switchTo]=useState<'quick'|'proof'|'refs'>('quick'),[help,guide]=useState(false)
  const [focus,target]=useState<string|null>('')
+ const projectIndex=useMemo(()=>new Set(workspace.projectPapers.map(p=>p.id)),[workspace.projectPapers])
+ const [picture,choosePicture]=useState<{id:string;section:string;file?:File;clipboard?:boolean}>()
+ const receiveImage=useStable((event:ClipboardEvent)=>{
+   if(!active||hidden||document.querySelector('dialog[open]')||event.defaultPrevented)return
+   if(!(event.target instanceof HTMLTextAreaElement)||!event.target.matches('.deskText'))return
+   const data=event.clipboardData
+   if(!data||data.files.length!==1||data.getData('text/plain'))return
+   const file=data.files[0]
+   if(file.type!=='image/png'&&file.type!=='image/jpeg')return
+   event.preventDefault()
+   choosePicture({id:d.id,section:active.id,file,clipboard:true})
+ })
+ useEffect(()=>{
+    document.addEventListener('paste',receiveImage)
+    return ()=>document.removeEventListener('paste',receiveImage)
+ },[receiveImage])
+ const showingPicture=picture&&active&&d.id===picture.id&&active.id===picture.section
+ useEffect(()=>{if(picture&&!showingPicture)choosePicture(undefined)},[showingPicture,picture])
  const [bib,addBib]=useState<{title:string;text:string}>()
  const [proof,preview]=useState<Snapshot>(),[error,fail]=useState<Snapshot>()
  const [engine,detected]=useState<boolean>(),[pass,running]=useState(0)
@@ -136,6 +158,7 @@ export default function TexPane({d,editor,papers,active,hidden,insert,jump,close
    const src=typeset(d,papers,catalog)
    if(format==='bib'&&!src.bib){notify('当前稿件还没有可导出的已匹配引用。');return}
    if(format==='pdf'&&src.body!==proof?.source.body){notify('正文已变化，请先重新编译。');mark(true);return}
+   if(format==='tex'&&src.body.includes('\\includegraphics'))notify('单个 .tex 只含源码。如需插图，请同时导出源码包。')
    if(await call('texSave',format==='pdf'?{format,token:proof!.result.token}:{format,body:src.body,bib:src.bib}))notify('已保存 '+format.toUpperCase())
  }
  async function loadFile(){
@@ -156,7 +179,16 @@ export default function TexPane({d,editor,papers,active,hidden,insert,jump,close
  const pick=useStable((r:LocalRef)=>{insert('\\cite{'+r.key+'}',r);switchTo('quick')})
  const scroll=useStable(jump)
 
- return <aside className="typePanel">
+ return <aside className="typePanel" onDragOver={e=>{
+   if(active&&!hidden&&e.dataTransfer.types.includes('Files')&&Array.from(e.dataTransfer.items).some(f=>f.type==='image/png'||f.type==='image/jpeg')){
+      e.stopPropagation();e.preventDefault()
+   }
+ }} onDrop={e=>{
+   const files=e.dataTransfer.files
+   if(!active||hidden||files.length!==1||!/\.(png|jpe?g)$/i.test(files[0].name))return
+   e.stopPropagation();e.preventDefault();choosePicture({id:d.id,section:active.id,file:files[0]})
+ }}>
+  {!hidden&&active&&<Suggest key={active.id} section={active.id} source={source} apply={apply} sections={d.sections} slots={()=>refs.slots} project={projectIndex}/>}
   <header className="typeToolbar">
    <div className="typeFilters">
     <button aria-pressed={mode==='quick'} onClick={()=>switchTo('quick')}>预览</button>
@@ -184,6 +216,7 @@ export default function TexPane({d,editor,papers,active,hidden,insert,jump,close
    </>}</Menu>
    <button className="texLink" disabled={!active} onClick={()=>{insert(templates[1][1]);switchTo('quick')}}><i>ƒx</i>公式</button>
    <button className="texLink" disabled={!active} onClick={()=>{insert(templates[4][1]);switchTo('quick')}}><Table2/>表格</button>
+   <button className="texLink" disabled={!active} onClick={()=>active&&choosePicture({id:d.id,section:active.id})}><ImagePlus/>插图</button>
    <div className="space"/>
    {mode==='proof'&&proof?<button className="texLink" onClick={()=>save('pdf')} disabled={stale}><Download/>保存</button>
     :<button title="查看署名和编译说明" className="texLink" onClick={()=>guide(true)}><HelpCircle/>{engine===false?'缺少引擎':'XeLaTeX'}</button>}
@@ -196,7 +229,7 @@ export default function TexPane({d,editor,papers,active,hidden,insert,jump,close
      <b>{location?location.name+' · 第 '+location.row+' 行 ↗':error.result.error}</b>
      <span>{error.result.detail}</span>
     </button><Button label="收起诊断" onClick={()=>fail(undefined)}><X/></Button></div>}
-  {mode==='quick'?<Live key={active?.id||'brief'} title={d.title} author={d.byline||''} order={refs.order} numbers={refs.numbers}
+  {mode==='quick'?<Live source={source} key={active?.id||'brief'} title={d.title} author={d.byline||''} order={refs.order} numbers={refs.numbers}
     active={active} jump={scroll} lookup={lookup}/>:
    mode==='refs'?<ReferenceList key={focus} focus={focus} bib={openBib} active={!!active} refs={refs} pick={pick}/>:
    proof?<>{stale&&<p className="typeWarning">当前显示上次的 PDF。正文已变动，请重新编译。</p>}
@@ -211,12 +244,16 @@ export default function TexPane({d,editor,papers,active,hidden,insert,jump,close
      <b>本节即时排版</b>
      <p>写在普通正文里，用 <code>$x_i$</code> 插入行内公式。另起一行用 <code>\[ … \]</code> 或 equation 环境写独立公式。点击预览段落可回到编辑行。</p>
      <p>在“引用”中选择文献，编辑器会插入 <code>{'\\cite{key}'}</code>。即时预览用于核对本节，最终编号和分页以编译稿为准。</p>
+     <p>输入命令开头，或按 Ctrl + / 查看补全。用 ↑ ↓ 选择，按 Tab 或 Enter 插入。也可以在正文中粘贴截图。</p>
      <b>整篇编译 · Ctrl Shift B</b>
      <p>使用本机 {engine?'已检测到的 ':''}XeLaTeX 和内置 article 模板。支持常用数学环境、三线表、章节与交叉引用。导入时只取正文和署名，暂不执行第三方模板、文件读取、自定义宏或外部命令。</p>
+     <p>用“插图”添加 PNG 或 JPEG，可调整宽度和填写图注。选择源码包可以同时导出图、正文和题录。单独保存 .tex 不包含图片。</p>
      <p>正文中需显示的百分号请写作 <code>\%</code>。导出源码包含可直接编译的 main.tex，有匹配引用时附带 references.bib。</p>
      <button className="primary" onClick={()=>guide(false)}>继续写作</button>
     </div>
   </Modal>}
+  {showingPicture&&<InsertFigure file={picture.file} clipboard={picture.clipboard} text={d.sections.map(s=>s.text).join('\n')} close={()=>choosePicture(undefined)}
+    insert={source=>{insert(source);choosePicture(undefined);switchTo('quick')}}/>}
   {bib&&<AddBib source={bib} d={d} slots={refs.slots} close={()=>addBib(undefined)} save={attachBib}/>}
  </aside>
 }

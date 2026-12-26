@@ -15,6 +15,8 @@ import {useDesk,lab} from '../lab/types'
 import {House,MessagesSquare,SquareTerminal} from 'lucide-react'
 import type {LocalRef} from './document'
 import './writing.css'
+import type {Prefix,Completion} from '../tex/complete'
+import {restoreLine} from '../tex/caret'
 import {texScreen,prepareTex} from '../screens'
 const Typesetter=texScreen.View
 
@@ -124,7 +126,7 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
    if(d&&brief)navigate(d.sections[0].id)
  }
  const keyboard=useStable((e:KeyboardEvent)=>{
-   if(hidden||loading||!d||e.isComposing||document.querySelector('dialog[open]'))return
+   if(hidden||loading||!d||e.defaultPrevented||e.isComposing||document.querySelector('dialog[open]'))return
    const k=e.key.toLowerCase()
    if(e.ctrlKey&&e.shiftKey&&k==='l'){e.preventDefault();toggleTex()}
    if(e.ctrlKey&&k==='s'){e.preventDefault();void flush().then(()=>notify('稿件已保存在本机')).catch(e=>notify(explain(e)))}
@@ -246,6 +248,21 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
    if(active.text.length+text.length-(wrap?to-from:0)>320000){notify('章节已接近长度上限，请另建章节。');return}
    overwrite(active,text,wrap?from:to,to,'插入 LaTeX 前',extra)
  })
+ const applyTex=useStable((token:Prefix,item:Completion)=>{
+    const field=textarea.current
+    if(!active||!d||!field||active.text!==field.value)return
+    const from=token.from
+    const text=active.text.slice(0,from)+item.text+active.text.slice(token.to)
+    if(text.length>320000){notify('章节已接近长度上限，请另建章节。');return}
+    const extra=item.ref?{localRefs:[...(d.localRefs||[]).filter(r=>r.key!==item.ref?.key),item.ref]}:{}
+    edit(old=>({...extra,sections:old.sections.map(s=>s.id===active.id?{...s,text}:s)}),'补全 LaTeX 前')
+    requestAnimationFrame(()=>{
+      if(textarea.current!==field||field.value!==text)return
+      const a=from+item.left,b=from+item.right
+      field.focus({preventScroll:true});field.setSelectionRange(a,b);select([a,b])
+      if(b===field.value.length)field.scrollTop=field.scrollHeight
+    })
+ })
  const jumpTex=useStable((id:string,line:number)=>{
     if(!d)return
     const section=d.sections.find(s=>s.id===id)
@@ -257,7 +274,7 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
       const el=textarea.current
       if(!el||current.current?.active!==id)return
       el.focus();el.setSelectionRange(offset,offset+(lines[line-1]?.length||0))
-      el.scrollTop=Math.max(0,(offset/Math.max(1,el.value.length))*el.scrollHeight-el.clientHeight*.25)
+      restoreLine(el,offset)
     })
  })
  const capture=useStable(async(kind:'question'|'note')=>{
@@ -392,7 +409,7 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
    <div className="deskSizer" hidden={!showPane||tex} onPointerDown={resize} onDoubleClick={()=>size(390)} title="拖动调整宽度"/>
    {typesetting&&<Suspense fallback={<aside className="texWaiting"><Loader2 className="spin"/>载入排版工具</aside>}>
       <Typesetter key={d.id} d={d} active={active} hidden={hidden} editor={editor} papers={papers}
-        insert={insertTex} jump={jumpTex} close={()=>setTex(false)}/>
+        source={textarea} apply={applyTex} insert={insertTex} jump={jumpTex} close={()=>setTex(false)}/>
     </Suspense>}
    <aside className="deskInspector" hidden={!showPane||tex}>
      <div className="deskTabs">

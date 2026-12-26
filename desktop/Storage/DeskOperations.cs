@@ -8,7 +8,7 @@ namespace PaperLume;
 public sealed partial class LibraryStore
 {
     internal static bool IsDeskRead(string op) => op is "projects" or "overview" or "search" or "page" or "records"
-        or "draft" or "drafts" or "papers" or "record";
+        or "draft" or "drafts" or "papers" or "record" or "trails";
 
     // The external process has no access to general settings, the credential store,
     // Git commands, arbitrary database methods, Zotero writes or deletion.
@@ -20,11 +20,18 @@ public sealed partial class LibraryStore
             return Need(a,"type",10) switch {
                 "draft"=>s.Text("SELECT COALESCE(l.project,'') FROM writing_drafts d LEFT JOIN lab_drafts l ON d.id=l.draft WHERE d.id=@0 AND d.archived=0",id)
                          ??throw new InvalidOperationException("这篇稿件不存在或已归档。"),
+                "trail"=>s.Text("SELECT project FROM lab_routes WHERE id=@0",id)
+                          ??throw new InvalidOperationException("这条精读路线不存在。"),
                 "record"=>s.Text("SELECT project FROM lab_records WHERE id=@0",id)
                           ??throw new InvalidOperationException("没有找到这份资料。"),
                 _=>throw new ArgumentException("不支持此链接。")
             };
         });
+        if(!external&&op=="review")return Read(s=>TargetContext(s,CheckProject(s,a),Id(a)));
+        if(!external&&op=="shelves")return Read(s=>s.List("""
+            SELECT project,paper FROM lab_papers l JOIN papers p ON l.paper=p.id WHERE p.deletedAt=''
+            ORDER BY l.project,l.position ASC,l.added DESC,l.rowid DESC
+            """,r=>new{project=r.GetString(0),paper=r.GetString(1)}));
         if(!external&&op=="membership")return Read(s=>s.List(
             "SELECT project FROM lab_papers WHERE paper=@0 ORDER BY added",r=>r.GetString(0),Id(a,"paper")));
         if(IsDeskRead(op))return Read<object>(s=>{
@@ -33,10 +40,11 @@ public sealed partial class LibraryStore
             return op switch {
                 "overview" => new{
                     project=Projects(s,external).Single(p=>p.Id==project),
-                    papers=PaperIds(s,project),drafts=DraftList(s,project),
+                    papers=PaperIds(s,project),drafts=DraftList(s,project),trails=Routes(s,project,false,6),
                     records=Records(s,a,project,external).Select(Summary).ToArray(),pending=Pending(s,project,external).Select(Summary).ToArray()
                 },
                 "papers" or "search" => WorkspaceSearch(s,a,project),
+                "trails" => Str(a,"id",32)!=""?Trail(s,project,Id(a),external):Routes(s,project,!external&&Flag(a,"archived")),
                 "page" => ReadPage(s,a,project),
                 "records" => Records(s,a,project,external),
                 "record" => Record(s,project,Id(a),external),
@@ -59,6 +67,7 @@ public sealed partial class LibraryStore
             if(!external&&op=="active")return Setting(s,JsonValueOf(new{key="lab.active",value=project}));
             if(!external&&op=="state")return RecordState(s,a,project);
             if(!external&&op=="edit")return EditRecord(s,a,project);
+            if(!external&&op=="progress")return RouteProgress(s,a,project);
             if(!external&&op=="adopt")return AdoptProposal(s,a,project);
             if(Replay(s,a,project) is {} prior)return prior;
             if(!external&&op=="material"&&Flag(a,"associate")&&!Flag(a,"localOnly")){
@@ -68,6 +77,7 @@ public sealed partial class LibraryStore
             object result=op switch{
                 "material" => CreateRecord(s,a,project,external),
                 "write" => WriteManuscript(s,a,project,external),
+                "route" => CreateRoute(s,a,project,external),
                 "relation" => AddRelation(s,a,project),
                 _ => throw new ArgumentException("此接口没有该操作。")
             };
@@ -151,14 +161,20 @@ public sealed partial class LibraryStore
         """;
     private sealed record DeskItem(string Id,string Project,string Kind,string Author,string Title,
         string Body,string State,string Created,string Updated,string Parent,string Paper,int Page,string Draft,
-        string Section,string Link,string Quote,bool Pinned,bool LocalOnly);
+        string Section,string Link,string Quote,bool Pinned,bool LocalOnly)
+    {
+        [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Wording[]? Variants{get;init;}
+        [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        public int Chosen{get;init;}
+    }
     static DeskItem Item(SqliteDataReader r)=>new(r.GetString(0),r.GetString(1),r.GetString(2),r.GetString(3),
         r.GetString(4),r.GetString(5),r.GetString(6),r.GetString(7),r.GetString(8),r.GetString(9),
         r.GetString(10),r.GetInt32(11),r.GetString(12),r.GetString(13),r.GetString(14),r.GetString(15),r.GetBoolean(16),r.GetBoolean(17));
     static DeskItem Summary(DeskItem r)=>r with {Body=Clip(r.Body,480),Quote=Clip(r.Quote,240)};
     static DeskItem Record(Session s,string project,string id,bool external=false) =>
-        s.List(RecordSql+" AND id=@1 AND (@2=0 OR local_only=0)",Item,project,id,external).SingleOrDefault()
-        ??throw new InvalidOperationException("未找到项目中的这条记录。");
+        WithOptions(s,s.List(RecordSql+" AND id=@1 AND (@2=0 OR local_only=0)",Item,project,id,external).SingleOrDefault()
+        ??throw new InvalidOperationException("未找到项目中的这条记录。"));
     static List<DeskItem> Pending(Session s,string project,bool external) =>
         s.List(RecordSql+" AND state='open' AND kind IN ('question','task') AND (@1=0 OR local_only=0) ORDER BY pinned DESC,updated DESC LIMIT 24",Item,project,external);
     static List<DeskItem> Records(Session s,JsonElement a,string project,bool external)
@@ -240,6 +256,7 @@ public sealed partial class LibraryStore
             INSERT INTO lab_records(id,project,kind,author,title,body,state,created,updated,parent,paper,page,draft,section,link,quote,pinned,local_only)
             VALUES(@0,@1,@2,@3,@4,@5,@6,@7,@7,@8,@9,@10,@11,@12,@13,@14,@15,@16)
             """,id,project,kind,external?"codex":"user",title,content,state,now,parent,paper,page,draft,section,PublicLink(a),quote,Flag(a,"pinned"),localOnly);
+        SaveOptions(s,id,a,project,kind,quote);
         if(kind=="answer")s.Run("UPDATE lab_records SET state='done',updated=@2 WHERE project=@0 AND id=@1 AND state='open' AND kind IN ('question','task')",project,parent,now);
         return new{id,project,kind,state,updated=now,link="paperlume://record/"+id};
     }

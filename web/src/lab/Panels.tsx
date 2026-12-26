@@ -10,6 +10,7 @@ import {ImportManuscript} from '../tex/ImportManuscript'
 import {ProjectForm,Projects,Membership,Papers,Drafts,NewDraft} from './Projects'
 import {Capture,RecordList,RecordView,ToDraft,commandFor} from './Records'
 import {RepositoryConnect,RepoBrowser} from './Repository'
+import {Plan,Trails,TrailView} from './Trails'
 import './panels.css'
 
 type Row={label:string;meta:string;icon:typeof Search;action:()=>void}
@@ -116,6 +117,9 @@ export default function Panels({panel,papers}:PanelProps){
  }
  if(!active)return <ProjectForm create/>
  switch(panel.view){
+   case 'trails':return <Trails key={String(panel.archived)} archived={panel.archived}/>
+   case 'trail':return <TrailView key={panel.id} id={panel.id} papers={papers}/>
+   case 'plan':return <Plan from={panel.from} first={panel.first}/>
    case 'capture':return <Capture papers={papers} seed={panel.seed} edit={panel.edit}/>
    case 'papers':return <Papers papers={papers}/>
    case 'drafts':return <Drafts/>
@@ -124,7 +128,7 @@ export default function Panels({panel,papers}:PanelProps){
    case 'connect':return <RepositoryConnect/>
    case 'records':return <RecordList key={panel.scope?.paper||panel.scope?.draft||'all'} filter={panel.filter} scope={panel.scope}/>
    case 'toDraft':return <ToDraft {...panel}/>
-   case 'record':return <RecordView key={panel.id} id={panel.id} scope={panel.scope} papers={papers}/>
+   case 'record':return <RecordView key={panel.id} restore={panel} id={panel.id} scope={panel.scope} papers={papers}/>
    default:return <Projects/>
  }
 }

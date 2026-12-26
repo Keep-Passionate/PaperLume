@@ -1,5 +1,6 @@
 import type {Material} from './writing/document'
 import {Reading} from './catalog'
+import {TrailBar} from './lab/TrailBar'
 import {PageTrail} from './PageTrail'
 import {NotesPane} from './NotesPane'
 import {useNoteDrafts} from './useNoteDrafts'
@@ -99,7 +100,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
  }
  function zoomBy(step:number){setZoom(Math.min(5,Math.max(.25,Math.round((level+step)*100)/100)))}
  const key=useStable((e:KeyboardEvent)=>{
-   if(e.isComposing||document.querySelector('dialog[open]'))return
+   if(e.isComposing||e.defaultPrevented||document.querySelector('dialog[open]'))return
    if(e.key==='Escape'){
      if(mind)map(false)
      else if(selection)clear()
@@ -153,6 +154,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
     <button className="lineBtn reader-graph" onClick={()=>graph(p)}><Waypoints/>文献关系</button>
     <i className="divider reader-pref-divider"/>
     <Menu label="联动与链接" trigger={<Link2/>}>{()=> <>
+        {workspace.overview?.papers.includes(p.id)&&<button onClick={()=>workspace.show({view:'plan',first:{paper:p.id,page}})}><Waypoints/>从本页规划精读路线</button>}
         <button onClick={()=>workspace.show({view:'membership',papers:[p]})}><ProjectFolder/>所属科研项目</button>
         {workspace.active&&<button onClick={()=>workspace.show({view:'capture',seed:{kind:'question',paper:p.id,page}})}><MessagesSquare/>就本页向 Codex 提问</button>}
         <button onClick={()=>copy('paperlume://paper/'+p.id+'?page='+page)}><Link2/>复制本页研光链接</button>
@@ -184,6 +186,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
     <Button label="显示或隐藏侧栏" active={side&&!focus} onClick={()=>{if(focus)expand(false);toggle(!side||focus)}}><PanelRight/></Button>
    </div>
   </div>
+  {route.study&&<TrailBar hidden={focus} ready={!!pages} viewWidth={()=>side&&!focus?pdf.current?.width()||0:0} study={route.study} paper={p.id} go={go} selection={selection}/>}
   <div className="readerBody">
    <div className="canvasArea">
     {pages>0&&<PageTrail pdf={pdf} pages={pages} page={page} guide={guide} outline={outline} notes={notes} go={go}/>}

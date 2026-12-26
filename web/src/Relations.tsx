@@ -1,8 +1,10 @@
 import {useState,useEffect,useLayoutEffect,useContext,useRef,useMemo} from 'react'
-import {ArrowLeft,ArrowLeftRight,ArrowRight,ArrowUp,ArrowUpRight,BookOpen,BookMarked,ChartColumn,Check,ChevronDown,ChevronLeft,ChevronRight,Compass,ExternalLink,FileText,FlaskConical,GitFork,Link2,ListChecks,Loader2,LocateFixed,Network,NotebookPen,Plus,Scale,Search,ScanSearch,Table2,Timer,X} from 'lucide-react'
+import {SquareTerminal,Layers2,ArrowLeft,ArrowLeftRight,ArrowRight,ArrowUp,ArrowUpRight,BookOpen,BookMarked,ChartColumn,Check,ChevronDown,ChevronLeft,ChevronRight,Compass,ExternalLink,FileText,FlaskConical,GitFork,Link2,ListChecks,Loader2,LocateFixed,Network,NotebookPen,Plus,Scale,Search,ScanSearch,Table2,Timer,X} from 'lucide-react'
 import type {Paper} from './types'
 import {Reading,readData,short,sourceLink,citation,type Edge} from './catalog'
-import {Button,Modal,Select} from './ui'
+import {Button,Modal,Select,Menu} from './ui'
+import {lab,useDesk} from './lab/types'
+import {saveCurrent,mergeFields,groupPapers,type FieldSet,type FieldConflict,type ShelfEntry} from './graphScope'
 import {call,notify,explain} from './bridge'
 import NetworkMap from './NetworkMap'
 import './graph.css'
@@ -33,15 +35,28 @@ function readOrigin(e:Edge){return {verified:'已核对原文',curated:'阅读�
 // and apply each to the latest committed value, including other recently confirmed edges.
 let graphWrites:Promise<void>=Promise.resolve()
 function revise<T>(key:string,empty:T,update:(current:T)=>T){
-  const result=graphWrites.then(async()=>{
-    const next=update(await readData<T>(key,empty))
-    await call('setting',{key,value:JSON.stringify(next)})
-    return next
-  })
+  const result=graphWrites.then(()=>saveCurrent(
+    ()=>call<string>('getSetting',{key}),(expected,value)=>call<boolean>('setting',{key,value,expected}),
+    empty,update))
   graphWrites=result.then(()=>{},()=>{})
   return result
 }
-export default function Relations({papers,focus,set,open,startIds}:Props){
+export default function Relations({papers:library,focus,set,open,startIds}:Props){
+ const desk=useDesk()
+ const projects=desk?.projects
+ const [members,membership]=useState<ShelfEntry[]>([])
+ const [scope,limit]=useState('')
+ const groups=useMemo(()=>groupPapers(library,members),[library,members])
+ const options=useMemo(()=>[
+    {id:'*',title:'全部论文',count:library.length},
+    ...(projects||[]).map(p=>({id:p.id,title:p.title,count:groups.get(p.id)?.length||0})),
+    {id:'&',title:'跨项目共读',count:groups.get('&')?.length||0}
+ ].filter(x=>x.count),[groups,projects])
+ const current=options.find(e=>e.id===scope)||options[0]
+ const papers=groups.get(current?.id)||library
+ const [conflicts,resolve]=useState<FieldConflict[]>([])
+ const baseline=useRef<{before:FieldSet;initial:FieldSet}>({before:{},initial:{}})
+ const editor=useRef<HTMLFormElement>(null)
  const {catalog}=useContext(Reading)
  const [links,setLinks]=useState<Edge[]>([]),[criteria,changeCriteria]=useState<Criteria>({})
  const [mode,change]=useState<'cite'|'compare'|'network'>(startIds?.length?'compare':'cite')
@@ -65,6 +80,16 @@ export default function Relations({papers,focus,set,open,startIds}:Props){
  const partners=extra.filter(k=>k!==id&&byId.has(k))
  const selected=[p,...partners.map(k=>byId.get(k)!)].filter(Boolean)
  const recommended=new Set(comp.map(e=>opposite(e,id)))
+ const inScope=(slug?:string)=>!!slug&&selected.every(p=>groups.get(slug)?.some(t=>t.id===p.id))
+ const assignment=selected.length<2?undefined:projects?.find(r=>r.id===current?.id&&inScope(r.id))
+    ||(inScope(desk?.active?.id)?desk?.active:projects?.find(r=>inScope(r.id)))
+ function compareTask(){
+   if(!assignment)return
+   desk.show({view:'capture',seed:{kind:'question',project:assignment.id,paper:id,
+    title:('对照 '+selected.map(t=>name(t)).join('、')).slice(0,168),
+    quote:selected.map(p=>name(p).slice(0,130)+'  ·  '+citation(p).slice(0,80)+'\npaperlume://paper/'+p.id).join('\n\n'),
+    body:'这几篇论文分别在解决什么问题？请对照证据单位、关键假设、对照基线、指标与成本。指出可以公平比较和不能直接比较的地方。逐条注明原文页码，只有题录的地方标为待核。请将中文答复写回这里。'}})
+ }
  const results=useMemo(()=>{
    if(!choose&&!add&&!draft)return []
    const term=q.trim().toLowerCase()
@@ -73,13 +98,38 @@ export default function Relations({papers,focus,set,open,startIds}:Props){
  },[papers,catalog,q,choose,add,draft])
  const catalogEntry=catalog[id]
  const peers=(id:string,all:Edge[])=>all.filter(e=>e.kind==='compare'&&(e.from===id||e.to===id)).map(e=>opposite(e,id)).filter(i=>byId.has(i))
+ const initial=useRef(true)
+ const sequence=useRef(0)
+ const sizes=projects?.map(p=>p.id+':'+p.papers).join(',')
  useEffect(()=>{
-   graphWrites.then(()=>Promise.all([readData<Edge[]>('graph.edges',[]),readData<Criteria>('graph.criteria',{})])).then(([edges,data])=>{
-    setLinks(edges);changeCriteria(data);load(true)
-    if(!startIds?.length)select(peers(id,edges).slice(0,3))
-   }).catch(err=>warn(explain(err)))
- },[])
- useEffect(()=>{if(ready){select(peers(id,links).slice(0,3));mark('')}},[id])
+   let live=true
+   const at=++sequence.current
+   graphWrites.then(()=>Promise.all([readData<Edge[]>('graph.edges',[]),readData<Criteria>('graph.criteria',{}),
+    projects?.length?lab<ShelfEntry[]>('shelves'):Promise.resolve([])])).then(([edges,data,entries])=>{
+     if(!live||at!==sequence.current)return
+     setLinks(edges);changeCriteria(data);membership(entries)
+     if(initial.current){
+       initial.current=false
+       const own=entries.filter(t=>t.project===desk?.active?.id)
+       const needs=startIds?.length?startIds:focus?[focus]:[]
+       const group=own.length&&needs.every(v=>own.some(t=>t.paper===v))
+       limit(group?own[0].project:'*')
+       const target=focus||(group?own[0].paper:id)
+       if(!startIds?.length)select(peers(target,edges).filter(peer=>!group||own.some(t=>t.paper===peer)).slice(0,3))
+     }
+     load(true)
+   }).catch(err=>{if(live)warn(explain(err))})
+   return ()=>{live=false}
+ },[desk?.revision,sizes])
+ useEffect(()=>{if(ready&&!startIds?.length){select(peers(id,links).slice(0,3));mark('')}},[id])
+ function scopeGraph(key:string){
+   const next=groups.get(key)
+   if(!next?.length||key===current?.id)return
+   const allowed=new Set(next.map(p=>p.id))
+   const center=allowed.has(id)?id:next[0].id
+   set(center);limit(key);trace([]);mark('');shift([0,0])
+   select(links.filter(e=>e.kind==='compare'&&(e.from===center||e.to===center)).map(e=>opposite(e,center)).filter(k=>allowed.has(k)).slice(0,3))
+ }
  useLayoutEffect(()=>{
    const box=cards.current
    if(!box)return
@@ -106,7 +156,7 @@ export default function Relations({papers,focus,set,open,startIds}:Props){
        if(current.some(v=>edgeId(v)===key))throw Error('这条关系已经存在。')
        return [...current,e]
      })
-     setLinks(next)
+     sequence.current++;setLinks(next)
      return true
    }catch(err){warn(explain(err));return false}
    finally{setSaving(current=>current.filter(k=>k!==key))}
@@ -209,7 +259,21 @@ export default function Relations({papers,focus,set,open,startIds}:Props){
     <div className="space"/><button className="link" onClick={()=>step(other.id)}>转到此文<ChevronRight/></button></div>
   </div>
  }
- function editCriterion(t:Paper){warn('');edit(t)}
+ function editCriterion(t:Paper){
+   const before=criteria[t.id]||{}
+   const initial=Object.fromEntries(dimensions.map((name,i)=>[name,before[name]??(i===1?t.abstract:'')]))
+   baseline.current={before:{...before},initial}
+   resolve([]);warn('');edit(t)
+ }
+ function resolveOne(c:FieldConflict,mine:boolean){
+   const box=editor.current?.elements.namedItem(c.name)
+   if(!(box instanceof HTMLTextAreaElement))return
+   if(!mine)box.value=c.live
+   const {before,initial}=baseline.current
+   before[c.name]=initial[c.name]=c.live
+   if(conflicts.length===1)warn('')
+   resolve(prior=>prior.filter(f=>f.name!==c.name))
+ }
  function field(t:Paper,k:string,i:number){
    const note=criteria[t.id]?.[k]
    const text=note??(i===2?t.abstract:'')
@@ -225,6 +289,12 @@ export default function Relations({papers,focus,set,open,startIds}:Props){
  if(!ready)return <div className="empty">{error||<><Loader2 className="spin"/>读取本地关系</>}</div>
  return <div className="relations">
   <div className="relationTop"><h1>文献关系</h1>
+    {options.length>1&&<Menu label="筛选关系图范围" cls="graphScope" align="left"
+       trigger={<><Layers2/><span>{current.title}</span><em>{papers.length}</em><ChevronDown/></>}>
+      {()=>options.map(item=><button key={item.id} className="graphFilter" disabled={item.id===current.id} onClick={()=>scopeGraph(item.id)}>
+       <span>{item.title}</span><small>{item.count}</small>{item.id===current.id&&<Check/>}
+      </button>)}
+    </Menu>}
     <div className="space"/><button className="secondary" onClick={discoverLinks}><Compass/>发现引用</button><button className="primary" onClick={form}><Link2/>添加关系</button>
   </div>
   <div className="relationNav">
@@ -234,10 +304,10 @@ export default function Relations({papers,focus,set,open,startIds}:Props){
    <div className="seg" role="group" aria-label="关系视图">
     <button className={mode==='cite'?'selected':''} aria-pressed={mode==='cite'} onClick={()=>change('cite')}><GitFork/>纵向引用</button>
     <button className={mode==='compare'?'selected':''} aria-pressed={mode==='compare'} onClick={()=>change('compare')}><Table2/>横向对照</button>
-    <button className={mode==='network'?'selected':''} aria-pressed={mode==='network'} onClick={()=>change('network')}><Network/>全库图谱</button>
+    <button className={mode==='network'?'selected':''} aria-pressed={mode==='network'} onClick={()=>change('network')}><Network/>{current.id==='*'?'全库图谱':current.id==='&'?'共读图谱':'项目图谱'}</button>
    </div>
   </div>
-  {mode==='network'?<NetworkMap papers={papers} edges={links} current={p} select={step}
+  {mode==='network'?<NetworkMap key={current.id} scope={current.id==='*'?'全库图谱':current.title+'图谱'} papers={papers} edges={links} current={p} select={step}
     follow={()=>change('cite')} read={()=>open(p)}/>:mode==='cite'?<div className="flowView">
     <div className="graphCanvas" ref={cards}>
      <div key={id} className="diagram">
@@ -269,6 +339,7 @@ export default function Relations({papers,focus,set,open,startIds}:Props){
     <span className="compareCount">对照组 <b>{selected.length} / 4</b></span>
     {selected.slice(1).map(t=><button className="compareTag" key={t.id} title={'移出对照组 · '+t.title} onClick={()=>select(partners.filter(k=>k!==t.id))}><span>{name(t)}</span><X/></button>)}
     <div className="space"/>
+    {assignment&&<button className="askCompare" title={'交给 Codex 比较 · '+assignment.title} onClick={compareTask}><SquareTerminal/>请 Codex 比较</button>}
     <button className="choosePeers" onClick={()=>{pair(partners);search('')}}><Plus/>选择论文</button>
    </div>
    <div className="matrix"><table style={{minWidth:128+selected.length*214}}><thead><tr><th scope="col"><Table2/>比较维度</th>{selected.map((t,i)=><th scope="col" key={t.id} className={'articleHeader column'+i}>
@@ -323,15 +394,39 @@ export default function Relations({papers,focus,set,open,startIds}:Props){
      {error&&<p className="error">{error}</p>}
   </div></Modal>}
   {remove&&<Modal title="解除这条关系？" close={()=>{if(!saving.length)ask(null)}}><p className="dialogBody">只移除连线，保留论文、批注和比较笔记。</p>{error&&<p className="error">{error}</p>}<div className="actions"><button className="secondary" disabled={!!saving.length} onClick={()=>ask(null)}>取消</button><button className="primary remove" disabled={!!saving.length} onClick={async()=>{if(await persist(remove,true))ask(null)}}>解除关联</button></div></Modal>}
-  {editing&&<Modal title={'比较笔记 · '+name(editing)} close={()=>{if(!editingBusy){edit(null);warn('')}}} wide><form onSubmit={async e=>{
+  {editing&&<Modal title={'比较笔记 · '+name(editing)} close={()=>{if(!editingBusy){edit(null);warn('')}}} wide><form ref={editor} onSubmit={async e=>{
     e.preventDefault()
-    if(editingBusy)return
+    if(editingBusy||conflicts.length)return
     const values=Object.fromEntries(new FormData(e.currentTarget)) as Record<string,string>
     setEditingBusy(true);warn('')
     try{
-      const next=await revise<Criteria>('graph.criteria',{},current=>({...current,[editing.id]:values}))
-      changeCriteria(next);edit(null)
+      const next=await revise<Criteria>('graph.criteria',{},current=>{
+        const {before,initial}=baseline.current
+        const {fields,conflicts}=mergeFields(before,initial,current[editing.id]||{},values)
+        if(conflicts.length){
+          resolve(conflicts)
+          throw Error('同一栏有新内容。请先核对下方差异，未保存的文字仍在编辑框里。')
+        }
+        return {...current,[editing.id]:fields}
+      })
+      sequence.current++;changeCriteria(next);edit(null)
     }catch(err){warn(explain(err))}finally{setEditingBusy(false)}
-  }}><div className="dialogBody">{dimensions.map((k,i)=><label key={k} className="field">{k}<textarea readOnly={editingBusy} name={k} rows={3} defaultValue={criteria[editing.id]?.[k]??(i===1?editing.abstract:'')}/></label>)}</div>{error&&<p className="error">{error}</p>}<div className="actions"><button className="primary" disabled={editingBusy}>保存比较笔记</button></div></form></Modal>}
+  }}><div className="dialogBody">
+    {!!conflicts.length&&<p className="error">{error}</p>}
+    {dimensions.map(k=>{
+     const change=conflicts.find(t=>t.name===k)
+     return <div key={k} className="graphMemo">
+       <label className="field">{k}<textarea readOnly={editingBusy} name={k} rows={3} defaultValue={baseline.current.initial[k]}/></label>
+       {change&&<aside>
+         <b>刚刚同步的版本</b>
+         <p>{change.live||'这项内容已清空。'}</p>
+         <button className="secondary" type="button" onClick={()=>resolveOne(change,false)}>使用同步内容</button>
+         <button className="secondary" type="button" onClick={()=>resolveOne(change,true)}>保留编辑框内容</button>
+       </aside>}
+     </div>
+    })}
+    {!conflicts.length&&error&&<p className="error">{error}</p>}
+   </div>
+   <div className="actions"><button className="primary" disabled={editingBusy||!!conflicts.length}>保存比较笔记</button></div></form></Modal>}
  </div>
 }

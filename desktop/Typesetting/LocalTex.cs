@@ -111,7 +111,7 @@ internal sealed partial class LocalTex(string root) : IDisposable
     {
         if(string.IsNullOrWhiteSpace(body)||body.Length>MaxLength)return(1,"稿件为空或超过本地编译长度。");
         if(SensitiveText.Detected(body))return(1,"检测到疑似凭据，已停止处理。");
-        int line=0,commands=0;
+        int line=0,commands=0,figures=0;
         foreach(var s in body.ReplaceLineEndings("\n").Split('\n')){
             line++;
             if(s.Length>32000)return(line,"单行过长，请将长段落分行。");
@@ -128,6 +128,11 @@ internal sealed partial class LocalTex(string root) : IDisposable
                 if(++commands>90000)return(line,"命令数量超出本机预览上限。");
                 var cmd=m.Groups[1].Value;
                 if(cmd.Length==1&&@"\%&_$#{} ,;:!|()[]~^-'""=/.".Contains(cmd[0]))continue;
+                if(cmd=="includegraphics"){
+                    if(Figures.Reference(s)==null)return(line,"请用“插图”按钮选择本机图片，单独一行并保留插入的图片编号。");
+                    if(++figures>80)return(line,"本机一次最多排版 80 处插图。");
+                    break;
+                }
                 if(!Commands.Contains(cmd))return(line,"内置模板暂不支持 \\"+cmd[..Math.Min(cmd.Length,52)]+"。");
                 if(cmd is "begin" or "end"){
                     var env=EnvName.Match(s[i..].TrimStart());
@@ -171,6 +176,12 @@ internal sealed partial class LocalTex(string root) : IDisposable
             foreach(var f in folder.EnumerateFiles()){
                 if((f.Attributes&FileAttributes.ReparsePoint)==0&&
                    Regex.IsMatch(f.Name,@"^(?:main\.(?:tex|log|aux|toc|out|pdf|lof|lot|xdv)|[0-9a-f]{32}\.pdf)$"))f.Delete();
+            }
+            var images=new DirectoryInfo(Path.Combine(folder.FullName,"figures"));
+            if(images.Exists&&images.Parent?.FullName==folder.FullName&&(images.Attributes&FileAttributes.ReparsePoint)==0){
+                foreach(var file in images.EnumerateFiles())
+                    if((file.Attributes&FileAttributes.ReparsePoint)==0&&Regex.IsMatch(file.Name,@"\A[0-9a-f]{64}\.png\z"))file.Delete();
+                images.Delete(false);
             }
             folder.Delete(false);
         }catch(IOException){}catch(UnauthorizedAccessException){}
@@ -298,6 +309,13 @@ internal sealed partial class LocalTex(string root) : IDisposable
             string proofs=Prepare();
             staging=DirectoryAt(Path.Combine(root,"private"),"typeset");
             temp=DirectoryAt(staging,token);
+            if(body.Contains(@"\includegraphics",StringComparison.Ordinal)){
+                var target=DirectoryAt(temp,"figures");
+                foreach(var entry in Figures.Used(root,body)){
+                    ct.ThrowIfCancellationRequested();
+                    await File.WriteAllBytesAsync(Path.Combine(target,entry.name),entry.bytes,ct);
+                }
+            }
             await File.WriteAllTextAsync(Path.Combine(temp,"main.tex"),source,new UTF8Encoding(false,true),ct);
             string pdf=Path.Combine(temp,"main.pdf");
             string log="";
@@ -331,7 +349,8 @@ internal sealed partial class LocalTex(string root) : IDisposable
             return record;
         }catch(OperationCanceledException)when(!cancel.IsCancellationRequested){
             return Fail("本机编译超时。",0,"已停止本次排版。可检查公式或分章节尝试。");
-        }catch(Win32Exception){return Fail("无法启动本机 XeLaTeX，请核对安装路径。");}
+        }catch(Figures.FigureError e){return Fail("请检查第 "+e.Line+" 行",e.Line,e.Message);}
+        catch(Win32Exception){return Fail("无法启动本机 XeLaTeX，请核对安装路径。");}
         finally{
             if(temp!="")Clean(temp,staging);
             gate.Release();

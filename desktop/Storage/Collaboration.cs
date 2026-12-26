@@ -129,9 +129,16 @@ public sealed partial class LibraryStore
         var i=text.IndexOf(item.Quote,StringComparison.Ordinal);
         if(i<0||item.Quote.Length==0||i!=text.LastIndexOf(item.Quote,StringComparison.Ordinal))
             throw new InvalidOperationException("没有唯一匹配的原文，已保留手稿。可复制建议，手工修改。");
-        section["text"]=text[..i]+item.Body+text[(i+item.Quote.Length)..];
+        var replacement=item.Body;
+        var choice=Int(a,"choice",0,0);
+        if(item.Variants!=null){
+            if(choice<1||choice>item.Variants.Length)throw new ArgumentException("请先选择一种写法。");
+            replacement=item.Variants[choice-1].Text;
+            Expect(s.Run("UPDATE lab_rewrites SET chosen=@1 WHERE record=@0 AND chosen=0",item.Id,choice),"这份建议已处理。");
+        }else if(choice!=0)throw new ArgumentException("此建议只有一种写法。");
+        section["text"]=text[..i]+replacement+text[(i+item.Quote.Length)..];
         CommitDraft(s,d,item.Draft,revision,"采纳 Codex 建议前");
         s.Run("UPDATE lab_records SET state='done',updated=@1 WHERE id=@0",item.Id,Now());
-        return new{draft=item.Draft,section=item.Section,revision=revision+1};
+        return new{draft=item.Draft,section=item.Section,revision=revision+1,choice};
     }
 }

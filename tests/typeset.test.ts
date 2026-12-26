@@ -132,3 +132,72 @@ describe('Attach BibTeX without importing private notes',()=>{
     expect(result.sections[0].text).toBe('See \\cite{a}.')
  })
 })
+
+import {displayLabels,figureAt,figureText,validFigureLabel} from '../web/src/tex/figures'
+
+describe('local figures',()=>{
+ const name='abc0'.repeat(16)+'.png'
+ const body=figureText(name,84,'A short caption.','fig:plot')
+ it('keeps graphics adjacent to a label and uses only the canonical host',()=>{
+   const inner=body.split('\n')[3]
+   expect(figureAt(inner)).toEqual({percent:84,url:'https://figures.paperlume.invalid/'+name})
+   expect(editorBody(body)).toBe(body)
+   const result=renderText({id:1,numbers:{},source:'See Fig. \\ref{fig:plot}.\n'+body})
+   expect(result.problems).toEqual([])
+   expect(result.html).toContain('See Fig. 1.')
+   expect(result.html).toContain('图 1')
+   expect(result.html).toContain('https://figures.paperlume.invalid/'+name)
+ })
+ it('refuses direct file or web paths without emitting an image element',()=>{
+   for(const other of ['../','https://example.org/','C:/','private/','figures/../']){
+     const result=renderText({id:1,numbers:{},source:body.replace('figures/',other)})
+     expect(result.html).not.toContain('<img')
+     expect(result.problems.length).toBeGreaterThan(0)
+   }
+   for(const invalid of ['','images/','../../../x','" y="','fig:{abc}', 'fig:test%ok','图1'])expect(validFigureLabel(invalid)).toBe(false)
+   for(const w of [0,9,101,92.1,NaN])expect(()=>figureText(name,w,'title','fig:plot')).toThrow()
+   expect(()=>figureText('abc.png',90,'title','fig:plot')).toThrow()
+ })
+ it('keeps equation, table and figure counters apart',()=>{
+    const lines=['\\begin{equation}\\label{a}','\\end{equation}','\\begin{equation}\\label{b}','\\end{equation}',
+       ...body.split('\n'),'\\begin{table}','\\caption{Example}\\label{t}','\\end{table}']
+    const {labels}=displayLabels(lines)
+    expect(Object.fromEntries(labels)).toEqual({a:1,b:2,'fig:plot':1,t:1})
+ })
+})
+
+import {complete,prefix} from '../web/src/tex/complete'
+
+describe('TeX suggestions',()=>{
+ const available=(text:string,at=text.length,force=false)=>{
+   const token=prefix(text,at,force)
+   if(!token)return []
+   const draftText=draft('\\begin{equation}\n\\label{eq:test}\nx=y\n\\end{equation}')
+   return complete(token,draftText.sections,new Map([['alpha',paper('alpha')],['gamma',{...paper('gamma'),paperId:'selected'}]]),new Set(['selected']))
+ }
+ it('keeps the caret inside empty argument slots and the active numerator selected',()=>{
+   const cite=available('\\ci')[0],frac=available('We have $\\fr')[0]
+   expect(cite.text).toBe('\\cite{}')
+   expect(cite.left).toEqual(cite.right)
+   expect(cite.text[ cite.left ]).toBe('}')
+   expect(frac.text.slice(frac.left,frac.right)).toBe('a')
+   expect(available('\\begin{eq')[0].text).toContain('\\end{equation}')
+   expect(available('\\eqref{eq')[0].text).toBe('eq:test}')
+ })
+ it('prefers in-project literature and replaces only the active entry',()=>{
+   const s='\\cite{other, alp,preserved}'
+   const m=prefix(s,s.indexOf(',preserved'))!
+   expect(s.slice(m.from,m.to)).toBe('alp')
+   expect(m.close).toBe('')
+   expect(available('\\cite{')[0].title).toBe('gamma')
+   expect(available(s,m.to)[0].text).toBe('alpha')
+   expect(available('\\cite{alp} then',9)[0].text).toBe('alpha}')
+ })
+ it('respects comments, natural prose and escaped line breaks',()=>{
+   expect(available('中文句子')).toHaveLength(0)
+   expect(available('中文句子',4,true).length).toBeGreaterThan(0)
+   expect(available('\\\\frac')).toHaveLength(0)
+   expect(available('% Skip \\fr')).toHaveLength(0)
+   expect(available('\\fr{}',3)[0].text).toBe('\\frac')
+ })
+})

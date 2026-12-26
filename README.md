@@ -12,9 +12,11 @@ PaperLume is a local-first research workspace for Windows. Read papers, track ev
 
 ### 从讨论到稿件
 
+- 打开项目的 **精读路线**，按问题跳转不同论文的具体页码。按 `Ctrl + ← / →` 上一站或下一站。可请 Codex 规划路线，也可以自己编排。
 - 在原文上选中一句话，把页码、原句和问题一起交给 Codex。答复可以作为素材放进选定的稿件。每个项目有独立的待办、阅读清单与手稿。
 - [连接 Codex](docs/codex.md) 后，可以从对话保存研究决定、带中文导读的文献和段落建议。手工稿的改动由你确认，协作稿允许按版本续写。研光收到变更后更新窗口。
-- 按 `Ctrl + Shift + L` 进入 [LaTeX 写作](docs/tex.md)。在左侧编辑正文，右侧预览公式和引用。需要检查分页时按 `Ctrl + Shift + B`，使用本机 XeLaTeX 生成 PDF。
+- 同一段落可以比较多种写法。展开上下文和逐词改动，检查中译、优点、局限和附带的文献出处。点页码读完原文，返回后会保留先前选中的写法。
+- 按 `Ctrl + Shift + L` 进入 [LaTeX 写作](docs/tex.md)。在左侧编辑正文，右侧跟随光标预览公式、图片和引用。按 `Ctrl + /` 补全命令。需要检查分页时按 `Ctrl + Shift + B`，使用本机 XeLaTeX 生成 PDF。
 
 ![本机 LaTeX 预览](docs/screens/atlas-typeset.png)
 
@@ -83,7 +85,7 @@ PaperLume is a local-first research workspace for Windows. Read papers, track ev
 dotnet run --project tests/StorageTests -c Release
 dotnet run --project tests/TranslationTests -c Release
 dotnet run --project tests/TypesetTests -c Release
-.\web\node_modules\.bin\vitest.cmd run tests/exchange.test.ts tests/lookup.test.ts tests/writing.test.ts tests/typeset.test.ts --exclude "work/**"
+.\web\node_modules\.bin\vitest.cmd run tests/exchange.test.ts tests/lookup.test.ts tests/graph.test.ts tests/writing.test.ts tests/typeset.test.ts --exclude "work/**"
 node tests/exchange-worker.mjs
 node tests/pdf/smoke.mjs
 node tests/mind/smoke.mjs

@@ -240,3 +240,12 @@ html:not([data-tabbed]) .labLogo:focus-visible{outline:none}
  .labColumns .labSwitch button{font-size:12px}
  .labMap{bottom:1px}
 }
+
+.trailShortcut{height:41px;gap:8px;margin-left:3px;padding:0 7px;border-radius:8px;font-size:14px;letter-spacing:.02em;color:var(--sub);white-space:nowrap;transition:color var(--fast),background var(--fast)}
+.trailShortcut em{color:var(--lab-color);font:12px/1.4 var(--numeric);letter-spacing:.025em}
+.trailShortcut:hover{color:var(--text);background:var(--hover)}
+.trailShortcut svg{width:17px;height:17px;transition:transform .2s var(--rise)}
+.trailShortcut:hover svg{transform:translateY(-2px)}
+@media(max-width:1220px){.trailShortcut{height:38px;font-size:13px;gap:5px;margin:0}.trailShortcut em{display:none}}
+@media(max-width:990px){.labFrame .labActions .labMainBtn b{max-width:8vw}.trailShortcut span{display:none}.trailShortcut svg{width:19px;height:19px}}
+@media(max-width:1120px){.shell .sidebar .homeNav kbd{display:none}}

@@ -213,11 +213,14 @@ internal sealed class Integration(string root)
             store.Remember("sample", Json(new {paperId=id,page=2,text="example",model="offline",target="中文"}));
             store.PutTranslation("sample","示例");
             Check(Call("translationHistory",new {paperId=id}).GetArrayLength()==2,"cache update preserves shared history");
+            var png=Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAE0lEQVR4nGNglXOEI4ao/EI4AgA9KgZ5fipyjAAAAABJRU5ErkJggg==");
+            string figure=Figures.Store(dir,png);
+            File.WriteAllBytes(Path.Combine(dir,"figures","ignore.png"),png);
             store.Backup(backup);
             Reject<IOException>(()=>store.Backup(backup),"existing backup protected");
             Reject<OperationCanceledException>(()=>store.Backup(backup,new CancellationToken(true),overwrite:true),"cancel backup");
             using var archive=ZipFile.OpenRead(backup);
-            Check(archive.Entries.Count==2 && archive.GetEntry("library.sqlite3")!=null &&
+            Check(archive.Entries.Count==3 && archive.GetEntry("figures/"+figure)!=null && archive.GetEntry("library.sqlite3")!=null &&
                 archive.GetEntry("papers/"+id+".pdf")!=null,"backup exact file set");
         }
 
@@ -254,6 +257,7 @@ internal sealed class Integration(string root)
 
         var restore = Path.Combine(root,"restore");
         ZipFile.ExtractToDirectory(backup,restore);
+        Check(Figures.All(restore).Count()==1,"managed figures restore without foreign files");
         using (store = new LibraryStore(restore))
         {
             Check(Papers().GetArrayLength()==1 && Call("notes").GetArrayLength()==2 && File.Exists(store.PdfPath(id)) &&
