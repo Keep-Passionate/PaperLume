@@ -1,5 +1,6 @@
 import type {Material} from './writing/document'
 import {Reading} from './catalog'
+import {panelWidth} from './lab/usePageIntent'
 import {TrailBar} from './lab/TrailBar'
 import {PageTrail} from './PageTrail'
 import {NotesPane} from './NotesPane'
@@ -25,7 +26,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
  const workspace=useDesk()
  const {catalog,graph}=useContext(Reading)
  const guide=catalog[p.id]
- const initial=useRef(route.page||p.page||1)
+ const initial=useRef(route.page||route.resume||p.page||1)
  const pdf=useRef<PdfHandle>(null), finder=useRef<HTMLInputElement>(null)
  const [page,setPage]=useState(initial.current),[number,editNumber]=useState(String(page)),[pages,setPages]=useState(0)
  const [outline,toc]=useState<OutlineItem[]>([])
@@ -37,8 +38,8 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
  const [request,send]=useState<TranslationRequest>()
  const [composing,compose]=useState(false)
  const [find,searching]=useState(!!route.query),[query,search]=useState(route.query||''),[matches,found]=useState({current:0,total:0,done:true})
- const [width,resize]=useState(Math.max(310,Math.min(420,Number(prefs.panelWidth)||innerWidth*.275)))
- const lastPageSent=useRef(p.page), noteInput=useRef<HTMLTextAreaElement>(null)
+ const [width,resize]=useState(()=>panelWidth(prefs.panelWidth))
+ const lastPageSent=useRef(initial.current), noteInput=useRef<HTMLTextAreaElement>(null)
  const hydrated=useRef(false)
  useEffect(()=>{
    if(!loaded || hydrated.current)return
@@ -65,10 +66,26 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
    setPage(n);editNumber(String(n))
    if(lastPageSent.current===n)return
    lastPageSent.current=n
-   void patch(p.id,{page:n}).catch(()=>{
+   void patch(p.id,{page:n},route.project).catch(()=>{
      if(lastPageSent.current===n)lastPageSent.current=0
      notify('阅读进度暂未保存。')
    })
+ })
+ const [cue,mark]=useState<{page:number;rects:Rect[]}>()
+ const timer=useRef(0),tracing=useRef(0)
+ useEffect(()=>()=>{clearTimeout(timer.current);tracing.current++},[])
+ const trace=useStable(async(n:number,i:number,source:string)=>{
+   const version=++tracing.current
+   const blocks=await pdf.current?.getPageParagraphs(n).catch(()=>[])
+   if(version!==tracing.current)return
+   const item=blocks?.[i]
+   if(!item?.rects.length||item.text.trim()!==source.trim()){
+     notify('没有找到完全一致的段落，已定位到这一页。');go(n);return
+   }
+   go(n,item.rects[0])
+   mark({page:n,rects:item.rects})
+   clearTimeout(timer.current)
+   timer.current=window.setTimeout(()=>mark(undefined),2800)
  })
  const getText=useStable((n:number)=>pdf.current?.getPageText(n)??Promise.resolve(''))
  function go(n:number,r?:Rect){pdf.current?.goTo(Math.max(1,Math.min(n,pages||n)),r)}
@@ -186,11 +203,11 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
     <Button label="显示或隐藏侧栏" active={side&&!focus} onClick={()=>{if(focus)expand(false);toggle(!side||focus)}}><PanelRight/></Button>
    </div>
   </div>
-  {route.study&&<TrailBar hidden={focus} ready={!!pages} viewWidth={()=>side&&!focus?pdf.current?.width()||0:0} study={route.study} paper={p.id} go={go} selection={selection}/>}
+  {route.study&&<TrailBar hidden={focus} ready={!!pages&&prefs.preloadPage!=='off'} viewWidth={()=>side&&!focus?pdf.current?.width()||0:0} study={route.study} paper={p.id} go={go} selection={selection}/>}
   <div className="readerBody">
    <div className="canvasArea">
     {pages>0&&<PageTrail pdf={pdf} pages={pages} page={page} guide={guide} outline={outline} notes={notes} go={go}/>}
-    <PdfView ref={pdf} url={'https://papers.paperlume.invalid/'+p.id+'.pdf'} initialPage={initial.current} zoom={zoom} notes={notes}
+    <PdfView ref={pdf} cue={cue} url={'https://papers.paperlume.invalid/'+p.id+'.pdf'} initialPage={initial.current} zoom={zoom} notes={notes}
       onPage={onPage} onReady={r=>{setPages(r.pages);toc(r.outline);if(r.pages!==p.pages)void patch(p.id,{pages:r.pages})}}
       onSelect={select} onNote={id=>{const n=notes.find(t=>t.id===id);if(n)chooseNote(n)}}
       onError={notify} onZoom={setZoom} onSearch={found} onZoomLevel={scale} onExternalLink={url=>call('link',{url})}/>
@@ -205,7 +222,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
     <div className="sash" onPointerDown={drag}/>
     <div className="tabs" data-active={tab}>{(['译文','批注','目录','研读'] as const).map((t,i)=><button key={t} aria-pressed={tab===t} className={tab===t?'active':''} onClick={()=>choose(t)}>{[<Languages/>,<NotebookPen/>,<ListTree/>,<BookOpenText/>][i]}{t}{i===1&&notes.length>0?<small>{notes.length}</small>:null}{i===1&&drafts.length>0&&<i className="draft-badge" title={'保留了 '+drafts.length+' 份草稿'}/>}</button>)}</div>
     <div className="pane" hidden={tab!=='译文'}>
-     <TranslatePanel paperId={p.id} page={page} pages={pages} available={info.keyAvailable} prefs={prefs} selection={selection} request={request}
+     <TranslatePanel trace={trace} shown={side&&tab==='译文'&&!focus&&!mind} paperId={p.id} page={page} pages={pages} available={info.keyAvailable} prefs={prefs} selection={selection} request={request}
        guide={guide} getText={getText} setPref={setPref} settings={()=>show({kind:'settings'})} goTo={n=>go(n)} save={(s,text)=>{if(loaded)void book.quickSave(emptyNote(p.id,s,color,text));else notify('请等待批注加载完成。')}}/>
     </div>
     {tab==='研读'&&<Suspense fallback={<div className="boot"><Loader2 className="spin"/>打开本篇资料</div>}>

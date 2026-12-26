@@ -45,11 +45,20 @@ public sealed partial class LibraryStore : IDisposable
             sql.Run(Schema);
         sql.Run(TranslationHistorySchema);
         sql.Run(WritingSchema);
+        bool firstBookmark=sql.Number("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='lab_bookmarks'")==0;
         sql.Run(WorkspaceSchema);
+        if(firstBookmark)sql.Run("""
+            INSERT OR IGNORE INTO lab_bookmarks(project,paper,page,opened)
+            SELECT l.project,l.paper,MAX(1,p.page),p.openedAt FROM lab_papers l JOIN papers p ON p.id=l.paper
+            WHERE p.openedAt<>'' AND p.deletedAt=''
+            """);
         if(sql.Number("SELECT count(*) FROM pragma_table_info('lab_records') WHERE name='local_only'")==0)
             sql.Run("ALTER TABLE lab_records ADD COLUMN local_only INTEGER NOT NULL DEFAULT 0");
         if(sql.Number("SELECT count(*) FROM pragma_table_info('lab_records') WHERE name='prior'")==0)
             sql.Run("ALTER TABLE lab_records ADD COLUMN prior TEXT NOT NULL DEFAULT ''");
+        bool firstArrivals=sql.Number("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='lab_arrivals'")==0;
+        sql.Run(ArrivalSchema);
+        if(firstArrivals)RestoreArrivals(sql);
         if (sql.Number("SELECT count(*) FROM pragma_table_info('translation_history') WHERE name='effort'") == 0)
             sql.Run("ALTER TABLE translation_history ADD COLUMN effort TEXT NOT NULL DEFAULT ''");
         tx.Commit();
@@ -191,7 +200,7 @@ public sealed partial class LibraryStore : IDisposable
         "workspace" => Workspace(args, external:false),
         "resumeDraft" or "drafts" or "draft" or "draftVersions" or "draftVersion" => Read(s=>Writing(s,op,args)),
         "saveDraft" or "archiveDraft" => Write(s=>Writing(s,op,args)),
-        "update" => Write(sql => Update(sql, Id(args), Required(args, "patch"))),
+        "update" => Write(sql => Update(sql, Id(args), Required(args, "patch"), Str(args,"project",48))),
         "addEntry" => Write(sql => AddEntry(sql, Required(args, "entry"))),
         "trash" or "restore" or "purge" => ChangeTrash(op, Strings(args, "ids", 32)),
         "collection" => Write(sql => Collection(sql, args)),

@@ -2,6 +2,7 @@ import {useContext,useDeferredValue,useEffect,useMemo,useRef,useState} from 'rea
 import {Archive,ArchiveRestore,ArrowRight,ArrowUpRight,BookOpen,Check,ChevronRight,Circle,CircleCheck,ClipboardCheck,ClipboardCopy,Copy,ExternalLink,Feather,FilePenLine,FileText,GitCommitHorizontal,Inbox,Lightbulb,LockKeyhole,MessageCircle,MessagesSquare,PenLine,Pin,PinOff,Plus,Quote,Send,SquareTerminal,StickyNote,Unplug,Waypoints} from 'lucide-react'
 import {call,copy,explain,notify,useStable} from '../bridge'
 import {Reading,short,citation} from '../catalog'
+import {Briefs} from './Briefs'
 import {RevisionPanel,letter} from './RevisionPanel'
 import {pairedPapers,Paired,LinkedText} from './LinkedPapers'
 import type {Paper} from '../types'
@@ -62,6 +63,12 @@ async function handoff(project:string,id?:string){
  notify('已复制任务指令。请到目标 Codex 对话粘贴。')
  await call('toCodex')
 }
+async function prefill(project:string,id:string){
+ try{
+    await call('prefillCodex',{project,id})
+    notify('已请求 Codex 预填任务。请检查后发送。')
+ }catch(e){notify(explain(e))}
+}
 export function Capture({seed={},edit,papers}:{seed?:ItemDraft;edit?:RecordItem;papers:Paper[]}){
  const {active,projects,show,refresh,activate,overview}=useDesk()
  const {catalog}=useContext(Reading)
@@ -82,7 +89,10 @@ export function Capture({seed={},edit,papers}:{seed?:ItemDraft;edit?:RecordItem;
  const receipt=useRef(ticket())
  const question=kind==='question'||kind==='task'
  const paper=papers.find(p=>p.id===source.paper)
- const finish=useStable((send:boolean)=>{
+ const allowTask=question&&!local&&(!edit||edit.state==='open')
+ const disabled=busy||(!body.trim()&&!(title.trim()&&kind==='task'))
+ const finish=useStable((send:false|'paste'|'prefill')=>{
+   if(busy)return
    if(!body.trim()&&!(title.trim()&&kind==='task'))return
    void run(async()=>{
     await saveBeforeClose()
@@ -94,14 +104,17 @@ export function Capture({seed={},edit,papers}:{seed?:ItemDraft;edit?:RecordItem;
     await activate(project)
     await refresh()
     show({view:'record',id:result.id})
-    if(send&&!local)await handoff(project,result.id)
+    if(send==='prefill'&&allowTask)await prefill(project,result.id)
+    else if(send==='paste'&&allowTask)await handoff(project,result.id)
     else notify(question?'已保存到待办':'已保存到项目')
    })
  })
  return <Sheet title={edit?'编辑记录':kind==='answer'?'回复讨论':question?'研究任务':'收集素材'} changed={pending} back={edit?{view:'record',id:edit.id}:{view:'records'}}
-   foot={<><span className="space"/>
-    <button className={question&&!local?'secondary':'primary'} disabled={busy||(!body.trim()&&!(title.trim()&&kind==='task'))} onClick={()=>finish(false)}><Check/>{edit?'保存修改':question?'仅存待办':'保存到项目'}</button>
-    {question&&!local&&<button className="primary" disabled={busy||(!body.trim()&&!(title.trim()&&kind==='task'))} onClick={()=>finish(true)}><ArrowUpRight/>保存并转到 Codex</button>}</>}>
+   foot={<><button title="Ctrl + Enter" className={allowTask?'secondary':'primary'} disabled={disabled} onClick={()=>finish(false)}><Check/>{edit?'保存修改':question?'仅存待办':'保存到项目'}</button>
+    <span className="space"/>
+    {allowTask&&<>
+     <button className="secondary" title="保存任务，复制指令并切换到 Codex" disabled={disabled} onClick={()=>finish('paste')}><Copy/>接着聊</button>
+     <button className="primary" title="保存任务，预填新的 Codex 对话" disabled={disabled} onClick={()=>finish('prefill')}><ArrowUpRight/>预填新对话</button></>}</>}>
   <div className="labForm" onChange={()=>changed(true)} onKeyDown={e=>{if(e.ctrlKey&&e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();finish(false)}}}>
     <div className="labInline">
      {edit||source.parent?<b>{labels[kind]}</b>:<Select value={kind} options={formKinds} label="记录类型" onChange={s=>{change(s as ItemKind);changed(true)}}/>}
@@ -113,6 +126,8 @@ export function Capture({seed={},edit,papers}:{seed?:ItemDraft;edit?:RecordItem;
     {detached&&<p className="labHint"><Feather/>{withDraft?'保存时会将当前手稿加入这个项目。':'只保存选段和本次输入，原手稿仍为独立稿件。'}</p>}
     {source.draft&&!detached&&<p className="labHint"><Feather/>已关联当前稿件{source.section?'和所选章节':''}</p>}
     {compared?<Paired items={compared} preview/>:source.quote&&<blockquote className="labQuote">{source.quote}</blockquote>}
+    {allowTask&&!edit&&!seed.parent&&<Briefs target={compared?'pair':source.draft&&source.quote&&withDraft?'draft':source.quote?'quote':source.paper?'page':'project'} body={body} title={title}
+      fill={(content,heading)=>{write(content);name(heading);changed(true)}}/>}
     <label className="labField">标题<input value={title} placeholder="留空时使用第一行" maxLength={200} onChange={e=>name(e.target.value)}/></label>
     <label className="labField">{question?'你想解决什么问题？':'内容'}
      <textarea data-focus value={body} maxLength={90000} rows={7} onChange={e=>write(e.target.value)}
@@ -120,7 +135,7 @@ export function Capture({seed={},edit,papers}:{seed?:ItemDraft;edit?:RecordItem;
     {!edit&&!seed.parent&&<label className="labField">来源链接 · 可选<input value={link} placeholder="https://" onChange={e=>url(e.target.value)}/></label>}
     {detached&&!local&&<label className="labCheck"><input type="checkbox" checked={share} onChange={e=>grant(e.target.checked)}/>同时关联整篇手稿，允许 Codex 按章节读取正文并提交修改建议</label>}
     {!edit&&!seed.parent&&<label className="labCheck"><input type="checkbox" checked={local} onChange={e=>lock(e.target.checked)}/>仅研光可见，向 Codex 接口隐藏此条记录</label>}
-    {question&&!local&&<p className="labHint">转到 Codex 会复制一条带记录编号的指令。粘贴到你选定的对话后开始处理。单独保存不会启动模型。</p>}
+    {allowTask&&<p className="labHint">“接着聊”会复制指令，方便你在原对话粘贴。“预填新对话”会让 Codex 打开带任务编号的输入框。两种方式都先保存任务，由你确认发送。</p>}
     {!edit&&source.paper&&!soFar&&<p className="labHint">{withPaper?'将把本篇论文加入此项目，Codex 可读取论文页与批注。':'该论文尚未加入项目，本次仅保留摘录和输入内容。'}</p>}
     {error}
   </div>
@@ -197,6 +212,10 @@ export function RecordView({id,papers,scope,restore}:{id:string;papers:Paper[];s
    actions={<>
     <Button label={r.pinned?'取消置顶':'置顶'} active={r.pinned} onClick={()=>state({pinned:!r.pinned})}>{r.pinned?<PinOff/>:<Pin/>}</Button>
     <Menu label="记录选项" trigger={<ChevronRight/>}>{()=> <>
+     {task&&r.state==='open'&&!r.localOnly&&<>
+      <button onClick={()=>copy(commandFor(project,id))}><ClipboardCopy/>复制 Codex 指令</button>
+      <button onClick={()=>handoff(project,id)}><SquareTerminal/>复制并转到 Codex</button>
+     </>}
      <button onClick={()=>copy('paperlume://record/'+id)}><Copy/>复制研光链接</button>
      <button onClick={()=>copy(option?.text||r.body)}><ClipboardCopy/>复制内容</button>
      {r.author==='user'&&!proposal&&<button onClick={()=>show({view:'capture',edit:r})}><PenLine/>编辑记录</button>}
@@ -209,7 +228,7 @@ export function RecordView({id,papers,scope,restore}:{id:string;papers:Paper[];s
     <div className="space"/>
     {task&&r.state!=='archived'&&<button className="secondary" disabled={busy} onClick={()=>state({state:r.state==='done'?'open':'done'})}><Check/>{r.state==='done'?'重新打开':'完成'}</button>}
     {proposal&&r.state==='open'?<button className="primary" disabled={busy||!ready} onClick={adopt}><Check/>{choice?'保留快照并采纳 '+letter(choice):'保留快照并采纳'}</button>:
-     task&&r.state==='open'&&!r.localOnly?<button className="primary" onClick={()=>handoff(project,id)}><ArrowUpRight/>转到 Codex</button>:
+     task&&r.state==='open'&&!r.localOnly?<button className="primary" onClick={()=>prefill(project,id)}><ArrowUpRight/>预填新对话</button>:
      <button className="primary" onClick={add}><Feather/>作为写作素材</button>}
    </>}>
   <div className="labItem">
@@ -235,7 +254,7 @@ export function RecordView({id,papers,scope,restore}:{id:string;papers:Paper[];s
    {proposal&&r.state==='open'&&<p className="labHint">采纳时只替换原章节中唯一匹配的原文。版本发生冲突时会保留现稿。</p>}
    {r.link&&<code className="labAddress">{r.link}</code>}
    {task&&r.state==='open'&&!r.localOnly&&<div className="labHint">
-     <SquareTerminal/><span>在 Codex 说“处理研光里 {active!.title} 的待办”，或点击转到 Codex，再粘贴带编号的任务。</span>
+     <SquareTerminal/><span>可预填新对话，也可以从右上角的记录选项复制指令，在之前的 Codex 对话继续。</span>
    </div>}
    {problem&&<div className="labMessage">{problem}</div>}{error}
    {!!thread.length&&<section className="labThread"><h4>相关讨论</h4>

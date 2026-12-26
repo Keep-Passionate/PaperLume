@@ -91,6 +91,14 @@ internal static class WriterChecks
         foreach(var file in new[]{"secrets.txt",".env","src/.test.json","id_rsa.txt","../README.md","eval/sealed/examples.csv","data/private_key.yml","secret.json","private/token.txt","image.png"})
             Check(!RepositoryReader.Eligible(file),"Unsafe file in preview");
         Check(RepositoryReader.Eligible("docs/notes.md"),"Expected research markdown file");
+        var older=new Dictionary<string,string>{{"docs/notes.md","a"},{"remove.md","b"},{"same.txt","a"}};
+        var newer=new Dictionary<string,string>{{"docs/notes.md","b"},{"add.md","c"},{"same.txt","a"}};
+        var changes=RepositoryReader.Differences(older,newer,false,false);
+        Check(changes.Length==3&&changes.Single(x=>x.Path=="add.md").Status=="added"&&
+            changes.Single(x=>x.Path=="docs/notes.md").Status=="modified"&&changes.Single(x=>x.Path=="remove.md").Status=="removed","tree comparison");
+        Check(RepositoryReader.Differences(older,newer,true,true).Single().Status=="modified","partial trees must not invent additions or deletions");
+        Check(!RepositoryReader.Differences(older,newer,true,false).Any(x=>x.Status=="added"),"partial baseline");
+        Check(!RepositoryReader.Differences(older,newer,false,true).Any(x=>x.Status=="removed"),"partial latest");
         var raw="top\nsk-"+new string('a',31)+"\n-----BEGIN "+"PRIVATE KEY-----\ncontent\n-----END "+"PRIVATE KEY-----\nnormal";
         var view=RepositoryReader.Sanitize("notes.md","c",raw);
         Check(view.Redacted==4&&view.Text.Split('\n').Length==6&&!view.Text.Contains("content")&&view.Text.EndsWith("normal"),"Redaction line numbering");

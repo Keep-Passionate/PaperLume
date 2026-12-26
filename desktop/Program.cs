@@ -369,6 +369,11 @@ internal sealed partial class ReaderWindow : Form
                     keyStore.BindFile(ask.FileName);
                 }
                 return true;
+            case "mayStage":
+                return await Task.Run(()=>{
+                    var path=db.PdfPath(Str(a,"paperId"));
+                    return path!=null&&new FileInfo(path).Length is >0 and <=16*1024*1024;
+                },ct);
             case "info":
                 var source=await Task.Run(keyStore.Source,ct);
                 return new { root, keyAvailable = source!="none", keySource = source, maximized = WindowState == FormWindowState.Maximized, version = Application.ProductVersion.Split('+')[0] };
@@ -378,6 +383,18 @@ internal sealed partial class ReaderWindow : Form
                 return new{last=File.Exists(marker)?File.GetLastWriteTimeUtc(marker).ToString("O"):"",
                     listening=File.Exists(Path.Combine(root,"private","local-pipe")),installed=File.Exists(adapter),adapter,
                     inbox=db.Inbox};
+            case "prefillCodex":{
+                var codexLink=await Task.Run(()=>db.CodexDraftLink(a),ct);
+#if DEBUG
+                if(testWindow)return codexLink;
+#endif
+                try{
+                    Process.Start(new ProcessStartInfo(codexLink){UseShellExecute=true});
+                    return true;
+                }catch(System.ComponentModel.Win32Exception){
+                    throw new InvalidOperationException("任务已保存。请从记录选项复制指令并粘贴到 Codex。");
+                }
+            }
             case "toCodex":
                 try{
                     Process.Start(new ProcessStartInfo("codex://"){UseShellExecute=true});
@@ -413,6 +430,8 @@ internal sealed partial class ReaderWindow : Form
                 return await Task.Run(()=>db.Workspace(a,external:false),ct);
             case "projectRepository": case "projectTree":
                 return await Task.Run(()=>DeskCommands.Repository(db,repository,a,op=="projectTree",ct),ct);
+            case "projectChanges": case "projectFile":
+                return await Task.Run(()=>DeskCommands.ProjectSnapshot(db,repository,a,op=="projectChanges",ct),ct);
             case "sourcePreference": return await Task.Run(repository.PreferenceInfo,ct);
             case "sourceTree":
                 string? local=null;
@@ -429,6 +448,11 @@ internal sealed partial class ReaderWindow : Form
             case "writing":
                 var assistant=new WritingAssistant(keyStore.Value,db.FindAnswer,db.RememberAnswer);
                 return await Task.Run(()=>assistant.Run(a,n=>Send(new {evt="writingProgress",job=id,count=n}),ct),ct);
+            case "cachedPage":
+                return await Task.Run(()=>{
+                    var identity=Translation.Prepare(a);
+                    return db.CachedPage(Str(a,"paperId"),a.GetProperty("page").GetInt32(),identity.hash);
+                },ct);
             case "translate":
                 return await Task.Run(()=>translator.Run(a, part => Send(new {evt="delta",job=id,part}), ct,
                     key=>db.Remember(key,a,Translation.Effort(Str(a,"model"))),

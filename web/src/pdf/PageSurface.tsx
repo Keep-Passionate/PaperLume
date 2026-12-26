@@ -15,6 +15,7 @@ interface SurfaceProps {
   hasExternal:boolean
   notes:Note[]
   selected?:Rect[]
+  cue?:Rect[]
   matches:Match[]
   current?:Match
   onSize:(page:number,size:Size)=>void
@@ -126,11 +127,11 @@ function Sheet({session,page,scale,dpr,visible,report}:{session:PdfSession;page:
 }
 
 export const PageSurface=memo(function PageSurface({
-  session, number, box, visible, dpr, notes, matches, current, selected,
+  session, number, box, visible, dpr, notes, matches, current, selected, cue,
   onSize, onText, onLink, hasExternal,
 }:SurfaceProps) {
-  const [page,setPage]=useState<PDFPageProxy>()
-  const [index,setIndex]=useState<PageText>()
+  const [page,setPage]=useState(()=>visible?session.ready(number)?.page:undefined)
+  const [index,setIndex]=useState(()=>visible?session.ready(number)?.index:undefined)
   const [failed,setFailed]=useState(false)
   const [links,setLinks]=useState<PageLink[]>([])
   const [loading,setLoading]=useState(false)
@@ -168,6 +169,7 @@ export const PageSurface=memo(function PageSurface({
     {notes.flatMap(note=>note.rects.map((rect,i)=>
       <i key={note.id+'-'+i} className="pl-note" data-note={note.id}
         style={{...rectStyle(rect),backgroundColor:note.color || '#facc15'}} />))}
+    {cue?.map((rect,i)=><i key={'cue-'+i} className="pl-cue" aria-hidden="true" style={rectStyle(rect)}/>)}
     {selected?.map((rect,i)=><i key={i} className="pl-chosen" style={rectStyle(rect)} />)}
     {index && page && <Text page={page} index={index} matches={matches} current={current} />}
     {links.map((link,i)=>{

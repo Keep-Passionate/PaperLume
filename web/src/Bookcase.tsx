@@ -80,7 +80,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
  const [beforeIme,holdQuery]=useState<string>()
  const q=(beforeIme??query).trim().toLocaleLowerCase()
  const noteMode=section==='notes', trash=section==='trash'
- const metadata=useMemo(()=>new Map(papers.map(p=>[p.id,[p.title,p.authors,p.year,p.venue,p.doi,p.arxiv,p.abstract,...p.tags,...p.collections].join(' ').toLocaleLowerCase()])),[papers])
+ const metadata=useMemo(()=>new Map((q&&!home&&!hidden?papers:[]).map(p=>[p.id,[p.title,p.authors,p.year,p.venue,p.doi,p.arxiv,p.abstract,...p.tags,...p.collections].join(' ').toLocaleLowerCase()])),[papers,!!q,home,hidden])
  const lookup=useMemo(()=>latestLookup((query:string)=>call<Hit[]>('search',{query})),[])
  const refreshSearch=useRef<(()=>void)|null>(null)
  useEvent('indexed',()=>refreshSearch.current?.())
@@ -171,7 +171,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
  }
  const compact=writing?!showRail:collapsed
  return <div className={'shell '+(compact?'compact ':'')+(writing?'writingMode':home?'homeMode':'')}>
-   <aside className="sidebar">
+   {!home&&<aside className="sidebar">
     <div className="brand drag"><svg viewBox="0 0 40 40" aria-hidden="true" fill="none">
      <g stroke="currentColor" strokeWidth="2.1" strokeLinejoin="round"><path d="M2 12 13 15 20 21 27 15 38 12 V31 L27 32 20 36 13 32 2 31Z"/><path d="M20 21V36 M6 18 14 20 20 25 26 20 34 18 M6 23 14 25 20 30 26 25 34 23"/></g>
      <path d="M20 0Q21 8 29 9Q21 10 20 18Q19 10 11 9Q19 8 20 0Z" fill="currentColor"/></svg><b>研光<span>PaperLume</span></b></div>
@@ -196,12 +196,12 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
      <button className="nav" title="设置" onClick={()=>show({kind:'settings'})}><Settings2/><span>偏好设置</span><kbd>Ctrl ,</kbd></button>
      <LibraryStatus count={alive.length} finished={finished} open={()=>call('folder')}/>
     </div>
-   </aside>
+   </aside>}
    <div className="workbench">
     {(visited||writing)&&<div className="writingMount" style={{display:writing?'contents':'none'}}><Suspense fallback={<div className="boot"><Loader2 className="spin"/>正在打开稿件</div>}>
      <WritingDesk clip={clip} tookClip={tookClip} info={info} papers={alive} open={open} hidden={!writing||hidden} rail={showRail} toggleRail={()=>revealRail(!showRail)} settings={()=>show({kind:'settings'})}/>
     </Suspense></div>}
-    {home&&<ResearchHome light={prefs.theme==='light'} info={info} hidden={hidden} inspect={peek} graph={p=>{compare([]);graph(p)}} importPdf={()=>runImport('importPdf')}/>}
+    {home&&<ResearchHome prefs={prefs} light={prefs.theme==='light'} info={info} hidden={hidden} inspect={peek} graph={p=>{compare([]);graph(p)}} importPdf={()=>runImport('importPdf')}/>}
     {!writing&&!home&&<header className="topbar drag">
      <Button label={collapsed?'展开侧栏':'收起侧栏'} onClick={()=>collapse(!collapsed)}><PanelLeft/></Button>
       {relations?<span className="muted">研究地图</span>:<div className="search no-drag"><Search/><input aria-label="搜索" ref={input} value={query}

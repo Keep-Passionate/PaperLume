@@ -1,0 +1,14 @@
+.briefs{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.briefs button{font-size:13px;height:34px;border:1px solid var(--line);background:var(--mild);padding:0 10px;
+ gap:6px;border-radius:9px;color:var(--sub);transition:background .2s,color .2s,border-color .2s}
+.briefs button svg{width:15px;height:15px;color:var(--muted);transition:transform .22s var(--rise)}
+.briefs button:hover{color:var(--text);background:var(--hover);border-color:var(--lift)}
+.briefs button:hover svg{transform:translateY(-1px) rotate(-7deg)}
+.briefs button[aria-pressed=true]{background:var(--solid);color:var(--on-solid)}
+.briefs button[aria-pressed=true] svg{color:inherit}
+.labSheet:has(.briefs) .labForm{gap:16px}
+.labSheet:has(.briefs) .labSheetFoot button{font-size:13px;gap:7px;padding-inline:14px}
+@media(max-height:754px){
+ .labSheet:has(.briefs) .labForm{gap:12px}
+ .labSheet:has(.briefs) .labForm textarea{min-height:112px;height:124px}
+}

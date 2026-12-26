@@ -119,3 +119,6 @@
   border-radius:16px;
 }
 @keyframes pl-show{from{opacity:0}to{opacity:1}}
+
+.pl-cue{position:absolute;pointer-events:none;z-index:3;background:#36bdb43d;outline:1px solid #44b0a86a;border-radius:2px;animation:plCue .21s ease-out}
+@keyframes plCue{from{opacity:.12}to{opacity:1}}

@@ -41,3 +41,65 @@ it('stops after repeated conflicts and preserves the editor',async()=>{
  await expect(saveCurrent(async()=>'[]',async()=>{count++;return false},[],e=>e)).rejects.toThrow('保留编辑')
  expect(count).toBe(5)
 })
+
+import {neighborhood,arc} from '../web/src/lab/neighbors'
+import type {Edge} from '../web/src/catalog'
+it('builds a scoped constellation without drawing speculative citations',()=>{
+ const link=(from:string,to:string,kind:'cite'|'compare',origin:Edge['origin']='manual'):Edge=>({from,to,kind,origin,basis:''})
+ const rows=['a','b','c','d','e','f'].map(id=>({id,hasPdf:true} as Paper))
+ const all=[link('a','b','compare'),link('a','b','cite'),link('a','f','cite','candidate'),
+    link('e','a','cite'),link('a','c','cite'),link('d','not-local','compare')]
+ const {pins,connections}=neighborhood(rows,all,'a')
+ expect(pins.map(entry=>entry.id)).toEqual(['a','b','c','e'])
+ expect(connections).toHaveLength(3)
+ expect(connections.every(e=>e.kind==='cite')).toBe(true)
+ expect(neighborhood(rows,all,'f').connections.some(e=>e.from==='f'||e.to==='f')).toBe(false)
+ expect(neighborhood([],all,'f')).toEqual({pins:[],connections:[]})
+ expect(arc([12,50],[55,80],.1)).not.toContain('NaN')
+})
+
+import {lineChanges,contextRows} from '../web/src/lab/lineChanges'
+it('preserves both file revisions and their physical line numbers during a bounded comparison',()=>{
+ const large=Array.from({length:6000},(_,i)=>'line '+i)
+ for(const [a,b] of [['',''],['one',''],['','one'],['A\nB\nC','A\nB\n\nC'],['x\nx\nC\n','x\nC\nx\n'],
+   [large.join('\n'),large.map((l,i)=>i%201===0?'change '+i:l).join('\n')],
+   [large.map(()=> 'old').join('\n'),large.map(()=>'new').join('\n')]]){
+   const rows=lineChanges(a,b)
+   for(const [key,text] of [['before',a],['after',b]] as const){
+      const view=rows.filter(r=>r[key]>0)
+      expect(view.map(r=>r.text).join('\n')).toEqual(text)
+      expect(view.every((r,i)=>r[key]===i+1)).toBe(true)
+   }
+   const cut=contextRows(rows)
+   expect(cut.reduce((n,r)=>n+('hidden' in r?r.hidden:1),0)).toBe(rows.length)
+   expect(cut.filter(r=>!('hidden' in r)&&(!r.before||!r.after))).toEqual(rows.filter(r=>!r.before||!r.after))
+ }
+ const a=large.join('\n'),b=large.map((v,i)=>i===3310?'revision':v).join('\n')
+ expect(contextRows(lineChanges(a,b))).toHaveLength(10)
+})
+
+import {paragraphPairs,paragraphAt,readingBands} from '../web/src/paragraphPairs'
+it('chooses corresponding paragraphs only at unambiguous boundaries',()=>{
+ const text='1. Results\n\nAn accuracy score.\n\nOne more score.'
+ const pairs=paragraphPairs(text,'1. 结果\r\n\r\n准确率。\r\n\r\n另一种分数。')
+ expect(pairs.map(p=>p.output)).toEqual(['1. 结果','准确率。','另一种分数。'])
+ expect(paragraphPairs(text,'全部译文合并为一段。')).toHaveLength(0)
+ expect(paragraphPairs(text,'2. 结果\n\n准确率。\n\n另一种分数。')).toHaveLength(0)
+ expect(paragraphPairs(text,'1. 结果\n准确率。\n另一种分数。')).toHaveLength(3)
+ expect(paragraphPairs('3\n\nHello','4\n\n你好')).toHaveLength(0)
+ expect(paragraphAt(pairs,'accuracy  score')).toBe(1)
+ expect(paragraphAt(pairs,'score.')).toBe(-1)
+ expect(paragraphAt(pairs,'an')).toBe(-1)
+})
+
+it('folds dense short labels for reading without offsetting the paragraph mapping',()=>{
+ const run=Array.from({length:10},(_,i)=>'Token '+i)
+ const source=[...run,'Figure 2. A process.',...run,'This sentence describes a finding.',...run,'3.5 Hypotheses',...run]
+ const rows=source.map(t=>({source:t,output:t}))
+ const bands=readingBands(rows)
+ expect(bands.flatMap(t=>rows.slice(t.start,t.end))).toEqual(rows)
+ expect(bands.filter(t=>t.fold).map(t=>t.start)).toEqual([0,11,22,33])
+ expect(readingBands(rows.slice(0,4))).toEqual([{start:0,end:4,fold:false}])
+ expect(readingBands(Array.from({length:7},()=>({source:'本段是完整的句子。',output:''}))).some(t=>t.fold)).toBe(false)
+ expect(readingBands([])).toEqual([])
+})

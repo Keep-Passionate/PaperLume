@@ -43,6 +43,10 @@ public sealed partial class LibraryStore
     private static object Library(Session sql) => new
     {
         projects = Projects(sql),
+        bookmarks = sql.List("""
+            SELECT b.project,b.paper,b.page,b.opened FROM lab_bookmarks b
+            JOIN papers p ON p.id=b.paper WHERE p.deletedAt=''
+            """,r=>new{project=r.GetString(0),paper=r.GetString(1),page=r.GetInt32(2),opened=r.GetString(3)}),
         papers = sql.List(PapersSql + " ORDER BY p.addedAt DESC", Content),
         collections = sql.List("SELECT id,name,color FROM collections ORDER BY rowid",
             r => new Group(r.GetString(0), r.GetString(1), r.GetString(2))),
@@ -156,7 +160,7 @@ public sealed partial class LibraryStore
         return new ImportResult(id, title, existing != null, warning);
     }
 
-    private static Paper Update(Session sql, string id, JsonElement patch)
+    private static Paper Update(Session sql, string id, JsonElement patch,string project="")
     {
         if (patch.ValueKind != JsonValueKind.Object) throw new ArgumentException("文献更新格式无效。");
         bool Has(string key) => patch.TryGetProperty(key, out _);
@@ -209,7 +213,18 @@ public sealed partial class LibraryStore
             sql.Run("DELETE FROM membership WHERE paperId=@0", id);
             AddToCollections(sql, id, names);
         }
-        return Get(sql, id);
+        var result=Get(sql,id);
+        if(project!=""&&(Has("page")||Has("openedAt"))){
+            RequirePaper(sql,Slug(project),id);
+            if(!result.hasPdf||result.page<1||result.pages>0&&result.page>result.pages)
+                throw new ArgumentException("项目书签需要有效 PDF 页码。");
+            if(result.openedAt=="")throw new ArgumentException("项目书签需要打开时间。");
+            sql.Run("""
+                INSERT INTO lab_bookmarks(project,paper,page,opened) VALUES(@0,@1,@2,@3)
+                ON CONFLICT(project,paper) DO UPDATE SET page=excluded.page,opened=excluded.opened
+                """,project,id,result.page,result.openedAt);
+        }
+        return result;
     }
 
     private static Group Collection(Session sql, JsonElement args)

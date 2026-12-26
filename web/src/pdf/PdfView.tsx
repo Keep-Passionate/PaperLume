@@ -4,7 +4,7 @@ import {
 } from 'react'
 import type { Note, Rect } from '../types'
 import { asPage, clamp, collectRects, currentPage, GAP, layoutPages, pageAt, type Layout, type Size, type Zoom } from './layout'
-import { errorMessage, type PdfSession, resumePdf, parkPdf, type OutlineItem, type PageLink } from './session'
+import { errorMessage, type PdfSession, resumePdf, resumeReady, parkPdf, type OutlineItem, type PageLink } from './session'
 import { joinLines, type Match, type Paragraph } from './text'
 import { PageSurface } from './PageSurface'
 import './pdf.css'
@@ -12,7 +12,7 @@ import './pdf.css'
 export type { OutlineItem, Paragraph }
 export interface PdfSelection { page:number; text:string; rects:Rect[]; x:number; y:number }
 export interface PdfViewProps {
-  url:string; initialPage:number; zoom:Zoom; notes:Note[]
+  url:string; initialPage:number; zoom:Zoom; notes:Note[]; cue?:{page:number;rects:Rect[]}
   onPage:(page:number)=>void
   onReady:(info:{pages:number;outline:OutlineItem[]})=>void
   onSelect:(s:PdfSelection|null)=>void
@@ -93,6 +93,17 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
       if (width && height) setBounds(b=>b.width===width && b.height===height && b.dpr===dpr ? b:{width,height,dpr})
     }
     measure()
+    const n=firstPage.current
+    const snapshot=resumeReady(props.url,n)
+    if(snapshot){
+      const {page,file,count}=snapshot
+      const {width,height}=page.getViewport({scale:1})
+      const base={width,height}
+      session.current=file
+      measured.current.set(n,base)
+      setArea({first:n,last:n,page:n})
+      setLoaded({session:file,base,count})
+    }
     const observer=new ResizeObserver(measure)
     observer.observe(host)
     window.addEventListener('resize',measure)
@@ -102,19 +113,22 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
   useEffect(()=>{
     let stopped=false
     const open=async()=>{
-      const file=resumePdf(props.url)
+      const warm=!!session.current
+      const file=session.current||resumePdf(props.url)
       session.current=file
       const doc=await file.document
       if (stopped) return
       const count=doc.numPages
       const n=asPage(firstPage.current,count)
-      const p=await file.page(n)
-      if (stopped) return
-      const {width,height}=p.getViewport({scale:1})
-      const base={width,height}
-      measured.current.set(n,base)
-      setArea({first:n,last:n,page:n})
-      setLoaded({session:file,base,count})
+      if(!warm){
+        const p=await file.page(n)
+        if (stopped) return
+        const {width,height}=p.getViewport({scale:1})
+        const base={width,height}
+        measured.current.set(n,base)
+        setArea({first:n,last:n,page:n})
+        setLoaded({session:file,base,count})
+      }
       // Prioritize the page the reader asked for. Resolving the table of
       // contents or adjacent pages concurrently can starve initial text access.
       await file.text(n).catch(()=>undefined)
@@ -378,7 +392,13 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
     onCopy={e=>{
       if (chosen) { e.preventDefault(); e.clipboardData.setData('text/plain',chosen.text) }
     }}
-    onKeyDown={e=>{ if (e.key==='Escape') clearSelection() }}
+    onKeyDown={e=>{
+      if(e.key==='Escape'&&selected.current&&!e.isDefaultPrevented()){
+        // Consume the first Escape here. A parent listener would otherwise
+        // see the just-cleared selection and navigate out of the reader.
+        e.preventDefault();e.stopPropagation();clearSelection()
+      }
+    }}
     onKeyUp={e=>{ if (e.shiftKey && e.key.startsWith('Arrow')) readRange() }}>
     {failure ? <div className="pl-status" role="alert">{failure}</div> :
      layout && loaded ? <>
@@ -386,7 +406,7 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
        <div className="pl-scroll" style={{width:layout.width,height:layout.height}}>
          {visiblePages.map(n=><PageSurface key={n} number={n} session={loaded.session} box={layout.boxes[n-1]}
            dpr={bounds.dpr} visible={n>=area.first && n<=area.last}
-           notes={groups.get(n)??NO_NOTES} selected={chosen?.page===n ? chosen.rects:undefined}
+           cue={props.cue?.page===n?props.cue.rects:undefined} notes={groups.get(n)??NO_NOTES} selected={chosen?.page===n ? chosen.rects:undefined}
            matches={found.get(n)??NO_HITS} current={active?.page===n ? active:undefined}
            hasExternal={!!props.onExternalLink} onLink={onLink} onSize={onSize} onText={onText} />)}
        </div>

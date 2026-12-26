@@ -1,16 +1,17 @@
-import {useContext,useEffect,useMemo,useState} from 'react'
+import {useContext,useEffect,useMemo,useRef,useState} from 'react'
 import {Route as RouteIcon,ArrowDownRight,ArrowRight,ArrowUpRight,BookOpen,BookOpenText,Check,ChevronRight,ChevronDown,ChevronLeft,Circle,Command,Copy,Ellipsis,Feather,FileText,FolderGit2,FolderPlus,GitBranch,Github,Highlighter,Inbox,Layers,LibraryBig,MessagesSquare,Network,NotebookPen,PanelRightOpen,PenLine,Plus,PlusCircle,Search,Settings2,SquareTerminal,StickyNote,Waypoints} from 'lucide-react'
 import {Button,Menu,WindowControls} from '../ui'
-import {copy,type Info} from '../bridge'
+import {copy,type Info,type Preferences} from '../bridge'
 import {Reading,short,citation} from '../catalog'
 import {Cover} from '../Shelf'
 import {prepareTex,prepareReader,graphScreen,deskScreen,panelScreen} from '../screens'
 import type {Paper} from '../types'
 import {useDesk,labels,age,type RecordItem} from './types'
-import {Atlas} from './Atlas'
+import {usePageIntent} from './usePageIntent'
+import {Atlas,type GuideFocus} from './Atlas'
 import './home.css'
 
-type Props={light:boolean;info:Info;hidden:boolean;inspect:(p:Paper)=>void;graph:(p:Paper)=>void;importPdf:()=>void}
+type Props={prefs:Preferences;light:boolean;info:Info;hidden:boolean;inspect:(p:Paper)=>void;graph:(p:Paper)=>void;importPdf:()=>void}
 export function LabMark(){
  return <svg className="labMark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
    <path d="M18 0C17.2 7.8 14.6 10.6 7 11.8C14.6 13 17.2 15.8 18 24C18.8 15.8 21.4 13 29 11.8C21.4 10.6 18.8 7.8 18 0Z" fill="currentColor"/>
@@ -33,6 +34,8 @@ function HandOff(){
      <div className="labSwitch">
        <button aria-pressed={tab==='all'} onClick={()=>pick('all')}>最近</button>
        <button aria-pressed={tab==='open'} onClick={()=>pick('open')}>待办 {active?.tasks||''}</button>
+       <button className="inboxJump" title={overview?.unseen?'有新回传':'查看 Codex 回传'} onPointerEnter={panelScreen.prepare}
+         onClick={()=>show({view:'arrivals'})}>回传{overview?.unseen&&<i/>}</button>
      </div>
    </div>
    <button className="labCompose" onClick={()=>show({view:'capture',seed:{kind:'question'}})}>
@@ -49,7 +52,7 @@ function HandOff(){
       <Plus/>{tab==='open'?'添加第一条待办':'记下研究素材'}</button>}
  </section>
 }
-export default function ResearchHome({light,info,hidden,inspect,graph,importPdf}:Props){
+export default function ResearchHome({prefs,light,info,hidden,inspect,graph,importPdf}:Props){
  const {active,projects,activate,overview,projectPapers:papers,navigate,open,show,write,settings}=useDesk()
  const {catalog}=useContext(Reading)
  const [choice,select]=useState(0)
@@ -85,10 +88,8 @@ export default function ResearchHome({light,info,hidden,inspect,graph,importPdf}
  const pageSize=low?3:4
  const size=Math.max(1,Math.ceil(queue.length/pageSize))
  const page=Math.min(size-1,choice)
- const artwork=useMemo(()=>{
-   const list=guide.filter(p=>p.hasPdf)
-   return list.length<4?guide:[...list.slice(0,2),...list.slice(2).filter(p=>p.venue!==list[0].venue),...list.slice(2)].filter((p,i,x)=>x.indexOf(p)===i).slice(0,4)
- },[guide])
+ const atlas=useRef<GuideFocus>(null)
+ const anticipate=usePageIntent(prefs,hidden,active?.id)
  const chooseDraft=()=>draft?write(draft.id):show({view:'newDraft'})
  const clip=(paper:Paper)=>catalog[paper.id]?.headline||catalog[paper.id]?.summary||paper.abstract||paper.title
  return <div className="labFrame">
@@ -128,15 +129,14 @@ export default function ResearchHome({light,info,hidden,inspect,graph,importPdf}
       <button onClick={()=>copy('paperlume://project/'+active.id)}><Copy/>复制项目链接</button>
      </>}</Menu></>}
    </div>
-   <div className="labStage" key={active?.id||'empty'}>
-     <Atlas style={active?.style||'orbit'} light={light} papers={artwork} pick={inspect} hidden={hidden}/>
+   <Atlas anticipate={anticipate} ref={atlas} key={active?.id||"empty"} light={light} papers={guide} pick={inspect} graph={graph} hidden={hidden}>
      <div className="labLead">
       <div className="labKicker"><i/>{active?'RESEARCH  /  '+digits(idx+1):'PAPERLUME'}</div>
       <h1 title={active?.title} className={(active?.title.length||0)>16?'long':(active?.title.match(/[\u3400-\u9fff]/)?'cjk':'')}>{active?.title||'科研工作台'}</h1>
       <p>{active?.focus||(!active?'从一个问题开始，把论文、证据和手稿放在一起。':'为这个项目写下你想解决的问题。')}</p>
       <div className="labActions">
        {active?<>
-        <button className="labMainBtn" onPointerEnter={prepareReader} onClick={()=>pending?open(pending):show({view:'papers'})}>
+        <button className="labMainBtn" onPointerEnter={e=>anticipate(e,pending)} onClick={()=>pending?open(pending):show({view:'papers'})}>
          <BookOpen/>{pending?(pending.openedAt?'继续阅读':'开始阅读'):'选择论文'}{pending&&<b>{short(pending,catalog)}</b>}<ArrowRight/>
         </button>
         <button className="labSecondBtn" onPointerEnter={deskScreen.prepare} onClick={chooseDraft}><Feather/>{draft?'接着写':'新建稿件'}</button>
@@ -150,8 +150,7 @@ export default function ResearchHome({light,info,hidden,inspect,graph,importPdf}
        </>}
       </div>
      </div>
-     {active&&<button className="labMap" onClick={()=>pending?graph(pending):navigate('relations')}><Waypoints/>文献关系<ArrowUpRight/></button>}
-   </div>
+   </Atlas>
    {active?<div className="labColumns">
      <section className="labReading">
         <div className="labHeading">
@@ -163,8 +162,8 @@ export default function ResearchHome({light,info,hidden,inspect,graph,importPdf}
         </div>
         <div className="labList" key={readingTab}>
         {queue.slice(page*pageSize,page*pageSize+pageSize).map((p,i)=>
-         <article className="labPaper" key={p.id} onPointerEnter={()=>{if(p.hasPdf)prepareReader()}}>
-           <button className="labPaperMain" onClick={()=>p.hasPdf?open(p):inspect(p)} title={p.title}>
+         <article className="labPaper" key={p.id} onPointerEnter={()=>atlas.current?.follow(p.id)} onFocus={()=>atlas.current?.follow(p.id,true)}>
+           <button className="labPaperMain" onPointerEnter={e=>anticipate(e,p)} onClick={()=>p.hasPdf?open(p):inspect(p)} title={p.title}>
              <Cover paper={p} index={i}/>
              <span className="labAbs"><span><b>{short(p,catalog)}</b><small>{citation(p)}</small></span>
               <em>{clip(p)}</em></span>

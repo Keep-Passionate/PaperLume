@@ -6,7 +6,7 @@ import {call} from '../bridge'
 export type ProjectStyle='orbit'|'ridge'|'prism'|'tide'
 export interface Project {
   id:string;title:string;focus:string;style:ProjectStyle
-  repo:string;branch:string;prefix:string;head:string;synced:string;files:number
+  repo:string;branch:string;prefix:string;head:string;previousHead?:string;synced:string;files:number
   papers:number;drafts:number;notes:number;tasks:number
 }
 export type ItemKind='note'|'task'|'decision'|'evidence'|'quote'|'question'|'answer'|'proposal'
@@ -30,11 +30,12 @@ export type Checkpoint={paper:string;page:number;heading:string;question:string}
 export type Stop=Checkpoint&{position:number;available:boolean;completed:string;link:string}
 export type Trail={route:TrailHead;steps:Stop[]}
 export type Study={trail:Trail;position:number}
-export type Overview={project:Project;papers:string[];trails?:TrailHead[];drafts:DraftCard[];records:RecordItem[];pending:RecordItem[]}
+export type Overview={unseen?:boolean;project:Project;papers:string[];trails?:TrailHead[];drafts:DraftCard[];records:RecordItem[];pending:RecordItem[]}
 export type DraftTarget={id:string;section?:string;latex?:boolean}
 export type RecordScope={paper?:string;draft?:string;section?:string;label:string}
 export type RecordFilter='all'|'open'|'archived'|'codex'|'evidence'|'note'|'proposal'
 export type Panel=
+  | {view:'arrivals'}
   | {view:'trails';archived?:boolean}
   | {view:'trail';id:string}
   | {view:'plan';from?:Trail;first?:Partial<Checkpoint>}
@@ -48,7 +49,7 @@ export type Panel=
   | {view:'project';create?:boolean}
 export type DeskState={
   projects:Project[];active?:Project;overview?:Overview;projectPapers:Paper[]
-  pending?:DraftTarget;consume:(d:DraftTarget)=>void;revision:number;panel?:Panel
+  pending?:DraftTarget;consume:(d:DraftTarget)=>void;revision:number;acknowledge:(seq:number,through?:boolean)=>Promise<void>
   show:(panel?:Panel)=>void;refresh:()=>Promise<void>;activate:(slug:string)=>Promise<void>
   write:(id?:string,section?:string,latex?:boolean)=>void;clip:(item:Material,target:string)=>void
   navigate:(place:string)=>void;open:(paper:Paper,page?:number,study?:Study,restore?:ReviewPanel)=>void;trailChange?:Trail;refreshTrails:(result?:Trail)=>void;settings:()=>void

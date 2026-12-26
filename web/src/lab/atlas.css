@@ -1,0 +1,104 @@
+.labStage .labMap{display:flex;gap:7px;padding:0}
+.labMap button{height:30px;border-radius:7px;padding:0 7px;color:var(--sub);gap:6px}
+.labMap button[aria-pressed=true]{color:var(--lab-color)}
+.labMap .mapTour:hover svg{transform:rotate(10deg)}
+.skyLinks{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.skyLinks g{stroke:var(--lab-color);opacity:.83;transition:opacity .24s}
+.skyLinks g.compare{stroke:var(--lab-ink);opacity:.62}
+.skyLinks g.dim{opacity:.2}
+.skyLinks g.lit{opacity:1}
+.skyLinks .inkLine{stroke-width:1.1}
+.skyLinks .compare .inkLine{stroke-dasharray:3 4}
+.skyLinks .lit .inkLine{stroke-width:1.55}
+.skyLinks .skyBeam{stroke-width:2.25;stroke-dasharray:5 95;stroke:var(--solid);animation:skyRun 1.95s linear infinite}
+.skyLinks .skyBase{stroke-width:4px;stroke:var(--bg);opacity:.47}
+.skyPath g{stroke:var(--lab-ink);opacity:.74}
+.skyPath g:not(.lit,.passed) .inkLine{stroke-dasharray:2 4}
+.skyPath .lit,.skyPath .passed{stroke:var(--lab-color)}
+@keyframes skyRun{to{stroke-dashoffset:-100}}
+.labFrame .mapPin.pin0 span{color:var(--text);border-color:color-mix(in srgb,var(--lab-color),transparent 46%)}
+.labFrame .mapPin.pin0:hover span,.labFrame .mapPin.pin0:focus-visible span{color:var(--on-solid)}
+.labFrame .mapPin:not(.linked) i::before{box-shadow:none;background:var(--sub)}
+.labFrame .mapPin:not(.linked) i{border-color:var(--sub)}
+.mapPin.pin2{max-width:20.5%}
+.mapPin em{
+ font-size:12px;line-height:1.5;font-style:normal;position:absolute;top:calc(100% + 5px);left:-5px;
+ text-align:left;width:max-content;max-width:16vw;overflow:hidden;text-overflow:ellipsis;
+ white-space:nowrap;background:var(--bg);box-shadow:0 5px 18px var(--shade);border:1px solid var(--line);
+ border-radius:6px;padding:6px 9px;color:var(--sub);pointer-events:none;animation:labRise .12s var(--rise) both
+}
+.mapPin em{color:var(--lab-color);padding:3px 7px;font-family:var(--sans,system-ui)}
+.mapPin em.compare{color:var(--lab-ink)}
+.mapPin.pin0 em,.mapPin.pin2 em,.mapPin.pin3 em{left:auto;right:0}
+.mapPin.pin3 em{bottom:calc(100% + 5px);top:auto}
+.labFrame .mapPin:is(:hover,:focus-visible){z-index:5}
+.labFrame .labStage.browsing .plate[data-ready]{opacity:.63}
+.labFrame .labStage.browsing .plate{transition:opacity .36s}
+.onTrail.ridge .plate[data-ready]{animation-name:labDrift}
+.skyStop{
+ --pin:clamp(26px,2.15vw,34px);position:absolute;z-index:2;transform:translate(-50%,-50%);width:var(--pin);height:var(--pin);
+ animation:labPin .24s var(--rise) both;animation-delay:calc(.025s * var(--seq));font:12px/1.25 var(--numeric)
+}
+.skyStop i{height:100%;width:100%;border:1.5px solid var(--lab-ink);border-radius:100%;background:var(--bg);color:var(--text);
+ display:grid;place-items:center;font-style:normal;box-shadow:0 0 0 3px color-mix(in srgb,var(--bg) 75%,transparent);
+ transition:transform .24s var(--rise),color var(--fast),background var(--fast)}
+.skyStop span{display:flex;gap:6px;align-items:baseline;position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);
+ width:max-content;max-width:10vw;white-space:nowrap;border-radius:6px;padding:4px 7px;
+ color:var(--sub);background:color-mix(in srgb,var(--bg),transparent 9%);border:1px solid var(--line);transition:color var(--fast)}
+.skyStop b{font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.skyStop small{color:var(--lab-gray);font-size:11px}
+.orbit .skyStop:is(.s0,.s1,.s2,.s3) span,.ridge .skyStop:is(.s1,.s3,.s4) span{top:auto;bottom:calc(100% + 6px)}
+.skyStop:is(:hover,:focus-visible) i{transform:scale(1.13)}
+.skyStop.done svg{width:15px;height:15px;color:var(--lab-color)}
+.skyStop.missing i{border-style:dashed}
+.skyStop[aria-pressed=true] i{color:var(--bg);background:var(--lab-color);border-color:var(--lab-color);transform:scale(1.14)}
+.skyStop[aria-pressed=true] i svg{color:var(--bg)}
+.skyStop[aria-pressed=true]::before{content:"";position:absolute;inset:-6px;border-radius:50%;border:1px solid var(--lab-color);animation:skyWave 2.7s ease-out infinite;opacity:.44;pointer-events:none}
+@keyframes skyWave{from{opacity:.65;transform:scale(.85)}85%,to{opacity:0;transform:scale(1.46)}}
+.skyStop:is(:hover,:focus-visible,[aria-pressed=true]) span{color:var(--text);border-color:var(--lab-color)}
+.labStage .skyGuide{width:45%;max-width:45%;min-width:0}
+.guideBack,.guidePrevNext{display:flex;align-items:center}
+.guideBack{color:var(--muted);gap:10px;font-size:13px;white-space:nowrap}
+.guideBack span{width:1px;height:13px;background:var(--line);margin-inline:2px}
+.guideBack svg{width:15px;height:15px}
+.guideBack button{height:25px;gap:5px}
+.guideBack button:hover{color:var(--text)}
+.guideBack code{font:12px/1 var(--numeric);color:var(--lab-color)}
+.guideCopy{animation:labRise .2s var(--rise) both}
+.labStage .guideCopy h1{font-size:clamp(49px,min(5.1vw,7.6vh),84px);letter-spacing:-.04em;line-height:1.13;margin:10px 0 12px}
+.guideCopy h3{font-size:clamp(17px,1.38vw,22px);font-weight:570;line-height:1.55;max-width:100%;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;letter-spacing:.025em}
+.labStage .guideCopy p{margin:5px 0 0;max-width:100%;font-size:clamp(14px,1.065vw,18px);line-height:1.65;letter-spacing:0;min-height:3.3em}
+.skyGuide .labActions{margin-top:clamp(14px,2.35vh,26px);gap:17px}
+.guidePrevNext{border:1px solid var(--line);border-radius:10px;padding:3px}
+.guidePrevNext button{width:37px;height:33px;color:var(--sub)}
+.guidePrevNext svg{width:17px;height:17px}
+.guidePrevNext button:hover{background:var(--hover);color:var(--text)}
+@media(max-width:1190px){
+ .skyStop span{font-size:11px;padding:4px 5px;gap:4px;max-width:11.5vw}
+ .labFrame .mapPin.pin2{transform:translate(calc(-100% + 8px),-50%);flex-direction:row-reverse}
+ .labFrame .mapPin.pin0{max-width:24%}
+}
+@media(max-height:810px){
+ .labStage .guideCopy h1{font-size:44px;margin:5px 0}
+ .guideCopy h3{font-size:17px}
+ .labStage .guideCopy p{margin-top:3px;line-height:1.5;min-height:3em;font-size:14px}
+ .skyGuide .labActions{margin-top:12px}
+ .guidePrevNext button{height:28px}
+ .skyStop{--pin:26px}
+}
+@media(max-height:704px){
+ .labStage .guideCopy h1{font-size:35px;margin:3px 0}
+ .guideBack{font-size:12px}
+ .guideBack button{height:20px}
+ .guideCopy h3{font-size:15px}
+ .labStage .guideCopy p{font-size:13px;margin-top:2px}
+ .skyGuide .labActions{margin-top:9px}
+ .guidePrevNext button{height:25px;width:32px}
+ .skyStop{--pin:24px;font-size:11px}
+ .skyStop span{padding-block:3px}
+ .orbit .skyStop.s4 span,.ridge .skyStop.s5 span{top:auto;bottom:calc(100% + 6px)}
+ .labStage .labMap{gap:2px}
+ .labMap button{height:25px;font-size:11px;padding:0 5px}
+ .labMap svg{width:13px;height:13px}
+}
+@media(prefers-reduced-motion:reduce){.labStage *,.labStage *::before{animation:none!important;transition:none!important}}

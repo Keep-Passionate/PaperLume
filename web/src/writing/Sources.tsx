@@ -12,15 +12,20 @@ export function sourceUrl(tree:Tree,path:string,from:number,to:number){
  if(!tree.repo||tree.local)return undefined
  return 'https://github.com/'+tree.repo+'/blob/'+tree.commit+'/'+path.split('/').map(encodeURIComponent).join('/')+'#L'+from+(to===from?'':'-L'+to)
 }
-export function ExtractDialog({tree,file,add,close,workspace=false}:{tree:Tree;file:Preview;add:Pick;close:()=>void;workspace?:boolean}){
- const lines=file.text.split('\n'),[from,setFrom]=useState(1),[to,setTo]=useState(1),[needle,search]=useState('')
- const [offset,page]=useState(0)
+export function ExtractDialog({tree,file,add,close,workspace=false,initial=1}:{tree:Tree;file:Preview;add:Pick;close:()=>void;workspace?:boolean;initial?:number}){
+ const lines=file.text.split('\n'),[from,setFrom]=useState(initial),[to,setTo]=useState(initial),[needle,search]=useState('')
  const total=lines.length,chunk=160
+ const [offset,page]=useState(()=>Math.floor((initial-1)/chunk)*chunk)
  const highlight=from>0&&to>=from&&to<=total
  const selection=highlight?lines.slice(from-1,to).join('\n'):''
  const invalid=!selection.trim()||selection.length>3200||/\[已隐藏可能含凭据的行\]|\[此行过长，已省略\]/.test(selection)
  const link=sourceUrl(tree,file.path,from,to)
  const go=(i:number)=>{page(Math.floor((i-1)/chunk)*chunk);requestAnimationFrame(()=>document.getElementById('gitln'+i)?.scrollIntoView({block:'center'}))}
+ useEffect(()=>{
+   if(initial<=1)return
+   const frame=requestAnimationFrame(()=>document.getElementById('gitln'+initial)?.scrollIntoView({block:'center'}))
+   return ()=>cancelAnimationFrame(frame)
+ },[initial])
  function searchNext(){
   if(!needle.trim())return
   const includes=(v:string)=>v.toLocaleLowerCase().includes(needle.trim().toLocaleLowerCase())

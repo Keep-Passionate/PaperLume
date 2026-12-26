@@ -52,6 +52,7 @@ export class PdfSession {
   readonly task:PDFDocumentLoadingTask
   readonly document:Promise<PDFDocumentProxy>
   private textCache=new Map<number,Promise<PageText>>()
+  private readyPages=new Map<number,{page:PDFPageProxy;index:PageText;count:number}>()
   private frames=new Map<string,HTMLCanvasElement>()
   private pixels=0
   private searchToken=0
@@ -87,12 +88,24 @@ export class PdfSession {
     return doc.getPage(asPage(n,doc.numPages))
   }
 
+  ready(n:number){return this.stopped?undefined:this.readyPages.get(n)}
+
+  private forgetText(n:number){this.textCache.delete(n);this.readyPages.delete(n)}
+
   text(n:number):Promise<PageText> {
     let lookup=this.textCache.get(n)
     if (lookup) this.textCache.delete(n)
-    else lookup=this.page(n).then(async page=>pageText(await page.getTextContent(),page.getViewport({scale:1})))
+    else lookup=this.page(n).then(async page=>{
+      const index=pageText(await page.getTextContent(),page.getViewport({scale:1}))
+      const doc=await this.document
+      // Make the already decoded sheet available in the first layout pass.
+      // Its lifetime and eviction policy follow the existing text cache.
+      if(!this.stopped&&this.textCache.get(n)===lookup&&n===page.pageNumber)
+         this.readyPages.set(n,{page,index,count:doc.numPages})
+      return index
+    })
     this.textCache.set(n,lookup)
-    if (this.textCache.size>16) this.textCache.delete(this.textCache.keys().next().value!)
+    if (this.textCache.size>16) this.forgetText(this.textCache.keys().next().value!)
     return lookup
   }
 
@@ -206,7 +219,7 @@ export class PdfSession {
     while(this.pixels>4_000_000&&this.frames.size){
       this.takeFrame(this.frames.keys().next().value!)!.width=0
     }
-    for(const n of this.textCache.keys())if(n!==page)this.textCache.delete(n)
+    for(const n of this.textCache.keys())if(n!==page)this.forgetText(n)
     return true
   }
 
@@ -214,6 +227,7 @@ export class PdfSession {
     if (this.stopped) return
     this.stopped=true
     this.textCache.clear()
+    this.readyPages.clear()
     for (const canvas of this.frames.values()) canvas.width=0
     this.frames.clear()
     // Let in-flight worker messages finish before terminating their document
@@ -301,6 +315,14 @@ export function beginPdf(url:string,page:number) {
     opening={url,file,timer:window.setTimeout(clearOpening,4000)}
     void file.text(page).catch(()=>{})
   }catch{ /* the regular reader reports startup errors */ }
+}
+// A cold open must never wait inside a layout effect. Reclaim an existing
+// session only if its requested page is already fully decoded.
+export function resumeReady(url:string,page:number){
+  const current=opening?.url===url?opening.file:recentFiles.get(url)?.file
+  const sheet=current?.ready(page)
+  if(!sheet)return
+  return {file:resumePdf(url),...sheet}
 }
 export function resumePdf(url:string){
   if(opening?.url===url){

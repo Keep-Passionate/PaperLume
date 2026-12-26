@@ -6,6 +6,7 @@ import {ExtractDialog,type Preview,type Tree} from '../writing/Sources'
 import type {Material} from '../writing/document'
 import '../writing/writing.css'
 import {Sheet,Finder,Busy,Blank,useAction} from './Sheet'
+import {SnapshotDiff,type SnapshotPair,type Changes} from './SnapshotDiff'
 import {useDesk,lab,age,ticket,type Project} from './types'
 
 export function RepositoryConnect(){
@@ -46,21 +47,27 @@ export function RepositoryConnect(){
  </Sheet>
 }
 const cache=new Map<string,Tree>()
+const treeKey=(p:Project)=>[p.id,p.repo,p.branch,p.head].join(' ')
 export function RepoBrowser(){
  const {active:project,refresh,show}=useDesk()
  const p=project!
- const [tree,view]=useState<Tree|undefined>(()=>cache.get(p.head))
+ const [tree,view]=useState<Tree|undefined>(()=>cache.get(treeKey(p)))
  const [scope,narrow]=useState(!!p.prefix),[q,query]=useState(''),[limit,more]=useState(72)
- const [file,open]=useState<Preview>(),[loading,wait]=useState('')
+ const [file,open]=useState<{data:Preview;line:number}>(),[loading,wait]=useState('')
+ const [changes,track]=useState<Changes>(),[pair,compare]=useState<SnapshotPair>()
+ const filtered=changes&&changes.head===p.head&&changes.previous===p.previousHead?changes:undefined
+ const delta=useMemo(()=>new Map(filtered?.entries.map(x=>[x.path,x.status])),[filtered])
  const {busy,run,error}=useAction()
  const job=useRef<{cancel:()=>Promise<unknown>}>(undefined)
  const key=useDeferredValue(q.trim().toLowerCase())
- const rows=useMemo(()=>tree?.paths.filter(path=>(!scope||path.startsWith(p.prefix))&&(!key||path.toLowerCase().includes(key)))||[],[tree,p.prefix,scope,key])
- useEffect(()=>{more(72)},[key,scope])
+ const rows=useMemo(()=>(filtered?[...delta.keys()]:tree?.paths||[]).filter(path=>
+    (!scope||path.startsWith(p.prefix))&&(!key||path.toLowerCase().includes(key))),[tree,p.prefix,scope,key,delta,filtered])
+ useEffect(()=>{more(72)},[key,scope,filtered])
  function browse(update=false){
    void run(async()=>{
     try{
       if(update){
+        track(undefined)
         wait('sync')
         const s=start<Project>('projectRepository',{project:p.id,repo:p.repo,branch:p.branch,prefix:p.prefix})
         job.current=s
@@ -73,7 +80,7 @@ export function RepoBrowser(){
       job.current=t
       const res=await t.promise
       if(cache.size>=4)cache.delete(cache.keys().next().value!)
-      cache.set(res.tree.commit,res.tree)
+      cache.set(treeKey(res.project),res.tree)
       view(res.tree)
     }finally{wait('');job.current=undefined}
    })
@@ -82,13 +89,37 @@ export function RepoBrowser(){
    if(!tree||tree.commit!==p.head)browse()
    return ()=>{void job.current?.cancel()}
  },[])
+ function difference(){
+   if(filtered){track(undefined);return}
+   void run(async()=>{
+     try{
+       wait('diff')
+       const op=start<Changes>('projectChanges',{project:p.id,head:p.head})
+       job.current=op
+       track(await op.promise)
+     }finally{wait('');job.current=undefined}
+   })
+ }
  function preview(path:string){
   if(!tree)return
   void run(async()=>{
    wait(path)
-   const op=start<Preview>('sourceFile',{commit:tree.commit,path})
-   job.current=op
-   try{open(await op.promise)}finally{wait('');job.current=undefined}
+   const kind=delta.get(path)
+   const read=(commit:string)=>{
+      const op=start<Preview>('projectFile',{project:p.id,head:tree.commit,commit,path})
+      job.current=op
+      return op.promise
+   }
+   try{
+     if(kind==='modified'&&filtered){
+       const after=await read(tree.commit)
+       const before=await read(filtered.previous)
+       compare({before,after})
+     }else{
+       const data=await read(kind==='removed'&&filtered?filtered.previous:tree.commit)
+       open({data,line:1})
+     }
+   }finally{wait('');job.current=undefined}
   })
  }
  function save(m:Material){
@@ -116,23 +147,32 @@ export function RepoBrowser(){
    <Finder value={q} onChange={query} label="按文件名或路径搜索"/>
    <div className="labInline labPath">
     {p.prefix&&<button aria-pressed={scope} className="labOption" title="在优先目录和整个仓库之间切换" onClick={()=>narrow(!scope)}><FolderGit2/>{scope?p.prefix:'整个仓库'}<ChevronRight/></button>}
-    <div className="space"/><small>{rows.length.toLocaleString()} 个可用文件</small>
+    <div className="space"/>
+    {p.previousHead&&<button className="snapPick" disabled={busy} onClick={difference} aria-pressed={!!filtered}
+       title="仅在本地对比两次文件清单，点开已修改文件时才读取两版内容">
+       {loading==='diff'?<Loader2 className="spin"/>:<GitCommitHorizontal/>}只看变化</button>}
+    <small>{rows.length.toLocaleString()} 个文件</small>
    </div>
    {error}
-   {tree?.truncated&&<p className="labHint">目录较大，这里只列出部分可读文件。</p>}
+   {filtered&&<div className="labInline snapRevision">{filtered.previous.slice(0,8)}<ArrowRight/>{filtered.head.slice(0,8)}<small>点开修改项时读取两个版本</small></div>}
+   {filtered?.truncated&&<p className="labHint">一侧清单不完整，只显示可以证实的增删和修改。</p>}
+   {!filtered&&tree?.truncated&&<p className="labHint">目录较大，这里只列出部分可读文件。</p>}
    {loading==='sync'&&<p className="labHint"><Loader2 className="spin"/>正在从远端更新目录。现有提交会保留到更新成功。</p>}
-   {!tree&&busy?<Busy/>:!rows.length?<Blank>没有匹配的文本文件</Blank>:<div className="labRows gitRows">
+   {!tree&&busy?<Busy/>:!rows.length?<Blank>{filtered&&!key?'两次同步间没有发现可确认的文件变化。':'没有匹配的文本文件'}</Blank>:<div className="labRows gitRows">
     {rows.slice(0,limit).map(path=>{
       const text=scope?path.slice(p.prefix.length):path
       const k=text.lastIndexOf('/')
+      const state=delta.get(path)
       return <button className="labRow" key={path} onClick={()=>preview(path)} title={path} disabled={busy&&path!==loading}>
        {/\.(md|tex|rst|bib)$/i.test(path)?<FileText/>:<FileCode2/>}
        <span><b>{text.slice(k+1)}</b>{k>=0&&<small>{text.slice(0,k)}</small>}</span>
+       {state&&<strong className={'changeFlag '+state}>{{modified:'修改',added:'新增',removed:'移除'}[state]}</strong>}
        {loading===path?<Loader2 className="spin"/>:<ChevronRight/>}
       </button>
     })}
     {limit<rows.length&&<button className="labMore" onClick={()=>more(limit+100)}>再显示 100 项</button>}
    </div>}
-   {file&&tree&&<ExtractDialog workspace tree={tree} file={file} close={()=>open(undefined)} add={save}/>}
+   {pair&&!file&&<SnapshotDiff pair={pair} close={()=>compare(undefined)} pick={(data,line)=>open({data,line})}/>}
+   {file&&tree&&<ExtractDialog workspace tree={{...tree,commit:file.data.commit}} file={file.data} initial={file.line} close={()=>open(undefined)} add={save}/>}
  </Sheet>
 }

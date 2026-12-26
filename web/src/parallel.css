@@ -1,0 +1,40 @@
+.reader .tools .translateExtra{justify-content:space-between;gap:4px;flex-wrap:wrap}
+.reader .tools .translateExtra button{height:28px;white-space:nowrap;gap:5px}
+.reader .tools .translateExtra button+button:before{display:none}
+.reader .tools .translateExtra .cacheFollow{padding-inline:6px;border-radius:6px}
+.reader .tools .translateExtra .cacheFollow[aria-pressed=true]{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.cacheFollow[aria-pressed=true] svg{color:currentColor}
+.tools .alignMode{padding:4px 6px;gap:5px;font-size:12px}
+.tools .alignMode:hover{background:var(--hover)}
+.duo{margin:10px 0 18px}
+.reader .tools .duoHelp{font-size:12.5px;line-height:1.8;color:var(--sub);margin:11px 0 5px}
+.duo article{position:relative;padding:11px 0 17px;border-bottom:1px solid var(--hair);scroll-margin:21px;isolation:isolate;content-visibility:auto;contain-intrinsic-size:auto 225px}
+.duo article::before{content:"";position:absolute;inset:5px 0;border-radius:7px;opacity:0;pointer-events:none;z-index:-1;background:color-mix(in srgb,var(--accent) 7%,transparent);transition:opacity .21s}
+.duo article.aligned::before{opacity:1}
+.duo header{display:flex;align-items:center;gap:3px;margin-bottom:5px}
+.duo header button:first-child{color:var(--r-quiet);font:11.5px/1.5 var(--numeric);padding:5px 6px;gap:8px;letter-spacing:.025em}
+.duo article.aligned header button:first-child,.duo header button:first-child:hover{color:var(--accent);background:var(--soft)}
+.duo header button svg{width:15px;height:15px}
+.duo header button.icon{width:27px;height:27px}
+.duo article p{user-select:text;cursor:text;white-space:pre-wrap;overflow-wrap:anywhere;padding-inline:5px}
+.duo article .duoOriginal{font:15px/1.66 Georgia,"Times New Roman",var(--editorial);color:var(--sub);margin:1px 0 7px}
+.duo article .duoOutput{font-size:15.5px;line-height:1.91;color:var(--text);letter-spacing:.012em;margin:0}
+@container reader-tools (max-width:334px){
+ .reader .tools .translateExtra button{font-size:12px}
+ .reader .tools .translateExtra button svg{width:14px;height:14px}
+ .reader .tools .translateExtra .cacheFollow svg{display:none}
+ .reader .tools .partTitle .alignMode svg{display:none}
+}
+
+.duoFragments{margin:7px 0;border-radius:8px;background:color-mix(in srgb,var(--accent) 3.5%,transparent);border:1px solid var(--hair)}
+.duoFragments summary{display:flex;cursor:pointer;align-items:center;gap:8px;font-size:12.5px;padding:10px;color:var(--sub)}
+.duoFragments summary:focus-visible,.duoFragments summary:hover{color:var(--text);background:var(--soft);border-radius:7px}
+.duoFragments summary b{font-weight:500;flex-shrink:0;color:var(--accent)}
+.duoFragments summary svg{width:14px;height:14px;flex-shrink:0;transition:transform .15s}
+.duoFragments[open] summary svg{transform:rotate(90deg)}
+.duoFragments summary span{min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;color:var(--r-quiet)}
+.duoFragments article{padding:6px;contain-intrinsic-size:auto 105px;display:grid;grid-template-columns:1fr 1.25fr;align-items:baseline;gap:0 6px}
+.duoFragments article:last-child{border-bottom:0}
+.duoFragments article header{grid-column:1/-1;margin:0}
+.duoFragments article p.duoOriginal,.duoFragments article p.duoOutput{font-size:14px;line-height:1.62}
+@media (prefers-reduced-motion:reduce){.duoFragments summary svg{transition:none}}

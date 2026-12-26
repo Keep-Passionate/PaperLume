@@ -9,6 +9,7 @@ import {Blank,Busy,Finder,Sheet} from './Sheet'
 import {ImportManuscript} from '../tex/ImportManuscript'
 import {ProjectForm,Projects,Membership,Papers,Drafts,NewDraft} from './Projects'
 import {Capture,RecordList,RecordView,ToDraft,commandFor} from './Records'
+import {Arrivals} from './Arrivals'
 import {RepositoryConnect,RepoBrowser} from './Repository'
 import {Plan,Trails,TrailView} from './Trails'
 import './panels.css'
@@ -35,6 +36,7 @@ function SearchPanel({papers}:{papers:Paper[]}){
  ]
  if(active)places.unshift(
    {label:'交给 Codex',meta:'新增研究任务',icon:MessagesSquare,action:()=>show({view:'capture',seed:{kind:'question'}})},
+   {label:'Codex 回传',meta:overview?.unseen?'有新回传':'查看本项目联动记录',icon:MessagesSquare,action:()=>show({view:'arrivals'})},
    {label:'保存素材',meta:active.title,icon:StickyNote,action:()=>show({view:'capture'})},
    {label:'GitHub 资料',meta:active.repo||'连接仓库',icon:Github,action:()=>show({view:'git'})}
  )
@@ -117,6 +119,7 @@ export default function Panels({panel,papers}:PanelProps){
  }
  if(!active)return <ProjectForm create/>
  switch(panel.view){
+   case 'arrivals':return <Arrivals key={active.id}/>
    case 'trails':return <Trails key={String(panel.archived)} archived={panel.archived}/>
    case 'trail':return <TrailView key={panel.id} id={panel.id} papers={papers}/>
    case 'plan':return <Plan from={panel.from} first={panel.first}/>

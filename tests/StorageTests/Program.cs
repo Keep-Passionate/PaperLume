@@ -213,6 +213,12 @@ internal sealed class Integration(string root)
             store.Remember("sample", Json(new {paperId=id,page=2,text="example",model="offline",target="中文"}));
             store.PutTranslation("sample","示例");
             Check(Call("translationHistory",new {paperId=id}).GetArrayLength()==2,"cache update preserves shared history");
+            Check(store.CachedPage(id,1,"sample")==null,"excerpt cache is not a whole page");
+            store.Remember("sample",Json(new {paperId=id,page=1,text="example",model="offline",target="中文",kind="page"}));
+            store.Remember("sample",Json(new {paperId=id,page=1,text="example",model="offline",target="中文"}));
+            Check(store.CachedPage(id,1,"sample")==store.GetTranslation("sample")&&store.CachedPage(id,1,"sample")!=null,"whole page cache survives reusing quote");
+            Check(store.CachedPage(id,2,"sample")==null&&store.CachedPage(id,1,"other")==null,"page or glossary mismatch");
+            Check(store.CachedPage("other",1,"sample")==null,"page cache is scoped to one paper");
             var png=Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAE0lEQVR4nGNglXOEI4ao/EI4AgA9KgZ5fipyjAAAAABJRU5ErkJggg==");
             string figure=Figures.Store(dir,png);
             File.WriteAllBytes(Path.Combine(dir,"figures","ignore.png"),png);

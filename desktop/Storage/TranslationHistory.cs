@@ -23,10 +23,17 @@ public sealed partial class LibraryStore
           INSERT INTO translation_history(paperId,cacheKey,page,source,target,model,kind,createdAt,effort)
           SELECT @0,@1,@2,@3,@4,@5,@6,@7,@8
           WHERE EXISTS(SELECT 1 FROM papers WHERE id=@0) AND EXISTS(SELECT 1 FROM translations WHERE key=@1)
-          ON CONFLICT (paperId,cacheKey,page) DO UPDATE SET createdAt=excluded.createdAt, effort=excluded.effort
+          ON CONFLICT (paperId,cacheKey,page) DO UPDATE SET createdAt=excluded.createdAt, effort=excluded.effort,
+             kind=CASE WHEN excluded.kind='page' THEN 'page' ELSE translation_history.kind END
           """,id,key,page,Str(args,"text",18000),Str(args,"target",64),Str(args,"model",120),
              Str(args,"kind",20)=="page"?"page":"excerpt",Now(),effort));
     }
+    internal string? CachedPage(string paper,int page,string key)=>Read(s=>s.Text("""
+        SELECT t.text FROM translation_history h JOIN translations t ON h.cacheKey=t.key
+          JOIN papers p ON p.id=h.paperId AND p.deletedAt=''
+          WHERE h.paperId=@0 AND h.page=@1 AND h.cacheKey=@2 AND h.kind='page'
+        """,paper,page,key));
+
     private object History(JsonElement args)
     {
         var id=Id(args,"paperId");

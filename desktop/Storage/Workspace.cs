@@ -20,6 +20,10 @@ public sealed partial class LibraryStore
           repo TEXT NOT NULL DEFAULT '', branch TEXT NOT NULL DEFAULT '', prefix TEXT NOT NULL DEFAULT '',
           head TEXT NOT NULL DEFAULT '', synced TEXT NOT NULL DEFAULT '', files INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS lab_git_base (
+          project TEXT PRIMARY KEY REFERENCES lab_projects(slug),
+          previous TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS lab_papers (
           project TEXT NOT NULL REFERENCES lab_projects(slug),
           paper TEXT NOT NULL REFERENCES papers(id) ON DELETE CASCADE,
@@ -27,6 +31,10 @@ public sealed partial class LibraryStore
           PRIMARY KEY(project,paper)
         );
         CREATE INDEX IF NOT EXISTS lab_paper_project ON lab_papers(paper);
+        CREATE TABLE IF NOT EXISTS lab_bookmarks (
+          project TEXT NOT NULL, paper TEXT NOT NULL, page INTEGER NOT NULL, opened TEXT NOT NULL,
+          PRIMARY KEY(project,paper), FOREIGN KEY(project,paper) REFERENCES lab_papers(project,paper) ON DELETE CASCADE
+        );
         CREATE TABLE IF NOT EXISTS lab_drafts (
           project TEXT NOT NULL REFERENCES lab_projects(slug),
           draft TEXT PRIMARY KEY REFERENCES writing_drafts(id) ON DELETE CASCADE,
@@ -94,27 +102,35 @@ public sealed partial class LibraryStore
     }
 
     internal sealed record ProjectInfo(string Id,string Title,string Focus,string Style,string Repo,
-        string Branch,string Prefix,string Head,string Synced,int Files,int Papers,int Drafts,int Tasks,int Notes);
+        string Branch,string Prefix,string Head,string Synced,int Files,int Papers,int Drafts,int Tasks,int Notes,string PreviousHead);
     static List<ProjectInfo> Projects(Session s,bool external=false) => s.List("""
         SELECT slug,title,focus,style,repo,branch,prefix,head,synced,files,
          (SELECT COUNT(*) FROM lab_papers l JOIN papers p ON p.id=l.paper WHERE project=slug AND p.deletedAt=''),
          (SELECT COUNT(*) FROM lab_drafts l JOIN writing_drafts d ON d.id=l.draft WHERE project=slug AND d.archived=0),
          (SELECT COUNT(*) FROM lab_records WHERE project=slug AND (@0=0 OR local_only=0) AND state='open' AND kind IN ('task','question')),
-         (SELECT COUNT(*) FROM lab_records WHERE project=slug AND (@0=0 OR local_only=0) AND state<>'archived' AND kind NOT IN ('task','question'))
+         (SELECT COUNT(*) FROM lab_records WHERE project=slug AND (@0=0 OR local_only=0) AND state<>'archived' AND kind NOT IN ('task','question')),
+         CASE WHEN @0=0 THEN COALESCE((SELECT previous FROM lab_git_base WHERE project=slug),'') ELSE '' END
         FROM lab_projects ORDER BY rowid
         """,r=>new ProjectInfo(r.GetString(0),r.GetString(1),r.GetString(2),r.GetString(3),r.GetString(4),
             r.GetString(5),r.GetString(6),r.GetString(7),r.GetString(8),r.GetInt32(9),
-            r.GetInt32(10),r.GetInt32(11),r.GetInt32(12),r.GetInt32(13)),external);
+            r.GetInt32(10),r.GetInt32(11),r.GetInt32(12),r.GetInt32(13),r.GetString(14)),external);
 
     internal ProjectInfo WorkspaceProject(string project) =>
         Read(s=>Projects(s).FirstOrDefault(p=>p.Id==Slug(project))??throw new InvalidOperationException("请先选择科研项目。"));
 
     internal object RememberProjectRepository(string project, string repo, string branch, string prefix,
-        string commit, int files) => Write(s=>{
+        string commit, int files, string? expectedHead=null) => Write(s=>{
         if(!Regex.IsMatch(commit,@"\A[a-f0-9]{40}(?:[a-f0-9]{24})?\z") || files<0 ||
             prefix.Length>320 || prefix.Contains('\\') || prefix.StartsWith('/') ||
             prefix.Split('/').Any(x=>x is "." or "..") || prefix.Any(char.IsControl) || SensitiveText.Detected(prefix))
             throw new ArgumentException("请核对项目目录和提交。");
+        var prior=Projects(s).FirstOrDefault(p=>p.Id==Slug(project))??throw new InvalidOperationException("项目已变更。");
+        if(expectedHead!=null&&prior.Head!=expectedHead)
+            throw new InvalidOperationException("同步期间已经切换提交，请重新打开项目。");
+        if(prior.Head==""||!String.Equals(prior.Repo,repo,StringComparison.OrdinalIgnoreCase)||prior.Branch!=branch)
+            s.Run("DELETE FROM lab_git_base WHERE project=@0",project);
+        else if(prior.Head!=commit)
+            s.Run("INSERT OR REPLACE INTO lab_git_base(project,previous) VALUES(@0,@1)",project,prior.Head);
         Expect(s.Run("""
             UPDATE lab_projects SET repo=@1,branch=@2,prefix=@3,head=@4,synced=@5,files=@6 WHERE slug=@0
             """,Slug(project),repo,branch,prefix,commit,Now(),files),"项目已变更。");
@@ -213,11 +229,13 @@ public sealed partial class LibraryStore
             throw new InvalidOperationException("同步编号已被另一份内容使用，请先检查原记录。");
         return JsonSerializer.Deserialize<JsonElement>(cached.response);
     }
-    static object Receipt(Session s,JsonElement a,string project,object result)
+    static object Receipt(Session s,JsonElement a,string project,object result,bool external=true)
     {
         var ticket=Ticket(a);
+        var stamp=Now();
+        if(external)AddArrival(s,project,JsonValueOf(result),stamp);
         if(ticket!="")s.Run("INSERT INTO lab_receipts(ticket,project,digest,response,saved) VALUES(@0,@1,@2,@3,@4)",
-            ticket,project,Digest(a),JsonText(result),Now());
+            ticket,project,Digest(a),JsonText(result),stamp);
         return result;
     }
 }

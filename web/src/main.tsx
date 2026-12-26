@@ -25,12 +25,12 @@ function enableKeyboardFocus(event:KeyboardEvent){
  window.removeEventListener('keydown',enableKeyboardFocus,true)
 }
 window.addEventListener('keydown',enableKeyboardFocus,true)
-const Shelves=memo(Bookcase,(a,b)=>a.hidden&&b.hidden&&a.section===b.section)
-const Reader=readerScreen.View,LabPanels=panelScreen.View
+const Shelves=memo(Bookcase,(a,b)=>(a.hidden&&b.hidden&&a.section===b.section)||Object.keys(a).every(k=>Object.is(a[k as keyof typeof a],b[k as keyof typeof b])))
+const Reader=memo(readerScreen.View),LabPanels=panelScreen.View
 
 export type ImportOp='sample'|'externalPdf'|'externalBib'|'importPdf'|'importFolder'|'openBib'|'drop'|'addBatch'
 interface Activation {kind:'trail'|'project'|'home'|'record'|'draft'|'library'|'writing'|'graph'|'paper'|'collection'|'pdf'|'bib'|'zotero'|'tex';idValue:string;page:number;section?:string;tex?:boolean}
-export interface OpenPaper {id:string;study?:Study;restore?:ReviewPanel;page?:number;query?:string;note?:string}
+export interface OpenPaper {id:string;project?:string;resume?:number;study?:Study;restore?:ReviewPanel;page?:number;query?:string;note?:string}
 type ImportReport={results:ImportResult[];errors:string[];stopped:boolean}
 
 // Keep a failed PDF, graph or dialog from stranding the user in a blank window.
@@ -67,7 +67,7 @@ function App(){
  const reloading=useRef(0)
  const task=useRef(''), toast=useRef(0), indexing=useRef(0), generation=useRef(0)
  const mode:Mode=lib.settings.theme==='light'?'light':'dark'
- const prefs={...defaults,...lib.settings,theme:mode}
+ const prefs=useMemo(()=>({...defaults,...lib.settings,theme:mode}),[lib.settings,mode])
  const reading=useMemo(()=>({catalog,graph:(p:Paper)=>{showGraph(p.id);choose('relations');enter(null)}}),[catalog])
  const paper=reader?lib.papers.find(p=>p.id===reader.id):undefined
  const collection=lib.collections.find(c=>c.id===section)
@@ -102,10 +102,15 @@ function App(){
  useEvent<{message:string}>('notice',e=>{show(e.message);clearTimeout(toast.current);toast.current=window.setTimeout(()=>show(''),3800)})
  useEvent('indexed',()=>{clearTimeout(indexing.current);indexing.current=window.setTimeout(()=>void reload(),130)})
  useEvent<{job:string;done:number;total:number}>('progress',e=>{if(task.current===e.job)setBusy('导入中  '+e.done+' / '+e.total)})
- const patch:Patch=useStable(async(id,patch)=>{
-    const fresh=await call<Paper>('update',{id,patch})
+ const patch:Patch=useStable(async(id,patch,project)=>{
+    const fresh=await call<Paper>('update',{id,patch,project})
     ++generation.current
-    setLib(prev=>({...prev,papers:prev.papers.map(p=>p.id===id?fresh:p)}))
+    setLib(prev=>{
+      const bookmarks=project&&(patch.page||patch.openedAt)?
+        (prev.bookmarks||[]).filter(b=>b.paper!==id||b.project!==project)
+          .concat({project,paper:id,page:fresh.page,opened:fresh.openedAt}):prev.bookmarks
+      return {...prev,bookmarks,papers:prev.papers.map(p=>p.id===id?fresh:p)}
+    })
     return fresh
  })
  const setPref=useStable(async(key:string,value:string)=>{
@@ -113,12 +118,18 @@ function App(){
    setLib(prev=>({...prev,settings:{...prev.settings,[key]:value}}))
    await call('setting',{key,value})
  })
- const open=useStable((p:Paper,page?:number,query?:string,note?:string,study?:Study,restore?:ReviewPanel)=>{
+ const open=useStable((p:Paper,page?:number,query?:string,note?:string,study?:Study,restore?:ReviewPanel,workspace=false)=>{
     if(p.deletedAt)return
     if(!p.hasPdf){setOverlay({kind:'edit',paper:p});return}
-    if(reader?.id!==p.id)beginReading(p.id,page||p.page||1)
-    enter({id:p.id,page,query,note,study,restore})
-    void patch(p.id,{openedAt:new Date().toISOString(),status:p.status==='unread'?'reading':p.status})
+    const scoped=workspace||section==='home'||section==='relations'||section==='writing'
+    const local=scoped?desk.projectPapers.find(t=>t.id===p.id):undefined
+    const project=study?.trail.route.project||(local?desk.active?.id:undefined)
+    const resume=local?.page||p.page||1
+    const start=Math.min(p.pages||page||resume,page||resume)
+    if(reader?.id!==p.id)beginReading(p.id,start)
+    enter({id:p.id,page,query,note,study,restore,project,resume})
+    void patch(p.id,{openedAt:new Date().toISOString(),page:start,status:p.status==='unread'?'reading':p.status},project)
+      .catch(()=>notify('已打开论文，最近阅读位置暂时未保存。'))
  })
  const sync=useStable(async()=>{
    const [,index]=await Promise.all([reload(),readData<Catalog>('graph.catalog',{})])
@@ -129,7 +140,7 @@ function App(){
     if(reader)void import('./useNoteDrafts').then(m=>m.flushDrafts())
     enter(null);choose(target)
  })
- const desk=useWorkspace({library:lib,open:(p,page,study,restore)=>{if(reader)jump(v=>v+1);open(p,page,undefined,undefined,study,restore)},reload,choose:switchScene,carry,setPref,onSync:sync,settings:()=>setOverlay({kind:'settings'})})
+ const {desk,panel}=useWorkspace({library:lib,open:(p,page,study,restore)=>{if(reader)jump(v=>v+1);open(p,page,undefined,undefined,study,restore,true)},reload,choose:switchScene,carry,setPref,onSync:sync,settings:()=>setOverlay({kind:'settings'})})
  const runImport=useStable(async(op:ImportOp,extra:Record<string,unknown>={},files?:File[])=>{
     if(task.current)return
     const job=start<any>(op,{collection:op.startsWith('external')?undefined:collection?.name,...extra},files)
@@ -204,7 +215,7 @@ function App(){
    enter(null);choose(kind==='collection'?id:kind==='graph'?'relations':kind==='writing'?'writing':'all')
  })
  useEffect(()=>{
-   if(!requests.length||!info.root||handling||busy||overlay||desk.panel)return
+   if(!requests.length||!info.root||handling||busy||overlay||panel)return
    let live=true
    const observer=new MutationObserver(check)
    function check(){
@@ -216,10 +227,10 @@ function App(){
    observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']})
    check()
    return ()=>{live=false;observer.disconnect()}
- },[requests,info.root,handling,busy,overlay,handle,desk.panel])
+ },[requests,info.root,handling,busy,overlay,handle,panel])
  const key=useStable((e:KeyboardEvent)=>{
    if(document.querySelector('dialog[open]'))return
-   if(overlay||desk.panel)return
+   if(overlay||panel)return
    if(e.ctrlKey&&e.key.toLowerCase()==='k'&&section==='home'&&!reader){e.preventDefault();desk.show({view:'search'})}
    if(e.altKey&&(e.key==='Home'||e.key.toLowerCase()==='h')&&!reader){e.preventDefault();choose('home')}
    if(e.ctrlKey&&e.key.toLowerCase()==='j'&&!reader){e.preventDefault();choose('writing')}
@@ -227,25 +238,31 @@ function App(){
    if(e.ctrlKey&&e.key===','){e.preventDefault();setOverlay({kind:'settings'})}
  })
  useEffect(()=>{window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[key])
+ const clearClip=useStable(()=>carry(undefined))
+ const sendSelection=useStable((item:Material)=>{carry(item);choose('writing');enter(null);setRevision(n=>n+1)})
+ const returnFromPaper=useStable(()=>{
+   enter(null);setRevision(v=>v+1)
+   if(reader?.restore)desk.show(reader.restore)
+ })
  if(fatal)return <div className="boot">{fatal}<Button label="关闭" onClick={()=>call('window',{action:'close'})}><X/></Button></div>
  if(!info.root)return <div className="boot"><img src="/mark.svg" alt=""/>PaperLume</div>
  return <ScreenGuard reset={()=>{enter(null);setOverlay(null);choose('all');setDrag(false);setRevision(x=>x+1)}}><AppearanceProvider mode={mode} change={setPref}><Reading.Provider value={reading}><Desk.Provider value={desk}><div className="app" onDragOver={e=>{e.preventDefault();if(!paper&&!overlay&&e.dataTransfer.types.includes('Files'))setDrag(true)}} onDragLeave={e=>{if(!e.relatedTarget)setDrag(false)}} onDrop={e=>{
    e.preventDefault();setDrag(false)
    const files=Array.from(e.dataTransfer.files)
-   if(overlay||desk.panel||!files.length)return
+   if(overlay||panel||!files.length)return
    if(files.some(f=>/\.tex$/i.test(f.name))){
       if(files.length!==1){notify('请单独拖入一个 .tex 文件。');return}
       void start<{title:string;text:string}>('dropTex',{},files).promise.then(source=>desk.show({view:'importTex',source})).catch(e=>notify(explain(e)))
    }else if(!reader)void runImport('drop',{},files)
  }}>
-   <div style={{display:paper?'none':'contents'}}><Shelves clip={clip} tookClip={()=>carry(undefined)} graphId={graphId} showGraph={showGraph} library={lib} info={info} section={section} choose={choose} open={open} patch={patch} show={setOverlay}
+   <div style={{display:paper?'none':'contents'}}><Shelves clip={clip} tookClip={clearClip} graphId={graphId} showGraph={showGraph} library={lib} info={info} section={section} choose={choose} open={open} patch={patch} show={setOverlay}
      runImport={runImport} refresh={reload} hidden={!!paper||!!overlay} prefs={prefs} setPref={setPref} revision={revision}/></div>
    {paper&&reader&&<Suspense fallback={<div className="boot"><Loader2 className="spin"/>正在打开论文</div>}>
-     <Reader origin={reader.restore?'协作记录':section==='home'?'科研工作台':section==='writing'?'写作台':section==='relations'?'文献关系':undefined} key={paper.id+'-'+routeVersion} paper={paper} extract={item=>{carry(item);choose('writing');enter(null);setRevision(n=>n+1)}} route={reader} info={info} prefs={prefs} patch={patch} show={setOverlay} setPref={setPref}
-       back={()=>{enter(null);setRevision(v=>v+1);if(reader.restore)desk.show(reader.restore)}}/>
+     <Reader origin={reader.restore?'协作记录':section==='home'?'科研工作台':section==='writing'?'写作台':section==='relations'?'文献关系':undefined} key={paper.id+'-'+routeVersion} paper={paper} extract={sendSelection} route={reader} info={info} prefs={prefs} patch={patch} show={setOverlay} setPref={setPref}
+       back={returnFromPaper}/>
    </Suspense>}
-   {desk.panel&&<Suspense fallback={<div className="toast"><Loader2 className="spin"/>正在打开</div>}>
-      <LabPanels panel={desk.panel} papers={lib.papers} info={info}/></Suspense>}
+   {panel&&<Suspense fallback={<div className="toast"><Loader2 className="spin"/>正在打开</div>}>
+      <LabPanels panel={panel} papers={lib.papers} info={info}/></Suspense>}
    {overlay&&<Dialogs key={overlay.kind} data={overlay} info={info} prefs={prefs} setPref={setPref} collections={lib.collections} patch={patch}
      close={()=>setOverlay(null)} choose={choose} refresh={reload} recheck={recheck} runImport={runImport}/>}
    {drag&&<div className="drop"><FileUp size={42}/>松开鼠标，导入论文或 LaTeX 手稿</div>}

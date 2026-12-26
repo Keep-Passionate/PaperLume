@@ -144,6 +144,8 @@ export function Dialogs({data:d,info,prefs,setPref,close,collections,patch,choos
    </>:tab==='外观'?<>
      <ModeOptions value={config.theme} change={theme=>change({...config,theme})}/>
      <div className="field">界面动效<Select label="界面动效" options={{auto:'跟随系统',off:'减少动态效果'}} value={config.motion} onChange={motion=>change({...config,motion})}/></div>
+     <div className="field">论文预载<Select label="论文预载" options={{intent:'悬停与精读下一站',off:'仅点击后读取'}} value={config.preloadPage} onChange={preloadPage=>change({...config,preloadPage})}/></div>
+     <p className="hint">指针停在工作台阅读按钮时，或进入精读路线后，空闲时最多预备一个本地页面。不会更新阅读记录或发送翻译。</p>
      <div className="field">列表密度<Select label="列表密度" options={{normal:'舒展',dense:'紧凑'}} value={config.density} onChange={density=>change({...config,density})}/></div>
    </>:tab==='本地数据'?<>
      <div className="path"><Database/>{info.root}</div>
@@ -160,6 +162,6 @@ export function Dialogs({data:d,info,prefs,setPref,close,collections,patch,choos
    {status&&<p className="hint">{status}</p>}
   </>,async()=>{
     if(!/^[a-zA-Z0-9._:-]{1,120}$/.test(config.model.trim()))throw Error('请填写有效模型名称。')
-    for(const k of ['model','target','glossary','density','motion','theme'])if(config[k]!==prefs[k])await setPref(k,config[k].trim())
+    for(const k of ['model','target','glossary','density','motion','preloadPage','theme'])if(config[k]!==prefs[k])await setPref(k,config[k].trim())
   },'保存设置',true)
 }

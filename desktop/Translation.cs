@@ -16,7 +16,8 @@ internal sealed class Translation
 
     internal static string Effort(string model) => model.Trim() == "gpt-6.3-astra" ? "medium" : "";
 
-    internal async Task<object> Run(JsonElement args, Action<string> delta, CancellationToken ct, Action<string>? remember = null, Action? connected = null)
+    // The offline page follower and the API transport share this exact identity.
+    internal static (string hash,string input,string glossary,string instruction,string model,string effort) Prepare(JsonElement args)
     {
         string Read(string name) => args.TryGetProperty(name, out var p) ? p.GetString()?.Trim() ?? "" : "";
         string input = Read("text"), model = Read("model"), target = Read("target"), glossary = Read("glossary");
@@ -33,6 +34,12 @@ internal sealed class Translation
         var effort = Effort(model);
         string[] identity = effort.Length == 0 ? [model, instruction, input] : [model, instruction, input, effort];
         string hash = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(identity)));
+        return (hash,input,glossary,instruction,model,effort);
+    }
+
+    internal async Task<object> Run(JsonElement args, Action<string> delta, CancellationToken ct, Action<string>? remember = null, Action? connected = null)
+    {
+        var (hash,input,glossary,instruction,model,effort)=Prepare(args);
         bool test = args.TryGetProperty("test", out var check) && check.ValueKind==JsonValueKind.True;
         string? cached = test?null:get(hash);
         if (!string.IsNullOrWhiteSpace(cached)) {

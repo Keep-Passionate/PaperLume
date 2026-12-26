@@ -27,7 +27,20 @@ internal static class DeskCommands
         int n=tree.Paths.Count(path=>path.StartsWith(prefix,StringComparison.Ordinal));
         if(prefix!="" && n==0)throw new ArgumentException("清单中未找到该目录下的可读文件，原有连接未改变。");
         if(cached)return new{project=p,tree};
-        return db.RememberProjectRepository(p.Id,tree.Repo,tree.Branch,prefix,tree.Commit,n);
+        return db.RememberProjectRepository(p.Id,tree.Repo,tree.Branch,prefix,tree.Commit,n,p.Head);
+    }
+
+    internal static async Task<object> ProjectSnapshot(LibraryStore db,RepositoryReader reader,JsonElement a,bool diff,CancellationToken ct)
+    {
+        var p=db.WorkspaceProject(Field(a,"project"));
+        if(p.Repo==""||p.Head==""||Field(a,"head")!=p.Head)
+            throw new InvalidOperationException("项目连接已变更，请重新打开 GitHub 资料。");
+        if(diff)return await reader.Compare(p.Repo,p.Branch,p.PreviousHead,p.Head,ct);
+        var commit=Field(a,"commit");
+        if(commit==""||(commit!=p.Head&&commit!=p.PreviousHead))
+            throw new InvalidOperationException("请从项目当前或上一次同步中选择文件。");
+        await reader.Connect(p.Repo,p.Branch,null,ct,commit,saveChoice:false);
+        return await reader.Read(commit,Field(a,"path"),ct,p.Repo);
     }
 
     internal static int Run(string root,string name)

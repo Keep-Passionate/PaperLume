@@ -16,7 +16,9 @@ internal sealed class RepositoryReader(string dataRoot)
     internal sealed record Choice(string Repo, string Branch, string Folder);
     internal sealed record Tree(string Repo, string Branch, string Commit, string[] Paths, bool Local, bool Truncated);
     internal sealed record Preview(string Path, string Commit, string Text, bool Truncated, int Redacted);
-    record Source(string Folder, string Url, string Commit, Dictionary<string,string> Files);
+    record Source(string Folder, string Url, string Commit, Dictionary<string,string> Files, Tree Index);
+    internal sealed record Change(string Path,string Status);
+    internal sealed record Changes(string Previous,string Head,Change[] Entries,bool Truncated);
     readonly SemaphoreSlim gate = new(1,1);
     // Keep the project and manuscript panels usable at the same time.
     readonly List<Source> sources=new(4);
@@ -96,6 +98,12 @@ internal sealed class RepositoryReader(string dataRoot)
                     await Git(folder,"",ct,4096,false,"init","--bare","--quiet","--template=");
                 if(cachedCommit!="") {
                     if(!Hash.IsMatch(cachedCommit))throw new ArgumentException("请检查提交编号。");
+                    var hit=sources.Find(x=>x.Commit==cachedCommit&&x.Folder==folder&&x.Url==url);
+                    if(hit!=null) {
+                        sources.Remove(hit);
+                        sources.Insert(0,hit);
+                        return hit.Index with { Branch=branch };
+                    }
                     rev=cachedCommit;
                 }else{
                     rev="refs/paperlume/snapshot";
@@ -125,11 +133,12 @@ internal sealed class RepositoryReader(string dataRoot)
             ct.ThrowIfCancellationRequested();
             var preference=JsonSerializer.Serialize(new Choice(repo,isLocal?"":branch,isLocal?folder:""));
             if(saveChoice)File.WriteAllText(Preference,preference,Utf8);
-            sources.RemoveAll(x=>x.Commit==commit);
-            sources.Insert(0,new Source(folder,url,commit,files));
-            if(sources.Count>4)sources.RemoveAt(4);
             var paths=files.Keys.OrderBy(PathRank).ThenBy(x=>x,StringComparer.OrdinalIgnoreCase).ToArray();
-            return new Tree(repo,branch,commit,paths,isLocal,truncated);
+            var index=new Tree(repo,branch,commit,paths,isLocal,truncated);
+            sources.RemoveAll(x=>x.Commit==commit&&x.Folder==folder);
+            sources.Insert(0,new Source(folder,url,commit,files,index));
+            if(sources.Count>4)sources.RemoveAt(4);
+            return index;
         } finally {gate.Release();}
     }
 
@@ -140,11 +149,46 @@ internal sealed class RepositoryReader(string dataRoot)
         return Path.GetExtension(path).ToLowerInvariant() switch {".md" or ".tex"=>2,".rst" or ".bib"=>3,_=>4};
     }
 
-    internal async Task<Preview> Read(string commit,string path,CancellationToken ct)
+    // Compare the two filtered trees locally. Omitted paths in a truncated index
+    // cannot prove that a file was added or deleted. Never fetch blobs here.
+    internal static Change[] Differences(IReadOnlyDictionary<string,string> before,IReadOnlyDictionary<string,string> now,
+        bool partialBefore,bool partialNow)
+    {
+        var changes=new List<Change>();
+        foreach(var (path,sha) in now){
+            if(before.TryGetValue(path,out var prior)){
+                if(sha!=prior)changes.Add(new Change(path,"modified"));
+            }else if(!partialBefore)changes.Add(new Change(path,"added"));
+        }
+        if(!partialNow)
+            foreach(var path in before.Keys)
+                if(!now.ContainsKey(path))changes.Add(new Change(path,"removed"));
+        return changes.OrderBy(x=>PathRank(x.Path)).ThenBy(x=>x.Path,StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    internal async Task<Changes> Compare(string repo,string branch,string previous,string head,CancellationToken ct)
+    {
+        if(!Hash.IsMatch(previous)||!Hash.IsMatch(head)||head==previous)
+            throw new InvalidOperationException("尚无两次不同的提交可比较。");
+        var old=await Connect(repo,branch,null,ct,previous,saveChoice:false);
+        var current=await Connect(repo,branch,null,ct,head,saveChoice:false);
+        await gate.WaitAsync(ct);
+        try{
+            var url="https://github.com/"+current.Repo+".git";
+            var before=sources.Find(s=>s.Commit==old.Commit&&s.Url==url);
+            var now=sources.Find(s=>s.Commit==current.Commit&&s.Url==url);
+            if(before==null||now==null)throw new InvalidOperationException("提交清单已更新，请重试。");
+            var entries=Differences(before.Files,now.Files,old.Truncated,current.Truncated);
+            ct.ThrowIfCancellationRequested();
+            return new Changes(old.Commit,current.Commit,entries,old.Truncated||current.Truncated);
+        }finally{gate.Release();}
+    }
+
+    internal async Task<Preview> Read(string commit,string path,CancellationToken ct,string? repo=null)
     {
         await gate.WaitAsync(ct);
         try {
-            var s=sources.Find(t=>t.Commit==commit);
+            var s=sources.Find(t=>t.Commit==commit&&(repo==null||t.Url=="https://github.com/"+repo+".git"));
             if(s==null || s.Commit!=commit || !s.Files.TryGetValue(path,out var sha))
                 throw new InvalidOperationException("文件清单已变化，请重新选择文件。");
             var raw=await Git(s.Folder,s.Url,ct,MaxBytes,false,"cat-file","blob",sha);

@@ -1,0 +1,27 @@
+.arrivalLog{--accent:#e7c092;--accent2:#b6d6fa;--stroke:color-mix(in srgb,var(--sub),transparent 79%)}
+[data-theme=light] .arrivalLog{--accent:#a75231;--accent2:#31574f}
+.arrivalGroup{position:relative}
+.arrivalGroup h4{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:12px;font-weight:550;letter-spacing:.055em;margin:0 0 6px;padding-top:18px}
+.arrivalGroup h4::after{content:"";flex:1;height:1px;background:var(--line)}
+.arrivalGroup:not(:last-child)::after{content:"";position:absolute;left:24px;top:calc(100% - 14px);height:30px;width:1px;background:var(--stroke);pointer-events:none}
+.arrivalGroup:has(+.arrivalGroup h4)::after,.arrivalGroup:has(.arrivalGuide)::after{display:none}
+.arrivalRow{position:relative;display:flex;gap:13px;align-items:center;width:100%;text-align:left;justify-content:flex-start;
+ padding:13px 8px;border-radius:11px;transition:background .14s}
+.arrivalRow:hover,.arrivalRow[aria-expanded=true]{background:var(--hover)}
+.arrivalRow i{position:relative;flex:none;color:var(--sub);display:grid;place-items:center;background:var(--mild);width:33px;height:33px;border-radius:10px}
+.arrivalRow.fresh i{color:var(--accent);background:color-mix(in srgb,var(--accent),transparent 91%)}
+.arrivalRow.fresh i::after{content:"";width:7px;height:7px;position:absolute;right:-1px;top:-1px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--surface)}
+.arrivalRow svg{width:16px;height:16px}
+.arrivalRow span{flex:1;min-width:0}
+.arrivalRow small,.arrivalRow time{color:var(--muted);font-size:12px;font-weight:450;line-height:1.6;white-space:nowrap}
+.arrivalRow.fresh small{color:var(--accent)}
+.arrivalRow b{font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.55;font-weight:555}
+.arrivalRow>svg{color:var(--sub);opacity:.7}
+.arrivalGuide{margin:0 4px 12px 24px;border-left:1px solid var(--stroke);padding:12px 0 10px 30px;animation:labRise .2s var(--rise) both}
+.arrivalGuide h3,.arrivalGuide p{font-size:14px;line-height:1.65;user-select:text;overflow-wrap:anywhere}
+.arrivalGuide p{margin:8px 0 10px;color:var(--sub);line-height:1.82}
+.arrivalGuide>button{width:100%;justify-content:flex-start;align-items:flex-start;text-align:left;line-height:1.7;padding:7px 8px;gap:12px;font-size:13px}
+.arrivalGuide>button:hover{background:var(--hover)}
+.arrivalGuide code{color:var(--accent2);font-size:12px;min-width:41px;line-height:1.8;flex:none}
+.arrivalGuide footer{display:flex;gap:10px;margin-top:12px}
+.arrivalGuide footer button{height:33px;font-size:13px}

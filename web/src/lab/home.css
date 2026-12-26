@@ -70,8 +70,8 @@ html:not([data-tabbed]) .labLogo:focus-visible{outline:none}
 .labSecondBtn:hover{background:var(--hover)}
 .labMap{position:absolute;bottom:15px;right:-6px;z-index:2;font-size:12px;letter-spacing:.025em;color:var(--muted);padding:6px 7px}
 .labMap svg{width:15px;height:15px}
-.labMap:hover{color:var(--text);background:var(--hover)}
-.labMap:hover svg:last-child,.labTitle:hover svg{transform:translate(2px,-2px);color:var(--text)}
+.labMap button:hover{color:var(--text);background:var(--hover)}
+.labMap button:hover svg:last-child,.labTitle:hover svg{transform:translate(2px,-2px);color:var(--text)}
 .labAtlas{position:absolute;right:-3%;height:110%;width:57%;top:-6%;z-index:1;isolation:isolate;pointer-events:auto}
 .atlasShift{width:100%;height:100%;position:relative;transform:translate3d(var(--x,0),var(--y,0),0);transition:transform .55s var(--rise)}
 .labAtlas .plate,.atlasBreathe,.atlasDust{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -81,17 +81,13 @@ html:not([data-tabbed]) .labLogo:focus-visible{outline:none}
 [data-theme=light] .atlasBreathe{background:radial-gradient(ellipse at 49% 57%,#5f897c11,transparent 65%)}
 .atlasDust{background:radial-gradient(ellipse at 44% 26%,#fff9 0%,#ecd8b52b 4%,transparent 28%);opacity:.48;animation:labOrbit 22s ease-in-out infinite;transform-origin:52% 52%}
 [data-theme=light] .atlasDust{mix-blend-mode:normal;opacity:.68}
-.atlasArc{width:77%;height:56%;top:22%;left:13.7%;position:absolute;transform:rotate(-10deg);pointer-events:none}
-.atlasArc b{position:absolute;offset-path:ellipse(50% 50% at 50% 50%);width:4px;height:4px;border-radius:50%;background:var(--lab-color);box-shadow:0 0 10px var(--lab-color);animation:atlasTrace 32s linear infinite}
-.atlasArc b+b{animation-delay:-11s;background:var(--lab-ink);box-shadow:0 0 10px var(--lab-ink)}
-@keyframes atlasTrace{to{offset-distance:100%}}
 @keyframes labDrift{from{transform:rotate(-2.2deg) scale(.992)}to{transform:rotate(2deg) scale(1.033)}}
 @keyframes labOrbit{from{transform:rotate(0turn)}to{transform:rotate(1turn)}}
 @keyframes labHaze{from{opacity:.58;transform:translateX(-6%)}to{opacity:1;transform:translateX(6%)}}
 .ridge .plate[data-ready]{animation-name:labHaze;animation-duration:25s}
 .ridge .atlasDust{opacity:.24}
 .labAtlas.paused *{animation-play-state:paused!important}
-.mapPin{position:absolute;z-index:2;gap:9px;transform:translate(-8px,-50%);max-width:25%;font:12px/1.2 var(--numeric);animation:labPin .24s var(--rise) both;animation-delay:calc(.05s * var(--seq))}
+.mapPin{position:absolute;z-index:2;gap:9px;transform:translate(-8px,-50%);max-width:22%;font:12px/1.2 var(--numeric);animation:labPin .24s var(--rise) both;animation-delay:calc(.02s * var(--seq))}
 @keyframes labPin{from{opacity:0}to{opacity:1}}
 .mapPin i{display:block;position:relative;width:16px;height:16px;border-radius:50%;flex:none;border:1px solid color-mix(in srgb,var(--lab-color),transparent 30%);background:var(--bg);transition:transform .22s var(--rise)}
 .mapPin i::before{content:"";position:absolute;inset:4px;border-radius:100%;background:var(--lab-color);box-shadow:0 0 13px var(--lab-color)}
@@ -249,3 +245,8 @@ html:not([data-tabbed]) .labLogo:focus-visible{outline:none}
 @media(max-width:1220px){.trailShortcut{height:38px;font-size:13px;gap:5px;margin:0}.trailShortcut em{display:none}}
 @media(max-width:990px){.labFrame .labActions .labMainBtn b{max-width:8vw}.trailShortcut span{display:none}.trailShortcut svg{width:19px;height:19px}}
 @media(max-width:1120px){.shell .sidebar .homeNav kbd{display:none}}
+
+.labFrame .labSwitch .inboxJump{gap:5px}
+.inboxJump i{display:block;width:6px;height:6px;background:var(--lab-color);border-radius:50%;box-shadow:0 0 9px color-mix(in srgb,var(--lab-color),transparent 60%)}
+@media(max-width:1170px){.labFrame .labHandoff .labSwitch button{padding-inline:8px;font-size:12px}}
+@media(max-width:990px){.labFrame .labHandoff .labSwitch button{padding-inline:5px}}

@@ -1,4 +1,4 @@
-import {createContext,useContext,type ReactNode} from 'react'
+import {createContext,useContext,useMemo,type ReactNode} from 'react'
 import {flushSync} from 'react-dom'
 import {Check,Moon,Sun} from 'lucide-react'
 import {explain,notify} from './bridge'
@@ -6,7 +6,8 @@ import {explain,notify} from './bridge'
 export type Mode='light'|'dark'
 const Appearance=createContext<{mode:Mode;set:(mode:Mode)=>void}>({mode:'dark',set:()=>{}})
 export function AppearanceProvider({children,mode,change}:{children:ReactNode;mode:Mode;change:(k:string,v:string)=>Promise<void>}){
- return <Appearance.Provider value={{mode,set:v=>{void change('theme',v).catch(e=>notify(explain(e)))}}}>{children}</Appearance.Provider>
+ const value=useMemo(()=>({mode,set:(v:Mode)=>{void change('theme',v).catch(e=>notify(explain(e)))}}),[mode,change])
+ return <Appearance.Provider value={value}>{children}</Appearance.Provider>
 }
 export function motionAllowed(){
  return document.documentElement.dataset.motion!=='off'&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches
