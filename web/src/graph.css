@@ -6,7 +6,6 @@
  --rel-shadow:0 7px 28px color-mix(in srgb,var(--text) 4%,transparent),0 1px 4px color-mix(in srgb,var(--text) 3%,transparent);
  display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;margin:9px var(--gutter) 24px;animation:rise .18s var(--rise)
 }
-:root[data-theme=paper] .relations{--rel-solid:#b34821;--rel-deep:#6f2b19;--rel-glow:#ffc26a;--rel-blue:#236f7d;--rel-peer:#785598;--rel-gold:#935812}
 :root[data-theme=dark] .relations{--rel-solid:#665ddd;--rel-deep:#37318b;--rel-glow:#58c3ff;--rel-blue:#69d2f5;--rel-peer:#f2b56e;--rel-gold:#95d5c0;--rel-shadow:0 12px 32px #05062539}
 .relationTop,.relationNav,.seg,.pickFocus,.flowView,.evidence>div,.candidate,.lanePager,.legend,.laneLabel,.central small,.proofActions,.rightRail h3,.compareList,.articleHeader>div{display:flex;align-items:center;gap:9px}
 .relationTop{margin-bottom:13px}
@@ -68,7 +67,7 @@
 .central small{font-weight:550;gap:8px;opacity:.96}
 .central span{font-size:13px;line-height:1.42;opacity:.93;max-width:95%;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
 .central:hover{box-shadow:0 13px 30px color-mix(in srgb,var(--rel-solid) 35%,transparent);translate:0 -2px}
-.central .flowInsignia{position:absolute;right:-4px;top:-12px;z-index:-1;height:156px;width:136px;transition:rotate .42s var(--rise),translate .42s var(--rise)}
+.central .flowInsignia{position:absolute;right:0;top:-12px;z-index:-1;height:156px;width:136px;transition:rotate .42s var(--rise),translate .42s var(--rise)}
 .central .flowInsignia ellipse{fill:none;stroke:#fff;stroke-width:.9;opacity:.24}
 .central .flowInsignia path{fill:#fff;stroke:none}
 .central:hover .flowInsignia{rotate:9deg;translate:-6px -3px}

@@ -63,7 +63,7 @@ export async function exportPapers(format:ExportFormat,papers:Paper[],selectedNo
   const text=await exportInWorker(format,papers,notes)
   if(await call('saveBib',{format,text}))notify(selectedNotes?'已导出 '+notes.length+' 条笔记':'已导出 '+papers.length+' 篇文献')
 }
-export const defaults={model:'gpt-6.3-astra',target:'简体中文',glossary:'',theme:'light',motion:'auto',density:'normal',view:'list'}
+export const defaults={model:'gpt-6.3-astra',target:'简体中文',glossary:'',theme:'dark',motion:'auto',density:'normal',view:'list'}
 export const targets=['简体中文','繁體中文','English','日本語','한국어','Deutsch','Français']
 export const colors=['#f4cf63','#7ddcae','#80c4fb','#c8a6f0','#ff998d']
 export const statusText={read:'已读',unread:'未读',reading:'在读'}

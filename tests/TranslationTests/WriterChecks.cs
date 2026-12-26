@@ -1,0 +1,131 @@
+using System.IO.Compression;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Xml.Linq;
+using PaperLume;
+using static TranslationTests.Fixture;
+
+namespace TranslationTests;
+
+internal static class WriterChecks
+{
+    const string Draft="f3b21d153fa244ddb648c6c08bc4469c";
+    static JsonElement Args(string effort="max",bool excerpt=false,bool consent=false,string content=Input,bool fresh=false)
+    {
+        var input=JsonSerializer.Serialize(new{
+            task="sentence",section="Introduction",title="",venue="",question="",approach="",evidence="",limits="",passage=content,request="",
+            examples=new[]{new{id="P1",title="Example",venue="ACL",excerpt="A demonstration."}},
+            materials=excerpt?new[]{new{id="M1",text="Chosen line"}}:[]});
+        return JsonSerializer.SerializeToElement(new{id=Draft,effort,input,include=consent,fresh});
+    }
+    static string Answer(string example="P1",string evidence="M1",int options=3)=>JsonSerializer.Serialize(new{
+        diagnosis="建议",outline=Array.Empty<string>(),missing=new[]{"补充实验"},
+        examples=new[]{new{id=example,zh="中译",advantage="优点",caution="注意"}},
+        variants=Enumerable.Range(0,options).Select(i=>new{label="表述"+i,en="Text "+i,zh="中文"+i,advantage="优点",drawback="缺点",bestFor="条件",
+            evidence=evidence==""?Array.Empty<string>():new[]{evidence}}).ToArray()
+    });
+
+    public static async Task ModelAndCache()
+    {
+        var api=new Stub();
+        using var client=new HttpClient(api);
+        Dictionary<string,string> cache=[];
+        var assistant=new WritingAssistant(()=>Token,(_,h)=>cache.GetValueOrDefault(h),(_,h,s)=>cache[h]=s,client);
+        var efforts=new List<string>();
+        api.OnSend=async (r,ct)=>{
+            var body=await r.Content!.ReadAsStringAsync(ct);
+            NoSecret(body);
+            Check(!body.Contains(Draft) && !body.Contains("github.com"),"Leaked local metadata");
+            Check(r.RequestUri!.ToString()=="https://api.openai.com/v1/responses","Wrong provider");
+            using var doc=JsonDocument.Parse(body);
+            var req=doc.RootElement;
+            Check(req.GetProperty("stream").GetBoolean()&&!req.GetProperty("store").GetBoolean(),"Streaming or storage setting");
+            Check(req.GetProperty("model").GetString()=="gpt-6.3-astra","Unexpected model");
+            var f=req.GetProperty("text").GetProperty("format");
+            Check(f.GetProperty("strict").GetBoolean(),"Structured output must be strict");
+            Check(f.GetProperty("schema").GetProperty("properties").GetProperty("variants").GetProperty("minItems").GetInt32()==3,"Wrong alternative count");
+            efforts.Add(req.GetProperty("reasoning").GetProperty("effort").GetString()!);
+            return Stream(Delta(Answer())+Done,End.Eof,19);
+        };
+        var input=Args(excerpt:true,consent:true);
+        var first=await assistant.Run(input,_=>{},default);
+        NoSecret(JsonSerializer.Serialize(first));
+        var second=JsonSerializer.SerializeToElement(await assistant.Run(input,_=>{},default));
+        Check(second.GetProperty("cached").GetBoolean()&&api.Calls==1,"Matching request should reuse local answer");
+        foreach(var level in new[]{"low","medium","high","xhigh","max"})
+            await assistant.Run(Args(level,true,true,fresh:level=="max"),_=>{},default);
+        Check(efforts.SequenceEqual(["max","low","medium","high","xhigh","max"]),"Effort dropped");
+        Check(cache.Count==5,"Effort cache isolation");
+    }
+
+    public static async Task PrivacyAndRejections()
+    {
+        var api=new Stub();
+        using var client=new HttpClient(api);
+        var assistant=new WritingAssistant(()=>Token,(_,_)=>null,(_,_,_)=>throw new Assertion("Invalid output cached"),client);
+        Task Run(JsonElement a)=>assistant.Run(a,_=>{},default);
+        await Reject<InvalidOperationException>(()=>Run(Args(excerpt:true)),"摘录");
+        await Reject<ArgumentException>(()=>Run(Args("impossible")),"思考");
+        await Reject<ArgumentException>(()=>Run(Args(content:Token)),"拦截");
+        await Reject<ArgumentException>(()=>Run(Args(content:"sk-"+new string('x',31))),"凭据");
+        Check(api.Calls==0,"Validation occurred after transport");
+        foreach(var body in new[]{Answer("P2",""),Answer(evidence:"M8"),Answer(evidence:"",options:2),"{bad"}){
+            api.OnSend=(_,_)=>Task.FromResult(Stream(Delta(body)+Done));
+            await Reject<InvalidOperationException>(()=>Run(Args()));
+        }
+        api.OnSend=(_,_)=>Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized){Content=new StringContent(Token)});
+        await Reject<InvalidOperationException>(()=>Run(Args()),"密钥");
+        api.OnSend=(_,_)=>Task.FromResult(Stream(Delta("partial"),End.WaitForCancellation));
+        using var cancel=new CancellationTokenSource(150);
+        await Reject<OperationCanceledException>(()=>assistant.Run(Args(),_=>{},cancel.Token));
+    }
+
+    public static async Task GitBoundary()
+    {
+        Check(RepositoryReader.ValidateRepo("https://github.com/octo/demo.git")=="octo/demo","Repo canonicalization");
+        foreach(var x in new[]{"--exec","octo/../demo","https://example.org/org/repo","octo/repo?branch=t","git@host:org/repo"})
+            await Reject<ArgumentException>(()=>Task.FromResult(RepositoryReader.ValidateRepo(x)));
+        foreach(var x in new[]{"--all","refs/../outside","ref:other","x;echo","refs/.internal"})
+            await Reject<ArgumentException>(()=>Task.FromResult(RepositoryReader.ValidateBranch(x)));
+        foreach(var file in new[]{"secrets.txt",".env","src/.test.json","id_rsa.txt","../README.md","eval/sealed/examples.csv","data/private_key.yml","secret.json","private/token.txt","image.png"})
+            Check(!RepositoryReader.Eligible(file),"Unsafe file in preview");
+        Check(RepositoryReader.Eligible("docs/notes.md"),"Expected research markdown file");
+        var raw="top\nsk-"+new string('a',31)+"\n-----BEGIN "+"PRIVATE KEY-----\ncontent\n-----END "+"PRIVATE KEY-----\nnormal";
+        var view=RepositoryReader.Sanitize("notes.md","c",raw);
+        Check(view.Redacted==4&&view.Text.Split('\n').Length==6&&!view.Text.Contains("content")&&view.Text.EndsWith("normal"),"Redaction line numbering");
+    }
+
+    public static Task FileAssociations()
+    {
+        Check(LaunchTarget.Parse("paperlume://writing")?.Kind=="writing","Protocol routing");
+        Check(LaunchTarget.Parse("paperlume://paper/"+Draft+"?page=11")?.Page==11,"Page routing");
+        foreach(var bad in new[]{"paperlume://paper/"+Draft+"?page=-2","paperlume://file/c:/file.pdf","paperlume://library?uri=else",
+            "paperlume://collection/"+Draft+"?page=2","paperlume://writing%22/../","\\\\host\\paper.pdf","relative.pdf","--config"})
+            Check(LaunchTarget.Parse(bad)==null,"Unsafe launch argument accepted");
+        return Task.CompletedTask;
+    }
+
+    public static Task DraftExports()
+    {
+        var r=JsonSerializer.SerializeToElement(new{title="One & two",sections=new[]{new{name="引言",text="Try 22% & rank_2.\nEnd."}},
+            references=new[]{new{title="Example",authors="A.",venue="ACL",url="https://aclanthology.org/N19-1423/"}},history=Token,materials=Token});
+        foreach(var fmt in new[]{"md","tex","docx"}){
+            var bytes=Manuscript.Format(r,fmt);
+            if(fmt=="docx"){
+                using var zip=new ZipArchive(new MemoryStream(bytes));
+                foreach(var file in zip.Entries){
+                    using var stream=file.Open();
+                    NoSecret(XDocument.Load(stream).ToString());
+                }
+                Check(zip.GetEntry("word/styles.xml")!=null&&zip.GetEntry("word/_rels/document.xml.rels")!=null,"No Word styles or source links");
+            }else{
+                var text=Encoding.UTF8.GetString(bytes);
+                NoSecret(text);
+                Check(text.Contains("aclanthology.org")&&text.Contains("引言"),"Missing citation or heading");
+                if(fmt=="tex")Check(text.Contains(@"22\% \& rank\_2"),"Unsafe TeX");
+            }
+        }
+        return Task.CompletedTask;
+    }
+}

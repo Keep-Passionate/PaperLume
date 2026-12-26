@@ -1,78 +1,98 @@
-import {memo} from 'react'
-import {Check,ChevronDown,Palette} from 'lucide-react'
-import {Menu} from './ui'
+import {memo,useEffect,useRef} from 'react'
 
-const themes=[
-  {key:'light',name:'湖光',hint:'水彩山湖 · 清透列表'},
-  {key:'paper',name:'秋刊',hint:'暖纸朱墨 · 编号目录'},
-  {key:'dark',name:'星轨',hint:'蓝紫夜空 · 卡片书架'}
-]
-type ChoiceProps={theme:string;select:(key:string)=>void;compact?:boolean}
-export function ThemeChoices({theme,select,compact}:ChoiceProps){
- return <div className={'schemes '+(compact?'column':'')}>
-  {themes.map(({key,name,hint})=><button type="button" key={key} aria-pressed={theme===key} onClick={()=>select(key)}>
-   <span className={'swatch scene-'+key}><i/><i/><i/></span>
-   <span><b>{name}</b><small>{hint}</small></span>{theme===key&&<Check/>}
-  </button>)}
- </div>
-}
-export function ThemeSwitch({theme,select}:ChoiceProps){
- return <Menu label="切换外观" trigger={<><Palette/><span>{themes.find(t=>t.key===theme)?.name}</span><ChevronDown size={14}/></>} cls="themeToggle">
-   {()=> <ThemeChoices compact theme={theme} select={select}/>}
- </Menu>
-}
-function range(n:number){return Array.from({length:n},(_,i)=>i)}
-function Engraving(){
- return <svg className="engraving" aria-hidden="true" viewBox="0 0 520 224" preserveAspectRatio="xMidYMid slice" fill="none">
-  <defs>
-   <linearGradient id="press" x1="0" y1="0" x2="0" y2="1">
-    <stop stopColor="#bc4520"/><stop offset="1" stopColor="#f19754"/>
-   </linearGradient>
-   <pattern id="grain" width="4" height="4" patternUnits="userSpaceOnUse">
-    <circle cx="2" cy="2" r=".62" fill="#ffe3a0" opacity=".6"/>
-   </pattern>
-  </defs>
-  <g className="disc"><circle cx="342" cy="103" r="76" fill="url(#press)"/><circle cx="342" cy="103" r="76" fill="url(#grain)"/></g>
-  <g stroke="#a05b30" strokeWidth=".8" opacity=".72">
-   {range(12).map(i=><path key={i} d={'M-6 '+(131+i*7)+' Q 66 '+(202+i*3)+' 145 '+(120+i*6)+' T 288 '+(130+i*5)+' T 509 '+(91+i*8)}/>)}
-  </g>
-  <path d="M0 167 Q120 197 228 125 T387 147 Q477 208 540 115 V240 H0Z" fill="#f6f0df"/>
-  <g stroke="#9f3f22" strokeWidth=".9">
-   {range(24).map(i=><path key={i} d={'M0 '+(167+i*4)+' Q120 '+(197+i*4)+' 228 '+(125+i*6)+' T387 '+(147+i*5)+' Q477 '+(208+i)+' 540 '+(115+i*6)}/>)}
-  </g>
-  <path d="M0 215 C220 142 240 244 375 132 Q465 43 560 109 V240 H0Z" fill="#f6f0df"/>
-  <g stroke="#47382a" strokeWidth="1.15">
-   {range(33).map(i=><path key={i} d={'M0 '+(215+i*4)+' C220 '+(142+i*4)+' 240 '+(244+i*4)+' 375 '+(132+i*4.7)+' Q465 '+(43+i*5)+' 560 '+(109+i*4)}/>)}
-  </g>
-  <g fill="#523824"><path d="M178 60q12 0 18 6q3-7 18-10q-12 5-17 15q-8-8-19-11ZM224 40q10 0 14 4q3-5 13-8q-8 5-13 12q-6-6-14-8ZM154 80q7 0 11 3q4-5 11-5q-8 4-11 9q-5-5-11-7Z"/></g>
- </svg>
-}
-function Cosmos(){
- return <svg aria-hidden="true" className="cosmos" viewBox="0 0 600 235" fill="none">
- <defs>
-  <radialGradient id="aurora"><stop stopColor="#93dbff"/><stop offset=".42" stopColor="#7163ef"/><stop offset="1" stopColor="#5148f5" stopOpacity="0"/></radialGradient>
-  <radialGradient id="eclipse" cx=".29" cy=".23" r=".85"><stop stopColor="#dbf6ff"/><stop offset=".25" stopColor="#92c6ff"/><stop offset=".63" stopColor="#7460d5"/><stop offset="1" stopColor="#222750"/></radialGradient>
-  <linearGradient id="nebula" x2="1" y2="1"><stop stopColor="#2c355f"/><stop offset=".5" stopColor="#aaaaff"/><stop offset="1" stopColor="#484584"/></linearGradient>
-  <path id="sparkle" d="M0-9 Q1-1 8 0 Q1 1 0 9 Q-1 1-8 0 Q-1-1 0-9Z"/>
- </defs>
- <circle cx="340" cy="120" r="205" fill="url(#aurora)" opacity=".45"/>
- {range(70).map(i=><circle key={i} cx={32+(i*71.4)%550} cy={7+(i*i*12.63)%223} r={.4+(i*11.3)%1.13} opacity={.4+(i*31.2)%.55} fill="#d2d6ff"/>)}
- <g transform="translate(340 120) rotate(-19)">
-  <g stroke="url(#nebula)" strokeWidth=".8">
-   <ellipse rx="266" ry="95"/><ellipse rx="202" ry="70"/><ellipse rx="132" ry="49"/>
-   <ellipse rx="92" ry="150" transform="rotate(60)" strokeDasharray="2 7"/>
-   <circle r="94" strokeDasharray="2 4"/>
-  </g>
-  <circle r="61" fill="url(#eclipse)"/>
-  <path d="M-132 0A132 49 0 0 0 132 0M-141 0A141 53 0 0 0 141 0" stroke="#ccdeff" strokeWidth="1.3"/>
-  <g className="satellite"><circle cx="132" r="8" fill="#ffcaaa"/><circle cx="132" r="14" stroke="#ffd2b5" opacity=".44"/></g>
-  <g fill="#a5ebff"><circle cx="-202" r="6"/><circle cy="-70" r="3"/><circle cx="188" cy="25" r="4"/></g>
- </g>
- {[[184,35],[450,158],[83,130],[540,84],[246,70],[283,196]].map(([x,y],i)=><use key={i} href="#sparkle" x={x} y={y} fill="#fff6d9" className="glint" style={{animationDelay:-i*.92+'s'}}/>)}
- </svg>
-}
-export const Scenery=memo(function Scenery({theme}:{theme:string}){
- if(theme==='paper')return <Engraving/>
- if(theme==='dark')return <Cosmos/>
- return <div className="shimmer" aria-hidden="true">{range(5).map(i=><i key={i} style={{animationDelay:-i*.71+'s',width:12+i*5,left:(i%2?11:-9)+i*2,top:i*5}}/>)}</div>
+// A small local canvas beneath the controls. Only the light traces and motes
+// are redrawn. The cover, text and the rest of the library remain compositor layers.
+export const Prism=memo(function Prism(){
+ const ref=useRef<HTMLCanvasElement>(null)
+ useEffect(()=>{
+  const canvas=ref.current!,banner=canvas.closest('section')!
+  const ctx=canvas.getContext('2d',{alpha:true})
+  if(!ctx)return
+  const c=ctx,media=window.matchMedia('(prefers-reduced-motion:reduce)')
+  let width=0,height=0,ticket=0,visible=false,allow=false,previous=0,tid=0
+  let x=.73,y=.48,tx=x,ty=y,power=0,want=0
+  const particles=Array.from({length:50},(_,n)=>({x:.33+((n*43)%101)/151,y:.04+((n*651)%983)/1100,s:n*.57,v:.5+(n%13)*.064}))
+  function trace(t:number){
+    const w=width,h=height
+    c.clearRect(0,0,w,h)
+    x+=(tx-x)*.16;y+=(ty-y)*.16
+    power+=(want-power)*.13
+    const hue=c.createLinearGradient(w*.15,0,w,0)
+    hue.addColorStop(0,'#6277ff00')
+    hue.addColorStop(.32,'#7983ff')
+    hue.addColorStop(.57,'#86efff')
+    hue.addColorStop(.76,'#bea7ff')
+    hue.addColorStop(1,'#ff9cc6')
+    c.strokeStyle=hue
+    c.lineWidth=.85
+    const lift=(y-.5)*power*.22
+    for(let i=0;i<11;i++){
+      const wave=Math.sin(t*.62+i*.25)
+      c.globalAlpha=.105+Math.abs(wave)*.055
+      c.beginPath()
+      c.moveTo(w*.13,h*(1.04-i*.012))
+      c.bezierCurveTo(w*.45,h*(1.04-wave*.21+i*.014),w*.48,h*(.53+i*.018+lift),w*.68,h*(.72+i*.009+wave*.031+lift))
+      c.bezierCurveTo(w*.87,h*(1.03-i*.025-lift),w*.93,h*(.46+i*.01+wave*.07),w*1.06,h*(.33+i*.016+lift))
+      c.stroke()
+    }
+    for(const p of particles){
+      const px=(p.x+Math.sin(t*.35+p.s)*.012)*w,py=(p.y+Math.cos(t*.5+p.s)*.052)*h
+      const bright=(Math.sin(t*p.v+p.s)*.5+.5)**2
+      c.globalAlpha=.14+.76*bright
+      c.fillStyle=p.s%2<1?'#cff5ff':'#f8dcff'
+      const r=p.v*(bright+.43)
+      c.beginPath();c.arc(px,py,r*.82,0,Math.PI*2);c.fill()
+      if(bright>.8&&r>1.44){
+        c.globalAlpha=(bright-.8)*2.8
+        c.fillRect(px-.45,py-r*3,.9,r*6);c.fillRect(px-r*3,py-.4,r*6,.8)
+      }
+    }
+    if(power>.015){
+     const radius=Math.min(199,w*.22)
+     const glow=c.createRadialGradient(x*w,y*h,0,x*w,y*h,radius)
+     glow.addColorStop(0,'#b9cdff52');glow.addColorStop(.35,'#788bff28');glow.addColorStop(1,'#7275eb00')
+     c.fillStyle=glow;c.globalAlpha=power;c.globalCompositeOperation='lighter'
+     c.fillRect(x*w-radius,y*h-radius,radius*2,radius*2)
+     c.globalCompositeOperation='source-over'
+    }
+    c.globalAlpha=1
+  }
+  function tick(ms:number){
+    if(!allow)return
+    if(ms-previous>=(power>.02?30:55)){trace(ms/1000);previous=ms}
+    tid=window.setTimeout(()=>{ticket=requestAnimationFrame(tick)},power>.015?26:48)
+  }
+  function sync(){
+    const run=visible&&!document.hidden&&document.documentElement.dataset.motion!=='off'&&!media.matches
+    if(allow===run)return
+    allow=run
+    if(run)ticket=requestAnimationFrame(tick)
+    else{clearTimeout(tid);cancelAnimationFrame(ticket);c.clearRect(0,0,width,height)}
+  }
+  const resize=new ResizeObserver(([e])=>{
+    width=e.contentRect.width;height=e.contentRect.height
+    if(!width||!height)return
+    const scale=Math.min(1.25,devicePixelRatio||1)
+    canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale)
+    c.setTransform(scale,0,0,scale,0,0)
+  })
+  const move=(e:PointerEvent)=>{
+    if(!allow)return
+    const box=canvas.getBoundingClientRect()
+    tx=(e.clientX-box.left)/box.width;ty=(e.clientY-box.top)/box.height
+    want=tx>.36?1:.22
+  }
+  const leave=()=>{want=0;tx=.73;ty=.48}
+  const observe=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting&&!!entry.intersectionRatio;sync()})
+  const motion=new MutationObserver(sync)
+  resize.observe(canvas);observe.observe(canvas);motion.observe(document.documentElement,{attributes:true,attributeFilter:['data-motion']})
+  media.addEventListener('change',sync);document.addEventListener('visibilitychange',sync)
+  banner.addEventListener('pointermove',move);banner.addEventListener('pointerleave',leave)
+  return ()=>{
+    allow=false;clearTimeout(tid);cancelAnimationFrame(ticket);resize.disconnect();observe.disconnect();motion.disconnect()
+    media.removeEventListener('change',sync);document.removeEventListener('visibilitychange',sync)
+    banner.removeEventListener('pointermove',move);banner.removeEventListener('pointerleave',leave)
+  }
+ },[])
+ return <div className="prism" aria-hidden="true"><img src="/prism.png" alt="" draggable={false} decoding="async"/><s/><canvas ref={ref}/></div>
 })

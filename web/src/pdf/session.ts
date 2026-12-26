@@ -20,8 +20,8 @@ export function errorMessage(error:unknown) {
   }
 }
 
-// Keep the parser alive across rapid tab switches, but never cache a document
-// outside its component lifetime. Explicit workers are owned by the caller.
+// Explicit workers are owned by the caller. Release them once all active and
+// recently used documents and the short module warmup have retired.
 let parser:PDFWorker|undefined, users=0, retirement:number|undefined
 function acquireWorker() {
   window.clearTimeout(retirement)
@@ -55,6 +55,9 @@ export class PdfSession {
   private pixels=0
   private searchToken=0
   stopped=false
+  private reusable=false
+  private outlineCache?:Promise<OutlineItem[]>
+
 
   constructor(url:string) {
     const file=new URL(url,document.baseURI)
@@ -73,6 +76,9 @@ export class PdfSession {
       throw error
     }
     this.document=this.task.promise
+    this.document.then(async doc=>{
+      if(doc.numPages<=160 && (await doc.getDownloadInfo()).length<=24*1024*1024)this.reusable=true
+    }).catch(()=>{})
   }
 
   async page(n:number) {
@@ -136,7 +142,11 @@ export class PdfSession {
     return {page:n, rect:{x:clamp(left/view.width,0,1),y:clamp(top/view.height,0,1),w:0,h:0}}
   }
 
-  async outline():Promise<OutlineItem[]> {
+  outline():Promise<OutlineItem[]>{
+    return this.outlineCache??=this.readOutline()
+  }
+
+  private async readOutline():Promise<OutlineItem[]> {
     const items=(await (await this.document).getOutline()) ?? []
     const list:{title:string;depth:number;dest:Destination}[]=[]
     const visit=(items:Bookmark[],depth:number)=>{
@@ -182,6 +192,18 @@ export class PdfSession {
     if (errors && !this.stopped && token===this.searchToken) missed(errors)
   }
 
+  park(page:number) {
+    this.searchToken++
+    if (!this.reusable || this.stopped) return false
+    // Retain the requested raster only. Its page number, scale and actual pixel
+    // dimensions still have to match before it can be reused.
+    for (const key of [...this.frames.keys()]){
+      if(!key.startsWith(page+'/') || this.pixels>4_000_000) this.takeFrame(key)!.width=0
+    }
+    for(const n of this.textCache.keys())if(n!==page)this.textCache.delete(n)
+    return true
+  }
+
   dispose() {
     if (this.stopped) return
     this.stopped=true
@@ -202,6 +224,55 @@ export class PdfSession {
     this.document.then(defer,defer)
     const limit=window.setTimeout(destroy,3000)
   }
+}
+
+// Only the last two small managed files can reside here. No new documents
+// are opened, and no user selections, focus state or notes are cached.
+const recentFiles=new Map<string,{file:PdfSession;timer:number}>()
+function removeRecent(url:string){
+  const entry=recentFiles.get(url)
+  if(!entry)return
+  window.clearTimeout(entry.timer)
+  recentFiles.delete(url)
+  return entry.file
+}
+let opening:{url:string;file:PdfSession;timer:number}|undefined
+function clearOpening(){
+  if(opening){window.clearTimeout(opening.timer);opening.file.dispose();opening=undefined}
+}
+export function beginPdf(url:string,page:number) {
+  if(recentFiles.has(url)||opening?.url===url)return
+  clearOpening()
+  try{
+    const file=new PdfSession(url)
+    opening={url,file,timer:window.setTimeout(clearOpening,4000)}
+    void file.text(page).catch(()=>{})
+  }catch{ /* the regular reader reports startup errors */ }
+}
+export function resumePdf(url:string){
+  if(opening?.url===url){
+    const {file,timer}=opening
+    window.clearTimeout(timer)
+    opening=undefined
+    return file
+  }
+  const item=removeRecent(url)
+  return item&&!item.stopped?item:new PdfSession(url)
+}
+export function parkPdf(url:string,file:PdfSession,page:number){
+  removeRecent(url)?.dispose()
+  if(!/^https:\/\/papers\.paperlume\.invalid\/[0-9a-f]{32}\.pdf$/.test(url)||!file.park(page)){
+    file.dispose()
+    return
+  }
+  while(recentFiles.size>=2)removeRecent(recentFiles.keys().next().value!)?.dispose()
+  const timer=window.setTimeout(()=>removeRecent(url)?.dispose(),35000)
+  recentFiles.set(url,{file,timer})
+}
+export function forgetPdf(id:string){
+  const url='https://papers.paperlume.invalid/'+id+'.pdf'
+  if(opening?.url===url)clearOpening()
+  removeRecent(url)?.dispose()
 }
 
 export async function linksFor(page:PDFPageProxy):Promise<PageLink[]> {

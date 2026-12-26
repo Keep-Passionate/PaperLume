@@ -39,11 +39,22 @@ static class Program
         string name = @"Local\PaperLume-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root.ToLowerInvariant())))[..16];
         using var mutex = new Mutex(true, name, out bool first);
         using var activate = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-focus");
-        if (!first) { activate.Set(); return; }
+        var channel=name.Split('\\')[1]+"-open";
+        if (!first) {
+            activate.Set();
+            if(args.Length>0&&!SingleInstance.Forward(channel,args).GetAwaiter().GetResult())
+                MessageBox.Show("研光已在运行，但尚未接收文件。请在现有窗口打开，或关闭旧版后重试。","研光 PaperLume");
+            return;
+        }
         try {
             Directory.CreateDirectory(root);
             using var main = new ReaderWindow(root);
+            using CancellationTokenSource listening=new();
             main.Shown += (_,_) => {
+                main.ReceiveArguments(args);
+                _=Task.Run(()=>SingleInstance.Listen(channel,newArgs=>{
+                    try{main.BeginInvoke(()=>main.ReceiveArguments(newArgs));}catch(InvalidOperationException){}
+                },listening.Token));
                 var registration = ThreadPool.RegisterWaitForSingleObject(activate, (_,_) => {
                     try {
                         main.BeginInvoke(()=> {
@@ -56,6 +67,7 @@ static class Program
                 main.FormClosed += (_,_)=>registration.Unregister(null);
             };
             Application.Run(main);
+            listening.Cancel();
         } catch(Exception ex) {
             MessageBox.Show("无法打开本地文献库。请确认程序目录可写，并检查 WebView2 运行时。\n" + ex.GetType().Name,"PaperLume");
         }
@@ -66,15 +78,16 @@ internal sealed partial class ReaderWindow : Form
 {
     const string Host = "paperlume.invalid";
     const string Origin = "https://" + Host;
-    readonly WebView2 view = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(248,249,248), AllowExternalDrop=true };
+    readonly WebView2 view = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(11,14,24), AllowExternalDrop=true };
     readonly Task<LibraryStore> opening;
     LibraryStore db = null!;
     Translation translator = null!;
+    ZoteroBridge zotero = null!;
     readonly SemaphoreSlim writes = new(1,1);
-    readonly TaskCompletionSource drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    TaskCompletionSource<bool> drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly Label welcome = new() {
-        Text="PaperLume", Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleCenter,
-        ForeColor=Color.FromArgb(17,95,82), Font=new Font("Segoe UI",22f,FontStyle.Bold)
+        Text="研光 PaperLume", Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleCenter,
+        ForeColor=Color.FromArgb(185,208,255), Font=new Font("Segoe UI",22f,FontStyle.Bold)
     };
     bool loaded, closing, accepted;
 #if DEBUG
@@ -82,6 +95,8 @@ internal sealed partial class ReaderWindow : Form
     long shownAt, environmentAt, webviewAt, libraryAt, navigateAt, domAt;
 #endif
     readonly LocalKey keyStore;
+    readonly RepositoryReader repository;
+    readonly Conference proceedings;
     readonly string root;
     readonly CancellationTokenSource stopping = new();
     readonly ConcurrentDictionary<string,CancellationTokenSource> jobs = new();
@@ -90,12 +105,22 @@ internal sealed partial class ReaderWindow : Form
     int indexing, pending;
     bool closed;
 
+#if DEBUG
+    readonly bool testWindow = Environment.GetEnvironmentVariable("PAPERLUME_TEST_HIDDEN") == "1";
+    protected override bool ShowWithoutActivation => testWindow;
+#endif
+
     internal ReaderWindow(string root)
     {
         this.root = root;
+#if DEBUG
+        if (testWindow) { ShowInTaskbar = false; Opacity = 0; }
+#endif
         opening = Task.Run(()=>new LibraryStore(root));
         keyStore = new LocalKey(root);
-        Text = "PaperLume · 论文库";
+        repository = new RepositoryReader(root);
+        proceedings = new Conference(root);
+        Text = "研光 PaperLume · 论文与写作";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
@@ -125,7 +150,11 @@ internal sealed partial class ReaderWindow : Form
         closing = true;
         try {
             Send(new {evt="closing"});
-            await drained.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            if(!await drained.Task.WaitAsync(TimeSpan.FromSeconds(5))) {
+                drained=new(TaskCreationOptions.RunContinuationsAsynchronously);
+                closing=false;
+                return;
+            }
         } catch (TimeoutException) {
             // A renderer that has already gone away cannot send the acknowledgement.
         } catch (InvalidOperationException) {}
@@ -176,6 +205,8 @@ internal sealed partial class ReaderWindow : Form
 #endif
             if (closed) return;
             translator = new Translation(db.GetTranslation, db.PutTranslation, keyStore.Value);
+            var zk=new ZoteroCredentials(root);
+            zotero=new ZoteroBridge(db,new ZoteroTransport(zk.Read,zk.Keep));
             var core = view.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
@@ -280,6 +311,7 @@ internal sealed partial class ReaderWindow : Form
                     loaded = true;
                     welcome.Dispose();
                     view.Focus();
+                    DrainLaunch();
                 }
 #if DEBUG
                 return new {shownAt,environmentAt,webviewAt,libraryAt,navigateAt,domAt,readyAt=startup.ElapsedMilliseconds};
@@ -287,7 +319,7 @@ internal sealed partial class ReaderWindow : Form
                 return true;
 #endif
             case "finishClose":
-                if (closing) drained.TrySetResult();
+                if (closing) drained.TrySetResult(!a.TryGetProperty("veto",out var veto)||veto.ValueKind!=JsonValueKind.True);
                 return true;
             case "promptKey": return keyStore.Prompt(this);
             case "bindFile":
@@ -311,19 +343,55 @@ internal sealed partial class ReaderWindow : Form
             case "cancel":
                 if (jobs.TryGetValue(Str(a,"job"),out var item)) item.Cancel();
                 return true;
+            case "zoteroReview": case "zoteroInspect": case "zoteroApply":
+                try{
+                    return await Task.Run(()=>zotero.Run(op,a,(done,total)=>Send(new {evt="zoteroProgress",job=id,done,total}),ct),ct);
+                }finally{if(op=="zoteroApply")StartIndex();}
+            case "zoteroOpen":
+                var itemKey=Str(a,"key");
+                if(itemKey.Length>0&&!ZoteroTransport.ValidKey(itemKey))throw new ArgumentException("无效的 Zotero 条目。");
+                try{
+                    Process.Start(new ProcessStartInfo("zotero://select/library"+(itemKey.Length==0?"":"/items/"+itemKey)){UseShellExecute=true});
+                    return true;
+                }catch(System.ComponentModel.Win32Exception){throw new InvalidOperationException("请先安装 Zotero 桌面版。");}
+            case "localExamples": return await Task.Run(()=>db.LocalExamples(Str(a,"section"),Str(a,"query"),ct),ct);
+            case "conferenceSearch": return await Task.Run(()=>proceedings.Search(Str(a,"edition"),Str(a,"query"),Str(a,"section"),ct),ct);
+            case "conferencePaper": return await Task.Run(()=>proceedings.Paper(Str(a,"key"),Str(a,"query"),Str(a,"section"),ct),ct);
+            case "sourcePreference": return await Task.Run(repository.PreferenceInfo,ct);
+            case "sourceTree":
+                string? local=null;
+                if (Str(a,"mode")=="local") {
+                    using FolderBrowserDialog ask=new() {Description="选择 Git 仓库根目录。仅查看已提交的版本。",UseDescriptionForTitle=true,ShowNewFolderButton=false};
+                    if(ask.ShowDialog(this)!=DialogResult.OK)return null;
+                    local=ask.SelectedPath;
+                } else if(Str(a,"mode")=="saved")local="saved";
+                return await Task.Run(()=>repository.Connect(Str(a,"repo"),Str(a,"branch"),local,ct),ct);
+            case "sourceFile":
+                return await Task.Run(()=>repository.Read(Str(a,"commit"),Str(a,"path"),ct),ct);
             case "discover":
                 return await Task.Run(()=>db.Discover(Str(a,"paperId"),ct),ct);
+            case "writing":
+                var assistant=new WritingAssistant(keyStore.Value,db.FindAnswer,db.RememberAnswer);
+                return await Task.Run(()=>assistant.Run(a,n=>Send(new {evt="writingProgress",job=id,count=n}),ct),ct);
             case "translate":
-                return await Task.Run(()=>translator.Run(a, part => Send(new {evt="delta",job=id,part}), ct,key=>db.Remember(key,a)),ct);
+                return await Task.Run(()=>translator.Run(a, part => Send(new {evt="delta",job=id,part}), ct,
+                    key=>db.Remember(key,a,Translation.Effort(Str(a,"model"))),
+                    ()=>Send(new {evt="connected",job=id})),ct);
+            case "externalPdf": case "externalBib":
+                if(!openingFiles.Remove(Str(a,"ticket"),out var path) ||
+                   LaunchTarget.Parse(path)?.Kind!=(op=="externalPdf"?"pdf":"bib"))throw new InvalidOperationException("该文件已移动或打开请求已失效。");
+                return await Files(op=="externalPdf"?"drop":"openBib",a,id,[path],ct);
+            case "exportManuscript": return await ExportManuscript(a,ct);
             case "importPdf": case "drop": case "importFolder": case "openBib": case "saveBib": case "addBatch": case "backup": case "sample":
                 return await Files(op,a,id,files,ct);
+            case "drafts": case "draft": case "draftVersions": case "draftVersion": case "saveDraft": case "archiveDraft":
             case "library": case "update": case "addEntry": case "trash": case "restore": case "purge":
             case "collection": case "removeCollection": case "notes": case "saveNote": case "removeNote":
             case "translationHistory": case "translationPair": case "setting": case "getSetting": case "indexErrors": case "reindex": case "search": case "clearTranslations": case "stats":
                 // Keep mutations in UI submission order, even on rapid page changes.
                 bool write = op is "update" or "addEntry" or "trash" or "restore" or "purge" or
                     "collection" or "removeCollection" or "saveNote" or "removeNote" or
-                    "setting" or "reindex" or "clearTranslations";
+                    "setting" or "reindex" or "clearTranslations" or "saveDraft" or "archiveDraft";
                 if (write) await writes.WaitAsync(ct);
                 try {
                     var result = await Task.Run(()=>db.Handle(op,a),ct);

@@ -12,6 +12,7 @@ try
     integration.Run();
     var extra=CollisionChecks.Run(Path.Combine(root,"conflicts"));
     Console.WriteLine($"Collision and purge checks passed: {extra}");
+    Console.WriteLine("Exchange and proceedings checks passed: "+await ExchangeChecks.Run(Path.Combine(root,"bridge")));
     if (args.Contains("--bench")) Bench.Run(Path.Combine(root, "bench"));
     Console.WriteLine("PASS");
 }
@@ -50,6 +51,33 @@ internal sealed class Integration(string root)
     private LibraryStore.ImportResult Import(string path, string? collection = null, string? attach = null) =>
         (LibraryStore.ImportResult)store.ImportPdf(path, collection, attach);
 
+    void DraftChecks()
+    {
+        var id = Guid.NewGuid().ToString("N");
+        JsonElement Save(int revision,string title,string checkpoint="") =>
+            Call("saveDraft",new {id,revision,checkpoint,content=JsonSerializer.Serialize(new {title,sections=Array.Empty<string>()})});
+        Check(Call("drafts").GetArrayLength()==0,"starts with no manuscript");
+        Check(Save(0,"初稿").GetProperty("revision").GetInt32()==1,"first draft");
+        Save(1,"改稿","采纳前");
+        Reject<InvalidOperationException>(()=>Save(1,"旧稿"),"revision conflict");
+        var versions=Call("draftVersions",new {id});
+        Check(versions.GetArrayLength()==1 && Text(versions[0],"label")=="采纳前","snapshot");
+        var version=Text(versions[0],"id");
+        Check(JsonDocument.Parse(Call("draftVersion",new {id,version}).GetString()!).RootElement.GetProperty("title").GetString()=="初稿","read snapshot");
+        Reject<InvalidOperationException>(()=>Call("draftVersion",new {id=Guid.NewGuid().ToString("N"),version}),"wrong draft cannot read version");
+        Reject<ArgumentException>(()=>Save(2,"sk-"+new string('x',30)),"reject token in draft");
+        Check(Call("draft",new {id}).GetProperty("revision").GetInt32()==2,"failed save does not advance");
+        for (int i=2;i<35;i++) Save(i,"draft "+i,"edit");
+        Check(Call("draftVersions",new {id}).GetArrayLength()==30,"bounded snapshots");
+        Call("archiveDraft",new {id,archived=true});
+        Check(Call("drafts")[0].GetProperty("archived").GetBoolean(),"archive");
+        Call("archiveDraft",new {id,archived=false});
+        Check(!Call("drafts")[0].GetProperty("archived").GetBoolean(),"restore");
+        for(int i=0;i<22;i++) store.RememberAnswer(id,"q"+i,"v"+i);
+        Check(store.FindAnswer(id,"q21")=="v21" && store.FindAnswer(id,"q0")==null,"bounded writer cache");
+        Check(store.FindAnswer(Guid.NewGuid().ToString("N"),"q21")==null,"draft-scoped cache");
+    }
+
     public void Run()
     {
         var dir = Path.Combine(root, "library");
@@ -64,6 +92,7 @@ internal sealed class Integration(string root)
         using (store = new LibraryStore(dir))
         {
             Check(Papers().GetArrayLength() == 0, "empty library");
+            DraftChecks();
             Reject<InvalidDataException>(() => Import(malformed), "invalid header");
             Check(Papers().GetArrayLength() == 0 && !Directory.EnumerateFiles(Path.Combine(dir,"papers")).Any(), "invalid import cleanup");
             var imported = Import(path, "分类甲");

@@ -1,13 +1,13 @@
-import {ThemeChoices} from './Scenes'
 import {Reading,sourceLink} from './catalog'
-import {useState,useContext,useEffect,type ReactNode} from 'react'
+import {lazy,Suspense,useState,useContext,useEffect,type ReactNode} from 'react'
 import {Archive,Check,ChevronRight,CircleAlert,CircleCheck,Database,FilePlus2,FolderOpen,Loader2,RefreshCw,Trash2} from 'lucide-react'
 import type {Collection,ImportEntry,ImportResult,Library,Paper} from './types'
 import type {ImportOp} from './main'
 import {call,defaults,explain,exportPapers,notify,targets,type Info,type Preferences,type Patch} from './bridge'
 import {Modal,Palette,Select} from './ui'
 
-export type Overlay={kind:'settings'}|{kind:'edit';paper?:Paper}|{kind:'collection';group?:Collection}|{kind:'export';papers:Paper[]}
+const Zotero=lazy(()=>import('./Zotero'))
+export type Overlay={kind:'zotero';papers:Paper[]}|{kind:'settings'}|{kind:'edit';paper?:Paper}|{kind:'collection';group?:Collection}|{kind:'export';papers:Paper[]}
  |{kind:'preview';ticket:string;filename:string;entries:ImportEntry[]}|{kind:'report';summary:string;errors:string[]}
  |{kind:'batch';papers:Paper[];done:()=>void}|{kind:'confirm';title:string;detail:string;apply:()=>Promise<void>}
 interface Props {
@@ -54,6 +54,7 @@ export function Dialogs({data:d,info,prefs,setPref,close,collections,patch,choos
        </div>
      </form>
    </Modal>
+ if(d.kind==='zotero')return <Suspense fallback={null}><Zotero papers={d.papers} refresh={refresh} close={close}/></Suspense>
  if(d.kind==='report')return wrap(d.summary,<><p className="muted">以下 {d.errors.length} 项需要注意</p>{d.errors.slice(0,100).map((s,i)=><p key={i} className="report">{s}</p>)}</>)
  if(d.kind==='confirm')return wrap(d.title,<p>{d.detail}</p>,d.apply,'确认删除',false,true)
  if(d.kind==='preview'){
@@ -134,12 +135,13 @@ export function Dialogs({data:d,info,prefs,setPref,close,collections,patch,choos
         <span>{name}{id===defaults.model&&<em>默认</em>}</span><small>{id}</small>
      </button>)}
     </div>
-    <label className="field">术语表<textarea rows={3} maxLength={2000} value={config.glossary} placeholder={'每行一对术语，例如\nworking memory = 工作记忆'} onChange={e=>change({...config,glossary:e.target.value})}/></label>
+    {config.model.trim()==='gpt-6.3-astra'&&<div className="reasonBox"><b>翻译思考力度</b><span>中</span><small>medium</small></div>}
+    <label className="field">术语表<textarea rows={2} maxLength={2000} value={config.glossary} placeholder={'每行一对术语，例如\nworking memory = 工作记忆'} onChange={e=>change({...config,glossary:e.target.value})}/></label>
     <p className="hint">点击翻译时，所选文本和术语表会发送到 OpenAI，可能产生 API 费用。测试使用一条内置短句。已完成的译文会保存在本机。</p>
     <button className="secondary" type="button" disabled={checking} onClick={testAccess}>{checking?<Loader2 className="spin"/>:null}测试翻译</button>
     {test&&<p className="hint">{test}</p>}
    </>:tab==='外观'?<>
-     <div className="field">界面风格<ThemeChoices theme={config.theme} select={theme=>change({...config,theme})}/></div>
+     <div className="styleHeader"><div><b>折光</b><p>PaperLume · Prism</p></div></div>
      <div className="field">界面动效<Select label="界面动效" options={{auto:'跟随系统',off:'减少动态效果'}} value={config.motion} onChange={motion=>change({...config,motion})}/></div>
      <div className="field">列表密度<Select label="列表密度" options={{normal:'舒展',dense:'紧凑'}} value={config.density} onChange={density=>change({...config,density})}/></div>
    </>:tab==='本地数据'?<>
@@ -152,11 +154,11 @@ export function Dialogs({data:d,info,prefs,setPref,close,collections,patch,choos
      {issues.map(item=><div className="buttonRow" key={item.id}><p className="report" style={{flex:1}}>{item.error}</p>
       <button type="button" className="link" onClick={()=>act(async()=>{await call('reindex',{id:item.id});await inspect();tell('已加入后台索引队列。')},false)}>重建索引</button></div>)}
      <button type="button" className="danger line" onClick={()=>confirm?act(async()=>{await call('clearTranslations');tell('译文缓存已清空');setStats(await call<Stats>('stats'));ask(false)},false):ask(true)}><Trash2/>{confirm?'再次点击确认清空缓存':'清空译文缓存'}</button>
-     <p className="hint">PaperLume {info.version} · Windows x64</p>
-   </>:<div className="shortcuts">{[['Ctrl K','检索文献库'],['Ctrl O','导入 PDF'],['Ctrl ,','打开设置'],['Ctrl A','在书库选择所有结果'],['Ctrl F','查找论文中的文字'],['双击段落','选中段落并显示翻译工具'],['Alt T','翻译当前选文'],['Alt H','高亮当前选文'],['F11','切换专注阅读'],['Esc','关闭浮层或返回文献库']].map(([key,label])=><div key={key}><span>{label}</span><kbd>{key}</kbd></div>)}</div>}
+     <p className="hint">研光 PaperLume {info.version} · Windows x64</p>
+   </>:<div className="shortcuts">{[['Ctrl J','前往写作台'],['Ctrl S','保存稿件'],['Ctrl Enter','预览写作请求'],['Ctrl Shift F','专注写作'],['Ctrl K','检索文献库'],['Ctrl O','导入 PDF'],['Ctrl ,','打开设置'],['Ctrl A','在书库选择所有结果'],['Ctrl F','查找论文中的文字'],['双击段落','选中段落并显示翻译工具'],['Alt T','翻译当前选文'],['Alt H','高亮当前选文'],['F11','切换专注阅读'],['Esc','关闭浮层或返回文献库']].map(([key,label])=><div key={key}><span>{label}</span><kbd>{key}</kbd></div>)}</div>}
    {status&&<p className="hint">{status}</p>}
   </>,async()=>{
     if(!/^[a-zA-Z0-9._:-]{1,120}$/.test(config.model.trim()))throw Error('请填写有效模型名称。')
-    for(const k of ['model','target','glossary','theme','density','motion'])if(config[k]!==prefs[k])await setPref(k,config[k].trim())
+    for(const k of ['model','target','glossary','density','motion'])if(config[k]!==prefs[k])await setPref(k,config[k].trim())
   },'保存设置',true)
 }

@@ -44,6 +44,9 @@ public sealed partial class LibraryStore : IDisposable
         if (version == 0)
             sql.Run(Schema);
         sql.Run(TranslationHistorySchema);
+        sql.Run(WritingSchema);
+        if (sql.Number("SELECT count(*) FROM pragma_table_info('translation_history') WHERE name='effort'") == 0)
+            sql.Run("ALTER TABLE translation_history ADD COLUMN effort TEXT NOT NULL DEFAULT ''");
         tx.Commit();
         CleanPurged();
     }
@@ -180,6 +183,8 @@ public sealed partial class LibraryStore : IDisposable
     public object Handle(string op, JsonElement args) => op switch
     {
         "library" => Read(Library),
+        "drafts" or "draft" or "draftVersions" or "draftVersion" => Read(s=>Writing(s,op,args)),
+        "saveDraft" or "archiveDraft" => Write(s=>Writing(s,op,args)),
         "update" => Write(sql => Update(sql, Id(args), Required(args, "patch"))),
         "addEntry" => Write(sql => AddEntry(sql, Required(args, "entry"))),
         "trash" or "restore" or "purge" => ChangeTrash(op, Strings(args, "ids", 32)),

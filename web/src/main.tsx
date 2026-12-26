@@ -1,10 +1,13 @@
-import {Component,type ReactNode,lazy,memo,useLayoutEffect,Suspense,useMemo,useEffect,useRef,useState} from 'react'
+import {Component,type ReactNode,memo,useLayoutEffect,Suspense,useMemo,useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {CheckCircle2,FileUp,Loader2,X} from 'lucide-react'
 import type {Collection,ImportEntry,ImportResult,Library,Paper} from './types'
 import {call,defaults,explain,notify,start,useEvent,useStable,type Info,type Patch} from './bridge'
 import {parseInWorker} from './exchange/client'
 import {Bookcase} from './Bookcase'
+import {readerScreen,prepareReader,beginReading,deskScreen,graphScreen} from './screens'
+import type {Material} from './writing/document'
+import {saveBeforeClose} from './writing/closing'
 import {Dialogs,type Overlay} from './Dialogs'
 import {Button} from './ui'
 import {Reading,readData,type Catalog} from './catalog'
@@ -12,9 +15,10 @@ import './app.css'
 import './themes.css'
 import './shelf.css'
 const Shelves=memo(Bookcase,(a,b)=>a.hidden&&b.hidden&&a.section===b.section)
-const Reader=lazy(()=>import('./Reader'))
+const Reader=readerScreen.View
 
-export type ImportOp='sample'|'importPdf'|'importFolder'|'openBib'|'drop'|'addBatch'
+export type ImportOp='sample'|'externalPdf'|'externalBib'|'importPdf'|'importFolder'|'openBib'|'drop'|'addBatch'
+interface Activation {kind:'library'|'writing'|'graph'|'paper'|'collection'|'pdf'|'bib'|'zotero';idValue:string;page:number}
 export interface OpenPaper {id:string;page?:number;query?:string;note?:string}
 type ImportReport={results:ImportResult[];errors:string[];stopped:boolean}
 
@@ -41,12 +45,16 @@ function App(){
  const [drag,setDrag]=useState(false)
  const [fatal,setFatal]=useState('')
  const [section,choose]=useState('all')
+ const [clip,carry]=useState<Material>()
+ const [requests,enqueue]=useState<Activation[]>([]),[handling,lock]=useState(false)
+ const [routeVersion,jump]=useState(0)
+ useEvent<Activation>('activation',e=>enqueue(q=>[...q,e]))
  const [catalog,updateCatalog]=useState<Catalog>({})
  const [graphId,showGraph]=useState('')
  const [revision,setRevision]=useState(0)
  const reloading=useRef(0)
  const task=useRef(''), toast=useRef(0), indexing=useRef(0), generation=useRef(0)
- const prefs={...defaults,...lib.settings}
+ const prefs={...defaults,...lib.settings,theme:'dark'}
  const reading=useMemo(()=>({catalog,graph:(p:Paper)=>{showGraph(p.id);choose('relations');enter(null)}}),[catalog])
  const paper=reader?lib.papers.find(p=>p.id===reader.id):undefined
  const collection=lib.collections.find(c=>c.id===section)
@@ -60,16 +68,19 @@ function App(){
  useEffect(()=>{
     if(!info.root)return
     void call('ready').then(ms=>{if(typeof ms==='object')document.documentElement.dataset.startup=JSON.stringify(ms)})
-    const ticket=requestIdleCallback(()=>{void import('./pdf/session').then(m=>m.warmPdf()).catch(()=>{});void import('./Reader').catch(()=>{})},{timeout:1200})
-    return ()=>cancelIdleCallback(ticket)
+    const ticket=requestIdleCallback(prepareReader,{timeout:1100})
+    const views=requestIdleCallback(()=>{deskScreen.prepare();graphScreen.prepare()},{timeout:1800})
+    return ()=>{cancelIdleCallback(ticket);cancelIdleCallback(views)}
  },[info.root])
  const recheck=useStable(async()=>{const data=await call<Info>('info');setInfo(data);return data})
  useEffect(()=>{Promise.all([reload(),call<Info>('info'),readData<Catalog>('graph.catalog',{})]).then(([,s,c])=>{updateCatalog(c);setInfo(s)}).catch(e=>{setFatal(explain(e));void call('ready')})},[])
  useLayoutEffect(()=>{document.documentElement.dataset.theme=prefs.theme;document.documentElement.dataset.density=prefs.density;document.documentElement.dataset.motion=prefs.motion},[prefs.theme,prefs.density,prefs.motion])
  useEvent('closing',async()=>{
     try {
+      await saveBeforeClose()
       if(reader)await import('./useNoteDrafts').then(m=>m.flushDrafts())
-    } finally {void call('finishClose')}
+      void call('finishClose')
+    } catch(e){notify('未能保存，已保持窗口打开。'+explain(e));void call('finishClose',{veto:true})}
  })
  useEvent<{message:string}>('notice',e=>{show(e.message);clearTimeout(toast.current);toast.current=window.setTimeout(()=>show(''),3800)})
  useEvent('indexed',()=>{clearTimeout(indexing.current);indexing.current=window.setTimeout(()=>void reload(),130)})
@@ -88,18 +99,19 @@ function App(){
  const open=useStable((p:Paper,page?:number,query?:string,note?:string)=>{
     if(p.deletedAt)return
     if(!p.hasPdf){setOverlay({kind:'edit',paper:p});return}
+    if(!reader)beginReading(p.id,page||p.page||1)
     enter({id:p.id,page,query,note})
     void patch(p.id,{openedAt:new Date().toISOString(),status:p.status==='unread'?'reading':p.status})
  })
  const runImport=useStable(async(op:ImportOp,extra:Record<string,unknown>={},files?:File[])=>{
     if(task.current)return
-    const job=start<any>(op,{collection:collection?.name,...extra},files)
+    const job=start<any>(op,{collection:op.startsWith('external')?undefined:collection?.name,...extra},files)
     task.current=job.id
     setBusy(op==='openBib'?'正在解析书目…':'准备导入…')
     try{
       const r=await job.promise
       if(!r)return
-      if(op==='openBib'){
+      if(op==='openBib'||op==='externalBib'){
         const entries=await parseInWorker(r.text,r.filename)
         if(!entries.length)throw Error('未找到可导入的文献条目。')
         setOverlay({kind:'preview',entries,ticket:r.ticket,filename:r.filename})
@@ -114,16 +126,49 @@ function App(){
       else if(op!=='sample')notify(summary)
       if(results.length){
          if(!collection&& !extra.attachTo)choose('all')
-         if(op==='sample'||extra.attachTo){
+         if(op==='sample'||op==='externalPdf'||extra.attachTo){
            const p=latest.papers.find(p=>p.id===results[0].id)
-           if(p)open(p)
+           if(p){if(op==='externalPdf')jump(n=>n+1);open(p)}
          }
       }
     }catch(e){setOverlay({kind:'report',summary:'导入未完成',errors:[explain(e)]})}
     finally{task.current='';setBusy('')}
  })
+ const handle=useStable(async(item:Activation)=>{
+   const {kind,idValue:id,page}=item
+   if(reader)await import('./useNoteDrafts').then(m=>m.flushDrafts())
+   await saveBeforeClose()
+   if(kind==='pdf'||kind==='bib'){
+     await runImport(kind==='pdf'?'externalPdf':'externalBib',{ticket:id})
+     return
+   }
+   if(kind==='paper'){
+     const p=lib.papers.find(p=>p.id===id&&!p.deletedAt)
+     if(!p){notify('本机书库中找不到这篇文献。');return}
+     jump(n=>n+1);open(p,page>0?Math.min(page,p.pages||page):undefined);return
+   }
+   if(kind==='collection'&&!lib.collections.some(c=>c.id===id)){notify('未找到此分类。');return}
+   if(kind==='zotero'){setOverlay({kind:'zotero',papers:[]});return}
+   enter(null);choose(kind==='collection'?id:kind==='graph'?'relations':kind==='writing'?'writing':'all')
+ })
+ useEffect(()=>{
+   if(!requests.length||!info.root||handling||busy||overlay)return
+   let live=true
+   const observer=new MutationObserver(check)
+   function check(){
+     if(!live||document.querySelector('dialog[open]'))return
+     live=false;observer.disconnect()
+     lock(true);enqueue(q=>q.slice(1))
+     void handle(requests[0]).catch(e=>notify(explain(e))).finally(()=>lock(false))
+   }
+   observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']})
+   check()
+   return ()=>{live=false;observer.disconnect()}
+ },[requests,info.root,handling,busy,overlay,handle])
  const key=useStable((e:KeyboardEvent)=>{
+   if(document.querySelector('dialog[open]'))return
    if(overlay)return
+   if(e.ctrlKey&&e.key.toLowerCase()==='j'&&!reader){e.preventDefault();choose('writing')}
    if(e.ctrlKey&&e.key.toLowerCase()==='o'&&!reader){e.preventDefault();void runImport('importPdf')}
    if(e.ctrlKey&&e.key===','){e.preventDefault();setOverlay({kind:'settings'})}
  })
@@ -135,10 +180,10 @@ function App(){
    const files=Array.from(e.dataTransfer.files)
    if(files.length&&!reader&&!overlay)void runImport('drop',{},files)
  }}>
-   <div style={{display:paper?'none':'contents'}}><Shelves graphId={graphId} showGraph={showGraph} library={lib} info={info} section={section} choose={choose} open={open} patch={patch} show={setOverlay}
+   <div style={{display:paper?'none':'contents'}}><Shelves clip={clip} tookClip={()=>carry(undefined)} graphId={graphId} showGraph={showGraph} library={lib} info={info} section={section} choose={choose} open={open} patch={patch} show={setOverlay}
      runImport={runImport} refresh={reload} hidden={!!paper||!!overlay} prefs={prefs} setPref={setPref} revision={revision}/></div>
    {paper&&reader&&<Suspense fallback={<div className="boot"><Loader2 className="spin"/>正在打开论文</div>}>
-     <Reader key={paper.id} paper={paper} route={reader} info={info} prefs={prefs} patch={patch} show={setOverlay} setPref={setPref}
+     <Reader origin={section==='writing'?'写作台':section==='relations'?'文献关系':undefined} key={paper.id+'-'+routeVersion} paper={paper} extract={item=>{carry(item);choose('writing');enter(null);setRevision(n=>n+1)}} route={reader} info={info} prefs={prefs} patch={patch} show={setOverlay} setPref={setPref}
        back={()=>{enter(null);setRevision(v=>v+1)}}/>
    </Suspense>}
    {overlay&&<Dialogs key={overlay.kind} data={overlay} info={info} prefs={prefs} setPref={setPref} collections={lib.collections} patch={patch}

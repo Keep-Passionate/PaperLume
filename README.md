@@ -1,55 +1,62 @@
-# PaperLume
+# 研光 PaperLume
 
-在本机收藏论文、对照译文，并从一段批注追溯到一组相关研究。
+在同一个 Windows 桌面窗口里，读懂一段原文，把证据放回上下文，再写成自己的论文。
 
-PaperLume is a local-first Windows desktop reader for PDF annotation, streaming translation, editable mind maps and citation trails. The interface is in Simplified Chinese.
+PaperLume is a local-first PDF library and writing desk for Windows. It connects annotated passages, citation trails, bilingual writing suggestions and Git snapshots. The UI is in Simplified Chinese.
 
-![湖光书库](docs/screens/light.png)
+![研光书库与阅读入口](docs/screens/library.png)
 
-## 从阅读到整理
+## 从一篇论文开始
 
-- **收集**　拖入 PDF、选择文件夹，或从 Zotero RDF、BibTeX、RIS 和 CSL JSON 导入书目。程序在本机查重，复制附件并在后台建立全文索引。
-- **精读**　双击段落或框选文字，选择高亮、笔记或翻译。侧栏可切换译文、批注和目录。按 F11 进入专注模式。
-- **翻译**　支持选文、单页、指定页段、手动输入和术语表。结果逐步显示，已完成的译文保存在本机。可以中途停止。
-- **梳理**　从目录与笔记建立单篇思维导图，编辑节点后跳回原页。在文献关系中追踪引用、查看全库图谱，或将至多四篇文章并排比较。
-- **迁出**　支持 BibTeX、RIS、CSL JSON 和 Markdown 笔记。可把数据库快照与附件一起备份到 ZIP。
+1. 导入 PDF，或从 BibTeX、RIS、CSL JSON、Zotero RDF 和 Zotero 10 本机库选择书目。文件复制到本地，后台逐页建立全文索引。
+2. 拖选文字或双击段落，翻译、高亮或添加批注。也可翻译单页和指定页段，维护术语表并查阅本机译文。
+3. 用思维导图把问题、方法、结果和局限连到原页。沿纵向引用查看前序与后续工作，横向并排比较两至四篇论文。
+4. 在原文选区点击 **摘录到写作台**。摘录带有文献和页码，可以随时跳回阅读器。
+5. 在研究简报里写下问题和已有证据。助手可以建议大纲和开头，也可以按当前句段给出三种英文写法，逐条附上中文、适用场景和取舍。采纳前的稿件可从历史版本恢复。
 
-## 选择阅读空间
+![写作台与顶会原句](docs/screens/writing.png)
 
-在书库首页可以手动切换近期阅读和推荐的文章。彩色小书封由会议信息和年份排版生成，仅用于快速识别文献。右上角的调色板可以直接切换外观。程序分别记住三种外观的列表或卡片选择。系统开启减少动态效果时，界面也会简化动效。
-
-| 秋刊 · 编号目录 | 星轨 · 卡片浏览 |
+| 精读与批注 | 单篇思维导图 |
 | --- | --- |
-| ![秋刊](docs/screens/paper.png) | ![星轨](docs/screens/dark.png) |
-| **精读与高亮** | **单篇思维导图** |
 | ![精读](docs/screens/read.png) | ![思维导图](docs/screens/tree.png) |
 
-以上为桌面应用截图，书目为演示数据。[内置练习 PDF](web/public/sample.pdf) 由本项目编写。[湖面插画与提示词](docs/art.md) 记录了首页素材的来源。
+截图中的个人书目和稿件为演示数据。顶会例句来自有原文链接的公开论文。[示例 PDF](web/public/sample.pdf) 由本项目编写。书库支持列表和[卡片视图](docs/screens/cards.png)。可在偏好设置中减少动效。[界面素材与生成提示词](docs/art.md)
 
 ## 在 Windows 上构建
 
-使用 Windows x64、Microsoft Edge WebView2 Runtime、.NET 10 SDK、Node.js 24 和 PowerShell 7。在仓库根目录运行下列命令。首次构建需要访问 npm 与 NuGet。
+准备 Windows x64、Microsoft Edge WebView2 Runtime、.NET 10 SDK、Node.js 24 和 PowerShell 7。在仓库根目录执行下列命令。首次构建需要访问 npm 和 NuGet。
 
 ```powershell
 .\tools\build.ps1 -Mode Release -Restore
+.\tools\connect-windows.ps1
 .\app\PaperLume.exe
 ```
 
-发布目录包含 .NET 运行时。保留整个 app 文件夹。请将它放在可写目录下，默认书库位于 app 同级的 data 目录。更新时先关闭程序并备份数据，再替换程序文件。若在首次启动前于 app 内放置 portable.flag，将使用 app/data，这种情况下需另外保留该目录。
+第二条命令可选。它只对当前 Windows 用户创建桌面快捷方式、资源管理器右键菜单、“打开方式”和应用链接，保留原来的 PDF 默认程序。执行 `.\tools\connect-windows.ps1 -Remove` 可以移除这些入口，保留文献与稿件。
 
-## 本地数据与翻译
+发布目录包含 .NET 运行时。请把整个 app 文件夹放到可写目录。默认书库位于 app 同级的 data 目录。先备份数据并退出程序，再更新 app。若使用 app/portable.flag，书库位于 app/data，升级前需单独保留。
 
-文献库、文件副本、阅读进度、索引、批注、关系和完成的译文存放在本机。书库和备份 ZIP 未加密，包含回收站中文献和本地译文，请保管好它们。恢复时先退出程序，将备份解压到新的空数据目录，保留原目录，核对文件后再切换。
+## 阅读与写作快捷键
 
-翻译可选。此版本默认使用 [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra)，推理强度为 low。偏好设置中可切换模型。应用优先读取 Windows 环境变量 `OPENAI_API_KEY`，也能通过偏好设置在本机临时输入、用 Windows DPAPI 保存密钥，或关联仅含密钥的 TXT 文件。关联方式只加密保存文件路径，原 TXT 仍需自行保护。密钥和路径配置不进入备份。请勿在仓库、截图、书目和问题报告中放置密钥。
+| 位置 | 操作 |
+| --- | --- |
+| 书库 | Ctrl + O 导入，Ctrl + K 搜索，Ctrl + J 进入写作台 |
+| 阅读器 | Ctrl + F 搜索，Alt + T 翻译，Alt + H 高亮，F11 专注，方向键翻页 |
+| 写作台 | Ctrl + Enter 预览建议请求，Ctrl + S 保存，Ctrl + Shift + F 专注，双击章节标题可改名 |
+| 联动 | 从文献菜单复制研光链接，或从桌面打开 `paperlume://library`、`paperlume://writing`、`paperlume://graph`、`paperlume://zotero` |
 
-用户发起翻译时，桌面进程将指定的文本、术语表及翻译参数发到 OpenAI Responses API，设置 `store: false`。测试按钮使用内置短句。网络延迟与费用取决于服务和调用量。离线时可阅读、整理和查看已保存的译文。翻译能力使用 [OpenAI 流式响应](https://developers.openai.com/api/docs/guides/streaming-responses)。
+## 隐私与网络
 
-## 限制
+- **本地数据**　文献、译文、草稿、摘录、写作历史、关系及索引保存在本机。数据库和备份 ZIP 未加密，可能包含私库摘录和回收站内容。请保存在可信的本地目录。
+- **凭据**　按需读取 `OPENAI_API_KEY`。也可在设置中临时输入，使用 Windows DPAPI 保护密钥，或关联只含密钥的 TXT。关联方式只保护路径，原文件需自行妥善保管。密钥和认证缓存不进入书库备份。
+- **OpenAI**　翻译默认使用 [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) 中等思考。写作默认 Max，可改为低、中、高或极高。应用通过 [Responses API](https://developers.openai.com/api/docs/guides/streaming-responses) 发起请求，设置 `store: false`。翻译发送选定文字和术语。写作发送预览中的简报、选段和当次确认的材料。网络调用会产生延迟，也可能计费。
+- **私有仓库**　可通过 Git for Windows 的已登录账户只读查看 GitHub 提交，或选择本地 Git 仓库的 HEAD。按行摘录，不执行仓库脚本。勾选摘录后，所选文字才会出现在发送预览里。[写作与证据说明](docs/writing.md)
+- **论文检索**　书库和精选例句可以离线使用。主会检索按用户选择读取 ACL Anthology 的公开会议数据，关键词在本地匹配。外部原文链接使用系统浏览器打开。
+- **Zotero**　仅访问本机回环地址。启用本机接口后，本机其他程序也能读取 Zotero。只读核对不申请写入权限。实际写入需要预览、确认和 Zotero 自身的授权，后续同步遵从 Zotero 设置。[交换格式与授权说明](docs/exchange.md)
 
-- 扫描版 PDF 缺少文字层时需要先做 OCR。多栏版式、公式和表格的提取顺序可能需要人工核对。
-- 引用发现仅在本地库中匹配候选文献，须经人工确认。横向对照关系单独标注。没有引用记录不代表论文从未被引用。
-- Zotero 迁移采用导出文件。每条记录可关联一份 PDF。完整格式与字段范围见[导入导出说明](docs/exchange.md)。
+## 使用范围
+
+扫描件缺少文字层时须先做 OCR。复杂公式和多栏排版要核对原页。引用发现只生成候选关系，横向比较单独标注。写作建议需要作者核查数据、引用和会议规范。每条研光书目管理一份 PDF，冲突或多份附件需人工选择。
 
 ## 运行测试
 
@@ -59,7 +66,7 @@ PaperLume is a local-first Windows desktop reader for PDF annotation, streaming 
 .\tools\build.ps1 -Mode Debug -Restore
 dotnet run --project tests/StorageTests -c Release
 dotnet run --project tests/TranslationTests -c Release
-.\web\node_modules\.bin\vitest.cmd run tests/exchange.test.ts tests/lookup.test.ts --exclude "work/**"
+.\web\node_modules\.bin\vitest.cmd run tests/exchange.test.ts tests/lookup.test.ts tests/writing.test.ts --exclude "work/**"
 node tests/exchange-worker.mjs
 node tests/pdf/smoke.mjs
 node tests/mind/smoke.mjs
@@ -68,6 +75,7 @@ node tests/network.mjs
 Push-Location web
 node desktop-test.mjs
 node restart-test.mjs
+node workflow-test.mjs
 node showcase.mjs
 Pop-Location
 ```

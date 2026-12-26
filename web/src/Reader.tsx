@@ -1,22 +1,22 @@
+import type {Material} from './writing/document'
 import {Reading} from './catalog'
-import {ThemeSwitch} from './Scenes'
 import {NotesPane} from './NotesPane'
 import {useNoteDrafts} from './useNoteDrafts'
 import {lazy,useContext,Suspense,useEffect,useRef,useState} from 'react'
-import {ArrowLeft,ArrowUpRight,BookCheck,BookOpenText,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,Copy,FileText,FolderTree,Languages,ListTree,Loader2,Maximize2,Minimize2,Minus,Network,NotebookPen,PanelRight,PenLine,Plus,Search,Settings2,Star,Waypoints,X} from 'lucide-react'
+import {ArrowLeft,ArrowUpRight,BookCheck,BookOpenText,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,Copy,Feather,FileText,FolderTree,Link2,Layers3,Languages,ListTree,Loader2,Maximize2,Minimize2,Minus,Network,NotebookPen,PanelRight,PenLine,Plus,Search,Settings2,Star,Waypoints,X} from 'lucide-react'
 import {PdfView,type PdfHandle,type PdfSelection,type OutlineItem} from './pdf/PdfView'
 import type {Note,Paper,Rect} from './types'
 import type {OpenPaper} from './main'
 import type {Overlay} from './Dialogs'
 import {TranslatePanel,type TranslationRequest,type Source} from './TranslatePanel'
-import {Button,Palette,Select,WindowControls} from './ui'
+import {Button,Menu,Palette,Select,WindowControls} from './ui'
 import {call,colors,copy,notify,useStable,type Info,type Patch,type Preferences} from './bridge'
 import './reader.css'
 const MindMap=lazy(()=>import('./mind/MindMap'))
-interface Props {paper:Paper;route:OpenPaper;info:Info;prefs:Preferences;patch:Patch;show:(v:Overlay)=>void;back:()=>void;setPref:(k:string,v:string)=>Promise<void>}
+interface Props {extract:(item:Material)=>void;origin?:string;paper:Paper;route:OpenPaper;info:Info;prefs:Preferences;patch:Patch;show:(v:Overlay)=>void;back:()=>void;setPref:(k:string,v:string)=>Promise<void>}
 type Tool='译文'|'批注'|'目录'
 const emptyNote=(paperId:string,s:Source,color:string,comment=''):Note=>({id:'',paperId,...s,color,comment,createdAt:''})
-export default function Reader({paper:p,route,info,prefs,patch,show,back,setPref}:Props){
+export default function Reader({extract,origin,paper:p,route,info,prefs,patch,show,back,setPref}:Props){
  const {catalog,graph}=useContext(Reading)
  const guide=catalog[p.id]
  const initial=useRef(route.page||p.page||1)
@@ -122,23 +122,30 @@ export default function Reader({paper:p,route,info,prefs,patch,show,back,setPref
  }
  const currentSection=outline.findLastIndex(item=>item.page<=page)
  const selectedTool=selection&&<>
-   <div className="bubble" style={{left:Math.max(154,Math.min(innerWidth-154,selection.x)),top:selection.y>140?selection.y-51:Math.max(106,selection.y+25)}} onMouseDown={e=>e.preventDefault()}>
+   <div className="bubble" style={{left:Math.max(182,Math.min(innerWidth-182,selection.x)),top:selection.y>140?selection.y-51:Math.max(106,selection.y+25)}} onMouseDown={e=>e.preventDefault()}>
     <button className="translateBtn" onClick={translate}><Languages/>翻译</button>
     <i/><Button label="复制选文" onClick={()=>copy(selection.text)}><Copy/></Button>
     <Button label="添加批注" onClick={addNote}><NotebookPen/></Button>
+      <Button label="摘录到写作台" onClick={()=>{
+        if(selection.text.length>3200){notify('每次最多摘录 3,200 个字符，请缩短选区。');return}
+        extract({kind:'paper',name:p.title,id:crypto.randomUUID(),text:selection.text,paperId:p.id,page:selection.page})
+      }}><Feather/></Button>
     <Palette value={color} options={colors} onChange={highlight}/>
    </div>
  </>
  return <div className={'reader'+(focus?' focused':'')+(mind?' show-map':'')}>
-  <div className="readerTitle drag"><button className="back" onClick={back}><ArrowLeft/>文献库</button><i className="divider"/>
+  <div className="readerTitle drag"><button className="back" onClick={back}><ArrowLeft/>{origin||'文献库'}</button><i className="divider"/>
     <FileText className="reader-doc-icon" size={16} aria-hidden="true"/>
     <h3 title={p.title}>{p.title}</h3>
     <Button label={p.starred?'取消星标':'加星标'} cls={p.starred?'starred':''} onClick={()=>patch(p.id,{starred:!p.starred})}><Star fill={p.starred?'currentColor':'none'}/></Button>
     <div className="space"/>
     <button className="lineBtn reader-graph" onClick={()=>graph(p)}><Waypoints/>文献关系</button>
-    <ThemeSwitch theme={prefs.theme} select={value=>void setPref('theme',value)}/>
     <i className="divider reader-pref-divider"/>
-    <Button label="文献信息"  onClick={()=>show({kind:'edit',paper:p})}><PenLine/></Button>
+    <Menu label="联动与链接" trigger={<Link2/>}>{()=> <>
+        <button onClick={()=>copy('paperlume://paper/'+p.id+'?page='+page)}><Link2/>复制本页研光链接</button>
+        <button onClick={()=>show({kind:'zotero',papers:[p]})}><Layers3/>在 Zotero 中定位或收录</button>
+      </>}</Menu>
+      <Button label="文献信息"  onClick={()=>show({kind:'edit',paper:p})}><PenLine/></Button>
     <Button label="设置" onClick={()=>show({kind:'settings'})}><Settings2/></Button>
     <WindowControls initial={info.maximized}/>
   </div>

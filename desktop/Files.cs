@@ -11,13 +11,14 @@ internal sealed partial class ReaderWindow
     {
         if (op == "openBib") {
             using OpenFileDialog pick = new() {Title="导入文献条目", Filter="文献文件|*.bib;*.bibtex;*.ris;*.json;*.rdf;*.xml;*.csljson"};
-            if (pick.ShowDialog(this)!=DialogResult.OK) return null;
-            if (new FileInfo(pick.FileName).Length>64*1024*1024) throw new InvalidDataException("书目文件超过 64 MB，请分批导出后再导入。");
-            string text = await File.ReadAllTextAsync(pick.FileName, Encoding.UTF8,ct);
+            if (dropped.Length==0 && pick.ShowDialog(this)!=DialogResult.OK) return null;
+            string source=dropped.Length==1?dropped[0]:pick.FileName;
+            if (new FileInfo(source).Length>64*1024*1024) throw new InvalidDataException("书目文件超过 64 MB，请分批导出后再导入。");
+            string text = await File.ReadAllTextAsync(source, Encoding.UTF8,ct);
             string ticket = Guid.NewGuid().ToString("N");
             bibliographyRoots.Clear();
-            bibliographyRoots.Add(ticket,Path.GetDirectoryName(pick.FileName)!);
-            return new { ticket, filename=Path.GetFileName(pick.FileName), text };
+            bibliographyRoots.Add(ticket,Path.GetDirectoryName(source)!);
+            return new { ticket, filename=Path.GetFileName(source), text };
         }
         if (op is "saveBib" or "backup") {
             string ext = op=="backup" ? "zip" : Str(args,"format");
@@ -107,7 +108,26 @@ internal sealed partial class ReaderWindow
 
     // Write beside the destination so a failed conversion, cancellation or full disk
     // cannot truncate an older bibliography. Only publish the complete, flushed file.
-    internal static async Task WriteExport(string target,string text,CancellationToken ct)
+    async Task<bool> ExportManuscript(JsonElement args,CancellationToken ct)
+    {
+        var format=Str(args,"format");
+        if(format is not ("md" or "docx" or "tex"))throw new ArgumentException("稿件格式不支持。");
+        var record=args.GetProperty("record");
+        using SaveFileDialog save=new() {Title="导出论文正文与引用",Filter=$"{format.ToUpperInvariant()} 文件|*.{format}",
+            DefaultExt=format,FileName=$"PaperLume-Manuscript-{DateTime.Now:yyyyMMdd-HHmmss}.{format}",
+            AddExtension=true,OverwritePrompt=true};
+        if(save.ShowDialog(this)!=DialogResult.OK)return false;
+        if(!Path.GetExtension(save.FileName).Equals("."+format,StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("请保留正确的文件扩展名。");
+        var path=save.FileName;
+        await Task.Run(()=>WriteBytes(path,Manuscript.Format(record,format),ct),ct);
+        return true;
+    }
+
+    internal static Task WriteExport(string target,string text,CancellationToken ct) =>
+        WriteBytes(target,new UTF8Encoding(false,true).GetBytes(text),ct);
+
+    internal static async Task WriteBytes(string target,byte[] bytes,CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var staging=Path.Combine(Path.GetDirectoryName(target)!, ".paperlume-"+Guid.NewGuid().ToString("N")+".part");
@@ -115,9 +135,7 @@ internal sealed partial class ReaderWindow
         try {
             await using (var file=new FileStream(staging,FileMode.CreateNew,FileAccess.Write,FileShare.None,65536,FileOptions.Asynchronous)) {
                 staged=true;
-                await using (var writer=new StreamWriter(file,new UTF8Encoding(false,true),16384,leaveOpen:true)) {
-                    await writer.WriteAsync(text.AsMemory(),ct);
-                }
+                await file.WriteAsync(bytes,ct);
                 file.Flush(flushToDisk:true);
             }
             ct.ThrowIfCancellationRequested();

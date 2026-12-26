@@ -7,17 +7,17 @@ import net from 'node:net'
 const sleep=t=>new Promise(r=>setTimeout(r,t))
 const root=resolve('..'), dir=resolve(root,'work/screens')
 mkdirSync(dir,{recursive:true})
-export async function launch(stage='debug'){
+export async function launch(stage='debug',args=[]){
  const exe=resolve(root,'desktop/bin/Debug/net10.0-windows/win-x64/PaperLume.exe')
  const gate=net.createServer()
  await new Promise(r=>gate.listen(0,'127.0.0.1',r))
  const port=gate.address().port
  gate.close()
- const env={...process.env,PAPERLUME_TEST_PORT:String(port)}
+ const env={PAPERLUME_TEST_HIDDEN:'1',...process.env,PAPERLUME_TEST_PORT:String(port)}
  if(existsSync(resolve(root,'work/dotnet/dotnet.exe')))env.DOTNET_ROOT=resolve(root,'work/dotnet')
  delete env.OPENAI_API_KEY
  const at=performance.now()
- const proc=spawn(exe,[],{cwd:root,env,windowsHide:true,stdio:'ignore'})
+ const proc=spawn(exe,args,{cwd:root,env,windowsHide:true,stdio:'ignore'})
  const url='http://127.0.0.1:'+port
  let browser,pg
  const shots=async name=>await pg.screenshot({path:resolve(dir,stage+'-'+name+'.png'),timeout:10000})

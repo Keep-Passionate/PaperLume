@@ -9,6 +9,12 @@
     <RestoreSources>$(MSBuildProjectDirectory)</RestoreSources>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../desktop/Launch.cs" Link="Launch.cs" />
+    <Compile Include="../../desktop/Manuscript.cs" Link="Manuscript.cs" />
+    <Compile Include="../../desktop/WritingAssistant.cs" Link="WritingAssistant.cs" />
+    <Compile Include="../../desktop/RepositoryReader.cs" Link="RepositoryReader.cs" />
+    <Compile Include="../../desktop/Storage/SensitiveText.cs" Link="SensitiveText.cs" />
+    <Compile Include="../../desktop/OpenAiStream.cs" Link="OpenAiStream.cs" />
     <Compile Include="../../desktop/Translation.cs" Link="Translation.cs" />
   </ItemGroup>
 </Project>

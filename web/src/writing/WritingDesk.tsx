@@ -1,0 +1,327 @@
+import {memo,useEffect,useMemo,useRef,useState} from 'react'
+import {Archive,ArrowDown,ArrowLeft,ArrowRight,ArrowUp,BookOpen,BookOpenCheck,Check,ChevronDown,ChevronRight,Clock3,CloudOff,Copy,Download,Eye,Feather,FilePenLine,FilePlus2,FileText,Focus,GitBranch,GitCommitHorizontal,History,LayoutList,ListTree,Loader2,Maximize,Minimize,PanelLeft,PanelRight,PenLine,Plus,Quote,Save,ScrollText,ShieldCheck,Sparkles,Stamp,Trash2,Undo2,X} from 'lucide-react'
+import {call,copy,explain,notify,start,useEvent,useStable,type Info} from '../bridge'
+import type {Paper} from '../types'
+import {Button,Menu,Modal,Select,WindowControls} from '../ui'
+import {Coach,PreviewDialog,type Proposal,type Submission,type Running} from './Coach'
+import {SourcePanel} from './Sources'
+import {References} from './References'
+import {appliesTo,bibliography,efforts,gist,markdown,newId,newSection,targetFor,uniqueId,urlOf,withOutline,wordCount,type Article,type Draft,type Material,type ReadingResult,type Section,type Suggestion,type Task} from './document'
+import {DraftDialog} from './DraftDialog'
+import {useManuscript} from './useManuscript'
+import './writing.css'
+
+// Updates replace sections immutably. Retain counts only while a section is
+// alive, so a single keystroke never scans the other chapters of a long draft.
+const counts=new WeakMap<Section,number>()
+function countWords(s:Section){
+ let n=counts.get(s)
+ if(n===undefined){n=wordCount(s.text);counts.set(s,n)}
+ return n
+}
+const ReferencePanel=memo(References)
+const EvidencePanel=memo(SourcePanel)
+interface Props{
+ clip?:Material;tookClip:()=>void
+ info:Info;papers:Paper[];hidden:boolean;rail:boolean;toggleRail:()=>void;settings:()=>void
+ open:(p:Paper,page?:number,q?:string)=>void
+}
+type Tab='coach'|'paper'|'source'
+type Dialog='drafts'|'versions'|'export'|'section'|'remove'|'bibliography'|'materials'
+const fields=[
+ ['question','研究问题','想解决什么具体问题，为什么值得研究？'],
+ ['approach','思路与方法','你改变了哪一步？打算和谁、在什么条件下比较？'],
+ ['evidence','已有证据','只写已核对的结果，也可以先留空。'],
+ ['limits','研究边界','哪些假设、场景或结论还没验证？']
+] as const
+
+export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,toggleRail,settings}:Props){
+ const editor=useManuscript()
+ const {doc:d,edit,state,error,loading,current,flush}=editor
+ const [tab,choose]=useState<Tab>('coach'),[mode,task]=useState<'sentence'|'paragraph'>('paragraph')
+ const [panel,show]=useState<Dialog>(),[preview,ask]=useState<Proposal>(),[suggestion,confirm]=useState<Suggestion>()
+ const [previous,history]=useState(''),[job,run]=useState<Running>(),[failure,fail]=useState('')
+ const [focused,focus]=useState(false),[toc,toggleToc]=useState(true),[tools,toggleTools]=useState(true)
+ const [width,size]=useState(()=>Math.max(330,Math.min(560,Number(localStorage.getItem('writerWidth'))||390)))
+ const [language,lang]=useState('normal')
+ const [picked,mark]=useState(''),[sectionTitle,title]=useState(''),[sectionGoal,goal]=useState('')
+ const range=useRef([0,0])
+ const [chosenLength,lengthChanged]=useState(0),[removing,remove]=useState<Material>()
+ function select(pair:number[]){
+   const before=range.current
+   range.current=pair
+   const size=pair[1]-pair[0]
+   if(size!==before[1]-before[0])lengthChanged(size)
+ }
+ const textarea=useRef<HTMLTextAreaElement>(null),pane=useRef<HTMLDivElement>(null),lastId=useRef(''),draftArea=useRef<HTMLDivElement>(null)
+ const [small,narrow]=useState(false)
+ const host=useRef<HTMLDivElement>(null)
+ const active=d?.sections.find(x=>x.id===d.active)
+ const brief=!active
+ const num=d?.sections.findIndex(x=>x.id===d.active)??-1
+ const total=useMemo(()=>d?.sections.reduce((n,s)=>n+countWords(s),0)||0,[d?.sections])
+ const activeJob=useRef<ReturnType<typeof start<ReadingResult>>|undefined>(undefined)
+ const [outHidden,outlineHide]=useState(false)
+
+ useEffect(()=>{
+   if(!host.current)return
+   const observer=new ResizeObserver(entries=>{
+     const w=entries[0].contentRect.width
+     if(w){narrow(w<1040);outlineHide(w<1040)}
+   })
+   observer.observe(host.current);return ()=>observer.disconnect()
+ },[!!d])
+ useEffect(()=>{
+   select([0,0]);draftArea.current?.scrollTo(0,0)
+   if(small)outlineHide(true)
+ },[d?.active,d?.id])
+ useEffect(()=>{pane.current?.scrollTo(0,0)},[tab,previous,d?.id])
+ useEffect(()=>{history('');fail('');choose('coach');show(undefined);ask(undefined)},[d?.id])
+ useEvent<{job:string;count:number}>('writingProgress',e=>run(j=>e.job===j?.id?{...j,count:e.count}:j))
+ useEffect(()=>()=>{void activeJob.current?.cancel()},[])
+ const switchTo=(name:Tab)=>{choose(name);toggleTools(true);focus(false);if(small)outlineHide(true)}
+ const change=(s:Section,delta:Partial<Section>,checkpoint='')=>edit(old=>({sections:old.sections.map(it=>it.id===s.id?{...it,...delta}:it)}),checkpoint)
+ const navigate=(id:string)=>{edit({active:id});if(small)outlineHide(true)}
+ const request=useStable((override?:Task)=>{
+   if(!d||activeJob.current||panel||preview||suggestion)return
+   const kind=override||(active?mode:'plan')
+   const s=active||d.sections.find(s=>s.kind==='intro')||d.sections[0]
+   const a=active?(textarea.current?.selectionStart??range.current[0]):0,b=active?(textarea.current?.selectionEnd??range.current[1]):0
+   const target=kind==='plan'?targetFor({...s,text:''},0,0,kind):targetFor(s,a,b,kind)
+   ask({draft:d,target,task:kind})
+ })
+ const keyboard=useStable((e:KeyboardEvent)=>{
+   if(hidden||loading||!d||e.isComposing||document.querySelector('dialog[open]'))return
+   const k=e.key.toLowerCase()
+   if(e.ctrlKey&&k==='s'){e.preventDefault();void flush().then(()=>notify('稿件已保存在本机')).catch(e=>notify(explain(e)))}
+   if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();request()}
+   if(e.ctrlKey&&e.shiftKey&&k==='f'){e.preventDefault();focus(v=>!v)}
+   if(e.key==='Escape'){if(focused)focus(false);else if(small)outlineHide(true)}
+ })
+ useEffect(()=>{window.addEventListener('keydown',keyboard);return ()=>window.removeEventListener('keydown',keyboard)},[keyboard])
+ async function submit(s:Submission){
+   if(!d||activeJob.current)return
+   ask(undefined);switchTo('coach');fail('');pane.current?.scrollTo(0,0)
+   if(d.effort!==s.effort)edit({effort:s.effort})
+   try{
+    await flush()
+    const op=start<ReadingResult>('writing',{id:d.id,input:s.input,effort:s.effort,include:s.materials.length>0,fresh:s.fresh})
+    activeJob.current=op;run({id:op.id,at:Date.now(),effort:s.effort,count:-1,cancel:()=>void op.cancel()})
+    const response=await op.promise
+    if(current.current?.id!==d.id)return
+    const entry:Suggestion={...response,id:newId(),at:new Date().toISOString(),task:s.task,target:s.target,examples:s.examples,materials:s.materials}
+    edit(old=>({history:[entry,...old.history].slice(0,10)}))
+    history(entry.id)
+    if(hidden||tab!=='coach')notify('写作台已收到 3 种中英写法')
+   }catch(e){if(explain(e)==='已停止')notify('已停止生成，正文保留');else fail(explain(e))}
+   finally{activeJob.current=undefined;run(undefined)}
+ }
+ function position(id:string,pos:number){
+    requestAnimationFrame(()=>{
+      const el=textarea.current
+      if(!el||current.current?.active!==id)return
+      el.focus();el.setSelectionRange(pos,pos);select([pos,pos])
+      if(pos===el.value.length)el.scrollTop=el.scrollHeight
+    })
+ }
+ function overwrite(s:Section,text:string,from:number,to:number,checkpoint:string,extra:Partial<Draft>={}){
+    const next=s.text.slice(0,from)+text+s.text.slice(to)
+    edit(old=>({...extra,active:s.id,sections:old.sections.map(it=>it.id===s.id?{...s,text:next}:it)}),checkpoint)
+    position(s.id,from+text.length)
+ }
+ function apply(item:Suggestion,text:string,append:boolean){
+   if(!d)return
+   const target=append?(active||d.sections.find(s=>s.kind==='intro')||d.sections[0]):d.sections.find(s=>s.id===item.target.section)
+   if(!target||(!append&&!appliesTo(target,item.target))){notify('原句已变动，请改为复制或追加。');return}
+   if(append)overwrite(target,(target.text.trim()?'\n\n':'')+text,target.text.length,target.text.length,'追加写作建议前')
+   else overwrite(target,text,item.target.start,item.target.end,'采用新写法前')
+   notify('已采纳，可从版本记录恢复原文')
+ }
+ function locate(id?:string,page?:number){
+   const p=papers.find(x=>x.id===id&&x.hasPdf)
+   if(!p){notify('库内未找到这份 PDF，请查看在线原文。');return}
+   void flush().then(()=>open(p,page)).catch(e=>notify(explain(e)))
+ }
+ function cite(a:Article){
+   if(!d)return
+   if(!active){notify('请选择要插入引用的正文章节。');return}
+   const index=d.citations.findIndex(x=>x.key===a.key)
+   const entries=index<0?[...d.citations,a]:d.citations
+   const pos=textarea.current?.selectionEnd??range.current[1]
+   const code='['+(index<0?entries.length:index+1)+']'
+   overwrite(active,code,pos,pos,'添加引用前',{citations:entries})
+   notify('已添加引用 '+code+'，请核对上下文')
+ }
+ function save(a:Article){
+   if(!d)return
+   const selected=d.examples.some(x=>uniqueId(x)===uniqueId(a))
+   if(!selected&&d.examples.length>=24){notify('本稿已选 24 条例句，请先移除部分例句。');return}
+   edit({examples:selected?d.examples.filter(x=>uniqueId(x)!==uniqueId(a)):[a,...d.examples]})
+   notify(selected?'已移出本稿参考':'已选为写法参考，未插入正文')
+ }
+ function source(m:Material){
+   if(!d)return
+   if(d.materials.length>=40){notify('本稿已有 40 条摘录，请先整理。');return}
+   edit({materials:[m,...d.materials]});notify('已存入本稿，默认不发送')
+ }
+ const receive=useStable(()=>{
+   if(!clip||!d||loading||lastId.current===clip.id)return
+   lastId.current=clip.id
+   source(clip);switchTo('source');tookClip()
+ })
+ useEffect(()=>{receive()},[clip,loading,d?.id,receive])
+ function order(s:Section,step:number){
+   if(!d)return
+   const list=[...d.sections],i=list.indexOf(s)
+   if(i<0||i+step<0||i+step>=list.length)return
+   list.splice(i,1);list.splice(i+step,0,s);edit({sections:list},'章节排序前')
+ }
+ function prepare(s?:Section){mark(s?.id||'');title(s?.name||'');goal(s?.goal||'');show('section')}
+ function editSection(){
+    if(!d||!sectionTitle.trim())return
+    const old=d.sections.find(s=>s.id===picked)
+    if(old)change(old,{name:sectionTitle.trim(),goal:sectionGoal.trim()},'修改章节前')
+    else{
+      const s=newSection(sectionTitle.trim(),sectionGoal.trim())
+      const sections=[...d.sections]
+      sections.splice(active?num+1:sections.length,0,s)
+      edit({sections,active:s.id},'新增章节前')
+    }
+    show(undefined)
+ }
+ function resize(e:React.PointerEvent<HTMLDivElement>){
+   const node=e.currentTarget;node.setPointerCapture(e.pointerId)
+   const rect=host.current!.getBoundingClientRect()
+   node.onpointermove=event=>{
+     const w=Math.round(Math.min(580,rect.width*.5,Math.max(317,rect.right-event.clientX)))
+     size(w);localStorage.setItem('writerWidth',String(w))
+   }
+   node.onlostpointercapture=()=>{node.onpointermove=null}
+ }
+ const props={cite:useStable(cite),locate:useStable((a:Article)=>locate(a.localId,a.page))}
+ const referenceInfo=useMemo(()=>({title:d?.title||'',question:d?.question||'',examples:d?.examples||[]}),[d?.title,d?.question,d?.examples])
+ const keepExample=useStable(save)
+ const translateExample=useStable((a:Article)=>edit(last=>({examples:last.examples.map(e=>uniqueId(e)===uniqueId(a)?a:e)})))
+ const addSource=useStable(source)
+ const removeSource=useStable((id:string)=>remove(d?.materials.find(x=>x.id===id)))
+ const showSource=useStable((m:Material)=>locate(m.paperId,m.page))
+ if(!d)return <><header className="topbar drag"><div className="space"/><WindowControls initial={info.maximized}/></header>
+   <div className="boot">{error?<><span>{error}</span><button className="secondary" onClick={()=>editor.load()}>另建空白稿</button></>:<><Loader2 className="spin"/>正在打开写作台</>}</div></>
+ const left=small?!outHidden:toc
+ const showLeft=!focused&&left
+ const showPane=!focused&&tools
+ const tocAction=()=>{if(focused)focus(false);if(small)outlineHide(!outHidden);else toggleToc(!toc)}
+ return <div className={'studio '+(focused?'focused ':'')+(small?'narrow ':'')+(rail?'expandedRail':'')} ref={host} style={{'--deskWidth':width+'px'} as React.CSSProperties}>
+   <header className="topbar drag deskBar">
+    <Button label={rail?'收起侧栏':'展开侧栏'} onClick={toggleRail}><PanelLeft/></Button>
+    <span className="deskBrand"><Feather/>写作台</span><i className="deskDivider"/>
+    <button className="deskName" onClick={()=>show('drafts')} title="打开或新建稿件"><span>{d.title||'未命名稿件'}</span><ChevronDown/></button>
+    <Button label="新建稿件" disabled={!!job||loading} onClick={()=>editor.load()}><FilePlus2/></Button>
+    <span className={'wsSaved '+(error?'warn':'')} title={error||'Ctrl S 保存'}>{error?<CloudOff/>:state==='已存本机'?<Check/>:<Save/>}{state}</span>
+    <div className="space"/>
+    <Button label="版本记录" onClick={()=>show('versions')}><History/></Button>
+    <Button active={focused} label={focused?'退出专注':'专注写作 · Ctrl Shift F'} onClick={()=>focus(!focused)}>{focused?<Minimize/>:<Focus/>}</Button>
+    <button className="secondary deskExport" onClick={()=>show('export')}><Download/><span>导出</span></button>
+    <WindowControls initial={info.maximized}/>
+   </header>
+   {error&&<div className="wsWarn" role="alert">{error} <button className="wsLink" onClick={()=>flush()}>重试保存</button></div>}
+   <div className="deskLayout" inert={loading||undefined}>
+   {small&&showLeft&&<button className="tocCover" aria-label="关闭章节侧栏" onClick={tocAction}/>}
+   {showLeft&&<aside className="deskOutline">
+     <div className="deskLabel"><span>稿件结构</span><Button label="新增章节" onClick={()=>prepare()}><Plus/></Button></div>
+     <button className={'outlineItem briefItem '+(brief?'selected':'')} onClick={()=>navigate('brief')}><LightMark/>研究简报</button>
+     <div className="wsRule"/>
+     <div className="outlineList">{d.sections.map((s,i)=><button className={'outlineItem '+(s.id===d.active?'selected':'')} key={s.id} title={s.name+' · '+countWords(s)+' 字词'} onClick={()=>navigate(s.id)}>
+        <i>{String(i+1).padStart(2,'0')}</i><span>{s.name}</span>{s.text.trim()&&<b/>}
+     </button>)}</div>
+     <button className="outlineItem bibliography" onClick={()=>show('bibliography')}><Quote/><span>参考文献</span><i>{d.citations.length}</i></button>
+     <div className="deskCount"><div className="wsBetween"><span>已动笔</span><span>{d.sections.filter(s=>s.text.trim()).length} / {d.sections.length} 节</span></div>
+      <div>{d.sections.map(s=><i key={s.id} className={s.text.trim()?'filled':''}/>)}</div>
+      <p>全文 {total.toLocaleString()} 字词</p></div>
+   </aside>}
+   <section className="deskPaper">
+    <div className="deskTools">
+      <Button active={showLeft} label="切换提纲" onClick={tocAction}><ListTree/></Button><i className="deskDivider"/>
+      {brief?<span>研究简报</span>:<>
+        <span className="wsIndex">{String(num+1).padStart(2,'0')}</span>
+        <span className="deskTrail">{active.name}</span>
+        <Menu label="编辑章节" align="left" trigger={<ChevronDown/>}>{()=> <>
+          <button onClick={()=>prepare(active)}><PenLine/>编辑章节</button>
+          <button onClick={()=>order(active,-1)} disabled={num<=0}><ArrowUp/>上移一节</button>
+          <button onClick={()=>order(active,1)} disabled={num>=d.sections.length-1}><ArrowDown/>下移一节</button>
+          <button className="danger" disabled={d.sections.length<=1} onClick={()=>show('remove')}><Trash2/>删除此节</button>
+        </>}</Menu>
+       </>}
+      <div className="space"/>
+      {active&&<><Select label="正文字号" options={{small:'小号',normal:'标准',large:'大号'}} value={language} onChange={lang}/>
+        <Button label="复制本节" disabled={!active.text} onClick={()=>copy(active.text)}><Copy size={14}/></Button></>}
+      {job&&!showPane&&<button className="wsLink" onClick={()=>switchTo('coach')}><Loader2 className="spin"/>正在生成</button>}
+      <Button label="切换写作助手" active={showPane} onClick={()=>{if(focused){focus(false);toggleTools(true)}else toggleTools(!tools)}}><PanelRight/></Button>
+    </div>
+    {brief?<div className="briefScroll" ref={draftArea}>
+     <div className="briefBody">
+      <div className="nibBanner"><div><span><Feather/>研究简报</span><h1>先写下你的问题</h1><p>一句话就能开始。<br/>有了证据，再完善论点。</p></div></div>
+      <div className="briefFields">
+       <label className="wsTitleInput">暂定题目<input aria-label="暂定题目" maxLength={250} value={d.title} placeholder="给这篇稿件起个名字" onChange={e=>edit({title:e.target.value})}/></label>
+       <label>目标会议<input aria-label="目标会议" maxLength={120} value={d.venue} placeholder="选填" onChange={e=>edit({venue:e.target.value})}/></label>
+       {fields.map(([field,label,placeholder])=><label key={field} className={'f'+field}>{label}<textarea rows={field==='question'?3:2} aria-label={label} maxLength={2100} value={d[field]} placeholder={placeholder} onChange={e=>edit({[field]:e.target.value})}/></label>)}
+      </div>
+      <p className="wsFine">简报只用于构思和写作建议，导出正文时自动略过。</p>
+     </div>
+    </div>:<div className="writingSheet" key={active.id} ref={draftArea}>
+      <div className="wsSectionHeader"><h1 onDoubleClick={()=>prepare(active)}>{active.name}</h1>
+        {active.goal&&<p>{active.goal}</p>}
+      </div>
+      <textarea className={'deskText '+language} ref={textarea} aria-label="论文正文" spellCheck={false} autoComplete="off" maxLength={320000}
+       value={active.text} placeholder="写下第一句，或者粘贴已有草稿。选中一句或一段，按 Ctrl + Enter 比较三种写法。"
+       onSelect={e=>select([e.currentTarget.selectionStart,e.currentTarget.selectionEnd])} onChange={e=>change(active,{text:e.target.value})}/>
+    </div>}
+    <div className="deskFoot">
+      {brief?<button className="wsLink" onClick={()=>navigate(d.sections[0].id)}>直接写正文<ArrowRight/></button>:<>
+        <span className="wsFine">{chosenLength?'已选 '+chosenLength+' 字符':countWords(active).toLocaleString()+' 字词'}</span>
+        <div className="wsChips scope">{(['sentence','paragraph'] as const).map(v=><button key={v} className={mode===v?'active':''} onClick={()=>task(v)}>{v==='sentence'?'句子':'段落'}</button>)}</div>
+       </>}
+      <div className="space"/>
+      <button className="primary" title="预览本次请求 · Ctrl Enter" disabled={!!job} onClick={()=>request()}><Sparkles/>{brief?'生成提纲与开头':!chosenLength?(mode==='sentence'?'改写本句':'改写本段'):'改写选区'}<span>{efforts[d.effort]}</span></button>
+    </div>
+   </section>
+   <div className="deskSizer" hidden={!showPane} onPointerDown={resize} onDoubleClick={()=>size(390)} title="拖动调整宽度"/>
+   <aside className="deskInspector" hidden={!showPane}>
+     <div className="deskTabs">
+       <button aria-pressed={tab==='coach'} onClick={()=>switchTo('coach')}><Sparkles/>建议{job&&<i/>}</button>
+       <button aria-pressed={tab==='paper'} onClick={()=>switchTo('paper')}><BookOpenCheck/>顶会参考</button>
+       <button aria-pressed={tab==='source'} onClick={()=>switchTo('source')}><GitBranch/>私库证据</button>
+     </div>
+     <div className="deskPanel" ref={pane} key={d.id}>
+       <div hidden={tab!=='coach'}><Coach {...props} d={d} current={previous} choose={history} edit={e=>edit({effort:e})}
+         preference={s=>edit({request:s})} request={request} apply={apply} outline={confirm} switchTo={switchTo}
+         running={job} error={failure} settings={settings} online={info.keyAvailable}/></div>
+       <div hidden={tab!=='paper'}><ReferencePanel {...props} doc={referenceInfo} kind={active?.kind||'intro'} save={keepExample} translated={translateExample}/></div>
+       <div hidden={tab!=='source'}><EvidencePanel items={d.materials} add={addSource} remove={removeSource} locate={showSource}/></div>
+     </div>
+   </aside>
+  </div>
+  {preview&&<PreviewDialog proposal={preview} send={submit} close={()=>ask(undefined)}/>}
+  {suggestion&&<Modal title="采用这份提纲" close={()=>confirm(undefined)}><div className="wsForm">
+    <p>已有正文的章节会保留在前面。空白章节将由下面的新提纲替换，原提纲会保存到版本记录。</p>
+    {suggestion.result.outline.map((o,i)=><div key={i}><strong>{i+1}. {o.heading}</strong><p className="wsFine">{o.goal}</p></div>)}
+    <button className="primary wsFull" onClick={()=>{edit(withOutline(d,suggestion.result.outline),'替换空白提纲前');confirm(undefined)}}><Check/>采用提纲</button>
+  </div></Modal>}
+  {panel==='section'&&<Modal title={picked?'编辑章节':'新增章节'} close={()=>show(undefined)}><div className="wsForm">
+    <input aria-label="章节名称" placeholder="章节名称" maxLength={140} value={sectionTitle} onChange={e=>title(e.target.value)}/>
+    <textarea aria-label="本节目的" placeholder="这节需要回答什么问题？" rows={4} maxLength={520} value={sectionGoal} onChange={e=>goal(e.target.value)}/>
+    <button className="primary wsFull" disabled={!sectionTitle.trim()} onClick={editSection}>保存章节</button>
+  </div></Modal>}
+  {panel==='remove'&&active&&<Modal title="删除章节" close={()=>show(undefined)}><div className="wsForm"><p>《{active.name}》及本节正文会移出稿件。删除前自动保存一个版本。</p>
+   <button className="secondary danger" onClick={()=>{const sections=d.sections.filter(s=>s.id!==active.id);edit({sections,active:sections[0]?.id||'brief'},'删除章节前');show(undefined)}}>删除此节</button></div></Modal>}
+  {removing&&<Modal title="移除这条摘录" close={()=>remove(undefined)}><div className="wsForm"><p className="wsPath">{removing.name}</p><p>从当前材料列表移除。原文件、历史建议和已有本地快照仍会保留。</p><button className="secondary danger" onClick={()=>{edit({materials:d.materials.filter(m=>m.id!==removing.id)});remove(undefined)}}>从此稿移除</button></div></Modal>}
+  {panel==='bibliography'&&<Modal title="参考文献" close={()=>show(undefined)}><div className="wsForm">
+    {!d.citations.length&&<p>在正文章节打开“顶会参考”，点击“引用”即可插入编号。完整来源会列在文末。</p>}
+    {bibliography(d).map((line,i)=><button key={i} className="wsPath wsLink" onClick={()=>call('link',{url:urlOf(d.citations[i])})}>{line}</button>)}
+    <button className="secondary wsFull" onClick={()=>{switchTo('paper');show(undefined)}}>查看顶会参考</button>
+  </div></Modal>}
+  {(panel==='drafts'||panel==='versions'||panel==='export')&&<DraftDialog panel={panel} d={d} busy={!!job} editor={editor} close={()=>show(undefined)}/>}
+ </div>
+}
+
+function LightMark(){return <Sparkles/>}

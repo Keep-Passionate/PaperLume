@@ -14,16 +14,30 @@ interface Props {
  getText:(n:number)=>Promise<string>;settings:()=>void;setPref:(k:string,v:string)=>Promise<void>
  save:(s:Source,t:string)=>void;goTo:(n:number)=>void
 }
-interface HistoryItem {id:number;page:number;preview:string;target:string;model:string;date:string;kind:string}
-interface Result {source:Source;out:string;cached:boolean;error?:string;done:boolean;target:string;model:string}
+interface HistoryItem {id:number;effort?:string;page:number;preview:string;target:string;model:string;date:string;kind:string}
+interface Result {source:Source;effort?:string;out:string;cached:boolean;error?:string;done:boolean;target:string;model:string}
 const options=Object.fromEntries(targets.map(t=>[t,t]))
+
+function describe(model:string,effort?:string){
+ return model+(effort==='medium'?' · 中':model==='gpt-6.3-astra'?' · 旧版':'')
+}
+function Elapsed({from}:{from:number}){
+ const [elapsed,set]=useState(0)
+ useEffect(()=>{
+   const t=window.setInterval(()=>set(Math.round((performance.now()-from)/100)/10),300)
+   return ()=>clearInterval(t)
+ },[from])
+ return <small>{elapsed.toFixed(1)} s</small>
+}
 
 export function TranslatePanel({paperId,guide,prefs,page,pages,available,selection,request,getText,settings,setPref,save,goTo}:Props){
  const [result,update]=useState<Result|null>(null),[busy,run]=useState(false)
  const [manual,write]=useState(false),[text,setText]=useState(''),[history,setHistory]=useState<HistoryItem[]>([])
  const [range,plan]=useState(false),[from,first]=useState(1),[to,last]=useState(1)
  const [running,batch]=useState(''),[log,display]=useState(false),[progress,report]=useState('')
- const series=useRef(0)
+ const series=useRef(0),since=useRef(0)
+ const [state,stage]=useState<'local'|'connecting'|'thinking'>('local')
+ useEvent<{job:string}>('connected',d=>{if(d.job===active.current)stage('thinking')})
  const [error,warn]=useState(''),[open,expand]=useState(true)
  const active=useRef(''),seq=useRef(0),frame=useRef(0),buffer=useRef('')
 
@@ -52,7 +66,9 @@ export function TranslatePanel({paperId,guide,prefs,page,pages,available,selecti
    write(false);warn('');expand(source.text.length<650)
    const version=++seq.current
    const {target,model,glossary}=prefs
-   const first:Result={source,out:'',cached:false,done:false,target,model}
+   const first:Result={source,out:'',cached:false,done:false,target,model,effort:model==='gpt-6.3-astra'?'medium':''}
+   since.current=performance.now()
+   stage(only?'local':'connecting')
    update(first);buffer.current=''
    const job=start<{text:string;cached:boolean}>('translate',{text:source.text,model,target,glossary,cachedOnly:only,paperId,page:source.page,kind})
    active.current=job.id;run(true)
@@ -77,8 +93,8 @@ export function TranslatePanel({paperId,guide,prefs,page,pages,available,selecti
    setHistory(list);display(true)
  }
  async function recall(id:number){
-   const pair=await call<{text:string;page:number;target:string;output:string;model:string}>('translationPair',{paperId,id})
-   update({source:{text:pair.text,page:pair.page,rects:[]},out:pair.output,model:pair.model,target:pair.target,done:true,cached:true})
+   const pair=await call<{text:string;page:number;target:string;output:string;model:string;effort?:string}>('translationPair',{paperId,id})
+   update({source:{text:pair.text,page:pair.page,rects:[]},out:pair.output,effort:pair.effort,model:pair.model,target:pair.target,done:true,cached:true})
    display(false);write(false);warn('');report('');expand(pair.text.length<500);goTo(pair.page)
  }
  async function translateRange(){
@@ -131,7 +147,7 @@ export function TranslatePanel({paperId,guide,prefs,page,pages,available,selecti
   {log&&<Modal title="本篇译文历史" close={()=>display(false)} wide>
    <div className="dialogBody logs">
     {history.length?<><p className="hint">最近 {history.length} 条本地译文。点击可回到原页。</p>
-      {history.map(h=><button key={h.id} onClick={()=>recall(h.id)}><strong>P{h.page} · {h.kind==='page'?'整页':'选段'} · {h.target}</strong><small>{h.model} · {new Date(h.date).toLocaleDateString()}</small><span>{h.preview}</span></button>)}</>:<p className="hint">还没有保存的译文。完整译文会自动保存在本机。</p>}
+      {history.map(h=><button key={h.id} onClick={()=>recall(h.id)}><strong>P{h.page} · {h.kind==='page'?'整页':'选段'} · {h.target}</strong><small>{describe(h.model,h.effort)} · {new Date(h.date).toLocaleDateString()}</small><span>{h.preview}</span></button>)}</>:<p className="hint">还没有保存的译文。完整译文会自动保存在本机。</p>}
    </div>
   </Modal>}
   {manual&&<div className="manual"><textarea rows={5} value={text} placeholder="输入或粘贴需要翻译的文字…" maxLength={18000} onChange={e=>setText(e.target.value)}/><button className="primary" disabled={!text.trim()} onClick={()=>translate({page,text,rects:[]})}><Languages/>翻译</button></div>}
@@ -143,11 +159,12 @@ export function TranslatePanel({paperId,guide,prefs,page,pages,available,selecti
     <div className="partTitle"><b>{result.target}</b>{result.cached&&<span className="cache"><CheckCheck/>本地缓存</span>}<div className="space"/>
      <Button label="存为笔记" disabled={!result.done} onClick={()=>save(result.source,result.out)}><NotebookPen/></Button>
      <Button label="复制译文" disabled={!result.out} onClick={()=>copy(result.out)}><Copy/></Button></div>
-    {busy&&!result.out&&<div className="connecting"><Loader2 className="spin"/>正在等待首段译文…</div>}
+    {busy&&!result.out&&<div className="connecting"><i className="pulseBeam"/>{state==='local'?'正在查找缓存':state==='thinking'?'已连接，等待首段译文':'正在请求译文'}<Elapsed from={since.current}/></div>}
     {result.out&&<div className={'translated '+(busy?'typing':'')}>{result.out}</div>}
     {result.error&&<div className="error">{result.error}</div>}
     {!busy&&!result.done&&!result.error&&<p className="hint">没有找到这段文字的本地译文。</p>}
-    {!busy&&!running&&(!result.done||result.target!==prefs.target||result.model!==prefs.model)&&<button className="link" onClick={()=>translate(result.source)}>{result.target!==prefs.target?'翻译为'+prefs.target:'翻译这段文字'}</button>}
+    {!busy&&!running&&(!result.done||result.target!==prefs.target||result.model!==prefs.model||(result.model==='gpt-6.3-astra'&&result.effort!=='medium'))&&<button className="link" onClick={()=>translate(result.source)}>{result.target!==prefs.target?'翻译为'+prefs.target:'翻译这段文字'}</button>}
+    {result.done&&<small className="translationSource">{describe(result.model,result.effort)}</small>}
     <button className="link" onClick={()=>{update(null);report('');warn('')}} disabled={busy||!!running}>返回精读路线</button>
    </div>:!manual&&<div className="translateGuide"><div className="glyph"><Languages/></div>
     <h3>对照阅读</h3><p>选中一句话，或双击一个段落，<br/>点击「翻译」即可在这里对照原文。</p>
@@ -158,6 +175,6 @@ export function TranslatePanel({paperId,guide,prefs,page,pages,available,selecti
    </div>:null}
    {!available&&<button className="keyHint" onClick={settings}><Settings2/><div>设置 OpenAI 密钥<p>仍可阅读论文和查看本地译文</p></div><ArrowRight/></button>}
 
-   <div className="modelInfo">{prefs.model} · OpenAI<p>翻译时发送所选文字和术语表。译文保存在本机。</p></div>
+   <div className="modelInfo"><span className="activeModel">{prefs.model}</span>{prefs.model==='gpt-6.3-astra'&&<span className="effortLabel">思考 · 中</span>}<p>翻译时发送所选文字和术语表。译文保存在本机。</p></div>
  </div>
 }

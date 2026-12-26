@@ -9,6 +9,7 @@ internal static class Program
     public static async Task<int> Main()
     {
         Func<Task>[] tests = [
+            WriterChecks.ModelAndCache, WriterChecks.PrivacyAndRejections, WriterChecks.GitBoundary, WriterChecks.FileAssociations, WriterChecks.DraftExports,
             RequestAndStream, AstraRequest, CacheAndKeys, MissingKey, ArgumentValidation, MaximumLengths,
             HttpErrors, EventErrors, UnexpectedEnd, DisconnectedSocket, BadJson,
             InvalidText, NetworkErrors, CancelBeforeRequest, CancelDuringRead, CancelBeforeCompletion
@@ -40,7 +41,7 @@ internal static class Program
                 Console.SetError(stderr);
             }
         }
-        Console.WriteLine($"{tests.Length - failed}/{tests.Length} translation test groups passed; in-memory HTTP only.");
+        Console.WriteLine($"{tests.Length - failed}/{tests.Length} service test groups passed; in-memory HTTP only.");
         return failed == 0 ? 0 : 1;
     }
 
@@ -90,11 +91,16 @@ internal static class Program
             using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
             var req = json.RootElement;
             Check(req.GetProperty("model").GetString() == "gpt-6.3-astra", "Wrong Astra model.");
-            Check(req.GetProperty("reasoning").GetProperty("effort").GetString() == "low", "Wrong reasoning effort.");
+            Check(req.GetProperty("reasoning").GetProperty("effort").GetString() == "medium", "Wrong reasoning effort.");
             Check(req.GetProperty("stream").GetBoolean() && !req.GetProperty("store").GetBoolean(), "Invalid response options.");
             return Stream(Delta("检查") + Done);
         };
-        await f.Run(Args(model: "gpt-6.3-astra"));
+        var args = Args(model: "gpt-6.3-astra");
+        await f.Run(args);
+        var cached = await f.Run(args);
+        Check(cached.GetProperty("cached").GetBoolean() && f.Handler.Calls == 1, "Astra medium cache missed.");
+        Check(PaperLume.Translation.Effort("gpt-6.3-astra")=="medium" &&
+              PaperLume.Translation.Effort("other")=="", "Incorrect per-model effort.");
     }
 
     static async Task CacheAndKeys()

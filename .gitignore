@@ -21,6 +21,15 @@ web/private-*.mjs
 *.key
 *.pem
 *.pfx
+*.txt
+*.token
+*.secrets
+*credentials*.json
+*.local.json
+*.local.md
+release-*/
+app-*/
+**/.cache/
 *.zip
 *.snapshot
 *.part

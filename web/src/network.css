@@ -7,7 +7,6 @@
   container:map / inline-size;
   animation:rise .18s var(--rise);box-shadow:var(--rel-shadow)
 }
-:root[data-theme=paper] .networkMap{--net-peer:#14787b;--net-light:#fd9d44;--net-dark:#79230f}
 :root[data-theme=dark] .networkMap{--net-peer:#ffc36a;--net-light:#f0eaff;--net-dark:#6252cd}
 .netStrip,.netPages,.netCitations,.netReadout,.netDetails>div,.netZoom{display:flex;align-items:center}
 .netStrip{gap:22px;padding:8px 18px;min-height:46px;border-bottom:1px solid var(--line);color:var(--sub);font-size:13px;white-space:nowrap}

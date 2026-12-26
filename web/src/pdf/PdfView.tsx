@@ -4,7 +4,7 @@ import {
 } from 'react'
 import type { Note, Rect } from '../types'
 import { asPage, clamp, collectRects, currentPage, GAP, layoutPages, pageAt, type Layout, type Size, type Zoom } from './layout'
-import { errorMessage, PdfSession, type OutlineItem, type PageLink } from './session'
+import { errorMessage, type PdfSession, resumePdf, parkPdf, type OutlineItem, type PageLink } from './session'
 import { joinLines, type Match, type Paragraph } from './text'
 import { PageSurface } from './PageSurface'
 import './pdf.css'
@@ -100,7 +100,7 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
   useEffect(()=>{
     let stopped=false
     const open=async()=>{
-      const file=new PdfSession(props.url)
+      const file=resumePdf(props.url)
       session.current=file
       const doc=await file.document
       if (stopped) return
@@ -117,8 +117,6 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
       // contents or adjacent pages concurrently can starve initial text access.
       await file.text(n).catch(()=>undefined)
       if (stopped) return
-      await new Promise(requestAnimationFrame)
-      if (stopped) return
       setPrefetch(true)
       const outline=await file.outline().catch(()=>[])
       if (!stopped) latest.current.onReady({pages:count,outline})
@@ -129,7 +127,12 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
       setFailure(message)
       latest.current.onError(message)
     })
-    return ()=>{ stopped=true; session.current?.dispose(); session.current=null }
+    return ()=>{
+      stopped=true
+      const file=session.current
+      session.current=null
+      if(file)parkPdf(props.url,file,lastPage.current||firstPage.current)
+    }
   },[props.url])
 
   const layout=useMemo(()=>loaded && bounds.width
@@ -205,10 +208,10 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
     const file=session.current
     if (!link.dest || !file) return
     file.destination(link.dest).then(target=>{
-      if (file.stopped) return
+      if (file.stopped || session.current!==file) return
       if (target) goTo(target.page,target.rect)
       else latest.current.onError('这条文内链接没有有效的目标页。')
-    }).catch(()=>{ if (!file.stopped) latest.current.onError('这条文内链接无法定位。') })
+    }).catch(()=>{ if (session.current===file&&!file.stopped) latest.current.onError('这条文内链接无法定位。') })
   },[goTo])
 
   useLayoutEffect(()=>{

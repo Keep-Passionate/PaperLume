@@ -1,10 +1,11 @@
+import type {Material} from './writing/document'
 import {latestLookup} from './latestLookup'
-import {ThemeSwitch} from './Scenes'
-import {Cover,LibraryStatus,PrintPlates,Spotlight} from './Shelf'
+import {Cover,LibraryStatus,Spotlight} from './Shelf'
 import {Reading,citation} from './catalog'
-import {lazy,Suspense,useContext,useEffect,useMemo,useRef,useState} from 'react'
-import {Network,Loader2,ArchiveRestore,ArrowDownWideNarrow,ArrowRight,ArrowUpRight,BookCheck,BookOpen,BookOpenText,Bookmark,Check,CheckSquare2,ChevronDown,ChevronRight,Clock3,Database,Download,Ellipsis,FilePlus2,Files,FileText,Folder,FolderInput,FolderPlus,Highlighter,Import,Languages,Layers3,LayoutGrid,LibraryBig,List,NotebookPen,PanelLeft,PenLine,Plus,Quote,Search,Settings2,Star,Tags,Trash2,UploadCloud,X} from 'lucide-react'
-import {call,explain,exportPapers,notify,statusText,useEvent,useStable,type Info,type Preferences,type Patch} from './bridge'
+import {prepareReader,graphScreen,deskScreen} from './screens'
+import {Suspense,useContext,useEffect,useMemo,useRef,useState} from 'react'
+import {Network,Feather,Loader2,ArchiveRestore,ArrowDownWideNarrow,ArrowRight,ArrowUpRight,BookCheck,BookOpen,BookOpenText,Bookmark,Check,CheckSquare2,ChevronDown,ChevronRight,Clock3,Database,Download,Ellipsis,FilePlus2,Files,FileText,Folder,FolderInput,FolderPlus,Highlighter,Import,Languages,Layers3,LayoutGrid,LibraryBig,List,NotebookPen,PanelLeft,PenLine,Plus,Quote,Search,Settings2,Star,Tags,Trash2,UploadCloud,X} from 'lucide-react'
+import {call,copy,explain,exportPapers,notify,statusText,useEvent,useStable,type Info,type Preferences,type Patch} from './bridge'
 import type {Library,Note,Paper} from './types'
 import type {Overlay} from './Dialogs'
 import type {ImportOp} from './main'
@@ -16,11 +17,12 @@ function anticipateReading(){
  // Only code is warmed. No PDF data or network requests are involved.
  if(performance.now()-lastWarm<15000)return
  lastWarm=performance.now()
- void import('./Reader').catch(()=>{})
- void import('./pdf/session').then(m=>m.warmPdf()).catch(()=>{})
+ prepareReader()
 }
-const Relations=lazy(()=>import('./Relations'))
+const Relations=graphScreen.View
+const WritingDesk=deskScreen.View
 interface Props {
+ clip?:Material;tookClip:()=>void
  graphId:string;showGraph:(s:string)=>void;
  library:Library;info:Info;section:string;choose:(s:string)=>void;open:(p:Paper,page?:number,q?:string,note?:string)=>void
  patch:Patch;show:(overlay:Overlay)=>void;runImport:(op:ImportOp,extra?:Record<string,unknown>)=>Promise<void>
@@ -29,11 +31,13 @@ interface Props {
 type Hit={id:string;page:number;snippet:string}
 const sections=[['all','全部论文',LibraryBig],['recent','最近阅读',Clock3],['star','星标论文',Star],['notes','我的批注',Highlighter],['trash','回收站',Trash2]] as const
 const pct=(p:Paper)=>p.status==='read'?100:p.status==='unread'?0:p.pages?Math.min(100,Math.round(100*p.page/p.pages)):0
-export function Bookcase({graphId,showGraph,library,info,section,choose,open,patch,show,runImport,refresh,hidden,prefs,setPref,revision}:Props){
+export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,choose,open,patch,show,runImport,refresh,hidden,prefs,setPref,revision}:Props){
  const {papers,collections}=library
  const {catalog,graph}=useContext(Reading)
  const [compareIds,compare]=useState<string[]>([])
- const relations=section==='relations'
+ const relations=section==='relations',writing=section==='writing'
+ const [visited,visit]=useState(false),[showRail,revealRail]=useState(false)
+ useEffect(()=>{if(writing)visit(true)},[writing])
  const [query,search]=useState(''),[filter,setFilter]=useState('all'),[sort,order]=useState('added'),[limit,more]=useState(80)
  const [marked,mark]=useState<Set<string>>(new Set()),[collapsed,collapse]=useState(false)
  const [hits,match]=useState<{term:string;items:Hit[]}>(),[notes,loadNotes]=useState<Note[]>([])
@@ -44,7 +48,7 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
  const latest=recent[0]
  const coverOrder=useMemo(()=>new Map(papers.map((p,i)=>[p.id,i])),[papers])
  const finished=useMemo(()=>alive.filter(p=>p.status==='read').length,[alive])
- const viewKey='view.'+prefs.theme
+ const viewKey='view'
  const tags=useMemo(()=>[...new Set(alive.flatMap(p=>p.tags))].sort(),[alive])
  const group=collections.find(c=>c.id===section)
  const tag=section.startsWith('tag:')?section.slice(4):''
@@ -92,14 +96,14 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
  const annotations=useMemo(()=>notes.filter(n=>byId.has(n.paperId)&&(!q||[n.text,n.comment,byId.get(n.paperId)?.title].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),[notes,byId,q])
  const counts={all:alive.length,recent:recent.length,star:alive.filter(p=>p.starred).length,trash:papers.length-alive.length,notes:notes.filter(n=>byId.has(n.paperId)).length}
  const batch=rows.filter(p=>marked.has(p.id))
- const cards=(prefs[viewKey]??(prefs.theme==='dark'?'grid':prefs.theme==='light'?prefs.view:'list'))==='grid'
+ const cards=prefs[viewKey]==='grid'
  const hasBanner=section==='all'&&!q&&filter==='all'&&!marked.size
  useEffect(()=>{mark(new Set());more(80);main.current?.scrollTo(0,0)},[section,query,filter,sort])
  useEffect(()=>{search('');setFilter('all');order(section==='recent'?'opened':'added')},[section])
  function toggle(id:string){mark(prev=>{const next=new Set(prev);if(next.has(id))next.delete(id);else next.add(id);return next})}
  const keyboard=useStable((e:KeyboardEvent)=>{
    if(e.isComposing)return
-   if(hidden||relations)return
+   if(hidden||relations||writing)return
    if(e.ctrlKey&&['k','f'].includes(e.key.toLowerCase())){e.preventDefault();input.current?.focus();input.current?.select()}
    if(e.key==='Escape'){search('');mark(new Set());input.current?.blur()}
    if(e.ctrlKey&&e.key==='a'&&document.activeElement!==input.current&&!noteMode){e.preventDefault();mark(new Set(rows.map(p=>p.id)))}
@@ -107,6 +111,10 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
  useEffect(()=>{window.addEventListener('keydown',keyboard);return ()=>window.removeEventListener('keydown',keyboard)},[keyboard])
  function destiny(action:'trash'|'restore'|'purge',papers:Paper[]){
    const apply=async()=>{
+     if(action!=='restore'){
+       const {forgetPdf}=await import('./pdf/session')
+       for(const p of papers)forgetPdf(p.id)
+     }
      await call(action,{ids:papers.map(p=>p.id)})
      if(action==='purge')for(const p of papers)localStorage.removeItem('draft.'+p.id)
      await refresh();mark(new Set())
@@ -120,6 +128,7 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
  function importActions(){
   return <><button onClick={()=>runImport('importPdf')}><FilePlus2/>选择 PDF 文件<kbd>Ctrl O</kbd></button>
    <button onClick={()=>runImport('importFolder')}><FolderInput/>导入文件夹</button>
+   <button onClick={()=>show({kind:'zotero',papers:[]})}><Layers3/>联动 Zotero 本机库</button>
    <button onClick={()=>runImport('openBib')}><Import/>从 Zotero 或书目导入</button>
    <hr/><button onClick={()=>show({kind:'edit'})}><PenLine/>手动新建条目</button></>
  }
@@ -129,25 +138,28 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
    <button onClick={()=>show({kind:'edit',paper:p})}><PenLine/>文献信息与分类</button>
    {!p.hasPdf&&<button onClick={()=>runImport('importPdf',{attachTo:p.id})}><FilePlus2/>添加 PDF</button>}
    <button onClick={()=>patch(p.id,{status:p.status==='read'?'unread':'read'})}><BookCheck/>{p.status==='read'?'标为未读':'标为已读'}</button>
+   <button onClick={()=>show({kind:'zotero',papers:[p]})}><Layers3/>在 Zotero 中定位或收录</button>
+   <button onClick={()=>copy('paperlume://paper/'+p.id)}><Quote/>复制研光链接</button>
    <button onClick={()=>exportDialog([p])}><Download/>导出引用或笔记</button>
    <hr/><button className="danger" onClick={()=>destiny('trash',[p])}><Trash2/>移至回收站</button>
   </>}</Menu>
  }
- return <div className={'shell '+(collapsed?'compact':'')}>
-   <PrintPlates/>
+ const compact=writing?!showRail:collapsed
+ return <div className={'shell '+(compact?'compact ':'')+(writing?'writingMode':'')}>
    <aside className="sidebar">
-    <div className="brand drag"><img src="/mark.svg" alt=""/><b>PaperLume</b></div>
+    <div className="brand drag"><img src="/mark.svg" alt=""/><b>研光<span>PaperLume</span></b></div>
     <div className="sideScroll">
      <h4>文献库</h4>
      {sections.map(([s,name,I])=><button key={s} title={name} className={'nav '+(section===s?'active':'')} onClick={()=>choose(s)}><I/><span>{name}</span><small>{counts[s]}</small></button>)}
-     <button title="文献关系" className={'nav '+(relations?'active':'')} onClick={()=>{compare([]);choose('relations')}}><Network/><span>文献关系</span></button>
+     <button title="文献关系" onPointerEnter={graphScreen.prepare} onFocus={graphScreen.prepare} className={'nav '+(relations?'active':'')} onClick={()=>{compare([]);choose('relations')}}><Network/><span>文献关系</span></button>
+     <button title="写作台 · Ctrl J" className={'nav writerNav '+(writing?'active':'')} onPointerEnter={deskScreen.prepare} onFocus={deskScreen.prepare} onClick={()=>choose('writing')}><Feather/><span>写作台</span><kbd>Ctrl J</kbd></button>
      <div className="sideTitle"><h4>我的分类</h4><Button label="新建分类" onClick={()=>show({kind:'collection'})}><Plus/></Button></div>
      {collections.map(c=><div key={c.id} className={'nav folder '+(section===c.id?'active':'')}>
        <button title={c.name} onClick={()=>choose(c.id)}><Folder color={c.color} fill={c.color+'23'}/><span>{c.name}</span></button>
        <Button label="编辑分类" onClick={()=>show({kind:'collection',group:c})}><Ellipsis/></Button>
      </div>)}
-     {!collections.length&&!collapsed&&<button className="addGroup" onClick={()=>show({kind:'collection'})}><FolderPlus/>新建分类</button>}
-     {!!tags.length&&!collapsed&&<><h4>标签</h4><div className="tags">{tags.map(t=><button key={t} className={tag===t?'on':''} onClick={()=>choose('tag:'+t)}># {t}</button>)}</div></>}
+     {!collections.length&&!compact&&<button className="addGroup" onClick={()=>show({kind:'collection'})}><FolderPlus/>新建分类</button>}
+     {!!tags.length&&!compact&&<><h4>标签</h4><div className="tags">{tags.map(t=><button key={t} className={tag===t?'on':''} onClick={()=>choose('tag:'+t)}># {t}</button>)}</div></>}
     </div>
     <div className="sideBottom">
      <button className="nav" title="设置" onClick={()=>show({kind:'settings'})}><Settings2/><span>偏好设置</span><kbd>Ctrl ,</kbd></button>
@@ -155,22 +167,24 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
     </div>
    </aside>
    <div className="workbench">
-    <header className="topbar drag">
+    {(visited||writing)&&<div className="writingMount" style={{display:writing?'contents':'none'}}><Suspense fallback={<div className="boot"><Loader2 className="spin"/>正在打开稿件</div>}>
+     <WritingDesk clip={clip} tookClip={tookClip} info={info} papers={alive} open={open} hidden={!writing||hidden} rail={showRail} toggleRail={()=>revealRail(!showRail)} settings={()=>show({kind:'settings'})}/>
+    </Suspense></div>}
+    {!writing&&<header className="topbar drag">
      <Button label={collapsed?'展开侧栏':'收起侧栏'} onClick={()=>collapse(!collapsed)}><PanelLeft/></Button>
       {relations?<span className="muted">研究地图</span>:<div className="search no-drag"><Search/><input aria-label="搜索" ref={input} value={query}
         onCompositionStart={()=>holdQuery(query)} onCompositionEnd={e=>{search(e.currentTarget.value);holdQuery(undefined)}} onBlur={()=>holdQuery(undefined)}
         onChange={e=>search(e.target.value)} placeholder={noteMode?'搜索批注和论文标题':'搜索标题、作者、标签或全文…'}/>{query?<Button label="清空" onClick={()=>search('')}><X/></Button>:<kbd>Ctrl K</kbd>}</div>}
      <div className="space"/>
-     <ThemeSwitch theme={prefs.theme} select={v=>setPref('theme',v)}/>
      {!trash&&!relations&&!noteMode&&<div className="split">
          <button className="primary" onClick={()=>runImport('importPdf')}><Plus/>导入论文</button>
          <Menu label="更多导入方式" cls="primary" trigger={<ChevronDown/>}>{()=>importActions()}</Menu>
         </div>}
      <WindowControls initial={info.maximized}/>
-    </header>
-     {relations?<Suspense fallback={<div className="boot"><Loader2 className="spin"/></div>}><Relations papers={alive} focus={graphId} set={showGraph} open={open} startIds={compareIds}/></Suspense>:<main className="shelf" ref={main} onScroll={e=>{const el=e.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<400)more(n=>n+80)}}>
+    </header>}
+     {writing?null:relations?<Suspense fallback={<div className="boot"><Loader2 className="spin"/></div>}><Relations papers={alive} focus={graphId} set={showGraph} open={open} startIds={compareIds}/></Suspense>:<main className="shelf" ref={main} onScroll={e=>{const el=e.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<400)more(n=>n+80)}}>
      <div className="inner" key={section}>
-       {hasBanner&&<Spotlight key={latest?.id||'fresh'} library={alive} last={latest} theme={prefs.theme} open={open} sample={()=>runImport('sample')}/>}
+       {hasBanner&&<Spotlight key={latest?.id||'fresh'} library={alive} last={latest} open={open} sample={()=>runImport('sample')}/>}
       <div className={'libraryTools '+(noteMode?'solo':'')+(batch.length?' selectMode':'')}>
       <div className="heading"><h1 title={title}>{q?'搜索结果':title}</h1><span className="counter">{noteMode?annotations.length:rows.length}</span>
        {group&&<Button label="修改分类" onClick={()=>show({kind:'collection',group})}><PenLine/></Button>}
@@ -183,7 +197,8 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
         {trash?<><button onClick={()=>destiny('restore',batch)}><ArchiveRestore/>恢复</button><button className="danger" onClick={()=>destiny('purge',batch)}>永久删除</button></>:<>
          {batch.length>=2&&batch.length<=4&&<button onClick={()=>{compare(batch.map(p=>p.id));graph(batch[0])}}><Network/>横向对照</button>}
          <button onClick={()=>show({kind:'batch',papers:batch,done:()=>mark(new Set())})}><FolderPlus/>加入分类</button>
-         <button onClick={()=>exportDialog(batch)}><Download/>导出</button><button onClick={()=>destiny('trash',batch)}><Trash2/>移至回收站</button>
+         <button onClick={()=>show({kind:'zotero',papers:batch})}><Layers3/>Zotero</button>
+          <button onClick={()=>exportDialog(batch)}><Download/>导出</button><button onClick={()=>destiny('trash',batch)}><Trash2/>移至回收站</button>
         </>}</>:<>
         <div className="filters">{Object.entries({all:'全部',unread:'未读',reading:'在读',read:'已读'}).map(([k,v])=><button className={k===filter?'selected':''} key={k} onClick={()=>setFilter(k)}>{v}</button>)}</div>
         <div className="space"/>
@@ -203,7 +218,7 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
       {!noteMode&&rows.length>0&&<div className={cards?'papers cards':'papers'}>
        {rows.slice(0,limit).map((p,i)=><article className={'paper '+(marked.has(p.id)?'marked':'')} key={p.id} onClick={e=>{if(e.ctrlKey||e.shiftKey)toggle(p.id);else startPaper(p)}} tabIndex={0}
          onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget)startPaper(p)}} onPointerEnter={()=>{if(p.hasPdf)anticipateReading()}} onFocus={()=>{if(p.hasPdf)anticipateReading()}}>
-        <div className="check" onClick={e=>{e.stopPropagation();toggle(p.id)}}>{prefs.theme==='paper'?<span className="issueNo">{String(i+1).padStart(2,'0')}<small>{p.hasPdf?'PDF':'REF'}</small></span>:<Cover paper={p} index={coverOrder.get(p.id)??i} code={catalog[p.id]?.code}/>}<input aria-label={'选择 '+p.title} type="checkbox" checked={marked.has(p.id)} readOnly/></div>
+        <div className="check" onClick={e=>{e.stopPropagation();toggle(p.id)}}><Cover paper={p} index={coverOrder.get(p.id)??i}/><input aria-label={'选择 '+p.title} type="checkbox" checked={marked.has(p.id)} readOnly/></div>
         {cards&&<span className="cardMeta">{p.pages?p.pages+' 页':p.hasPdf?'PDF':'仅题录'}</span>}
         <div className="paperInfo">
           <h3 title={p.title}>{p.title}</h3>
@@ -212,7 +227,7 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
            {!p.hasPdf&&<em>待补全文</em>}{p.authors&&<span>{p.authors}</span>}
           </div>
           {body.has(p.id)&&<div className="snippet">第 {body.get(p.id)?.page} 页 · {body.get(p.id)?.snippet}</div>}
-          {p.tags.length>0&&<div className="rowTags">{p.tags.slice(0,3).map(t=><span key={t}>{t}</span>)}</div>}
+          {p.tags.length>0&&<div className="rowTags">{p.tags.slice(0,3).map(t=><button key={t} onClick={e=>{e.stopPropagation();choose('tag:'+t)}}>{t}</button>)}</div>}
         </div>
         <div className="paperTools" onClick={e=>e.stopPropagation()}>
          {!trash&&<Button label="查看文献关系" cls="rowGraph" onClick={()=>{compare([]);graph(p)}}><Network/></Button>}

@@ -1,0 +1,59 @@
+dialog.wide:has(.zPane){width:min(790px,93vw);overflow:hidden}
+.zPane{display:flex;flex-direction:column;overflow:auto;padding:18px 24px 24px;max-height:calc(91dvh - 74px);gap:14px}
+.zPane>*{flex-shrink:0}
+.zRoute,.zRoute span,.zRow,.zPaper,.zPaper>label,.zButtons,.zRunning,.zSearch,.zInclude,.zPolicy,.zResults>div,.zNames{display:flex;gap:10px;align-items:center}
+.zRoute{padding:11px 14px;border-radius:12px;border:1px solid #909fff29;background:linear-gradient(115deg,#82c9ff1c,#8980ff11)}
+.zRoute span{font-size:14px;font-weight:600}
+.zRoute svg{width:16px;height:16px;color:#a8ceff}
+.zRoute>svg{margin:0 4px;color:#9d9cd5}
+.zPane small,.zPolicy,.zInclude,.zNames{font-size:12px;color:#aeb9d8;line-height:1.7}
+.zPolicy{align-items:flex-start}
+.zPolicy svg{width:15px;height:15px;color:#9cd2f7;margin-top:2px}
+.zRunning{padding:12px;color:#c3d8ff}
+.zError,.zResults .zError{color:#ffbcaa;padding:10px;background:#ff9d7a0c;border-radius:9px;font-size:13px}
+.zFilters{display:grid;grid-template-columns:1fr 1fr;gap:17px}
+.zFilters label{font-size:13px;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;min-width:0;color:#ced5ef}
+.zFilters input,.zFilters select,.zSearch{min-width:0;width:100%;font-size:13px;padding:9px 10px;background:#0c101e;border:1px solid #ffffff16;border-radius:9px}
+.zRow button{flex-shrink:0}
+.zSearch{flex:1}
+.zSearch input{min-width:0;flex:1;outline:none}
+.zSearch>svg{width:17px;height:17px;color:var(--muted)}
+.zPaper input,.zInclude input{flex:none;width:15px;height:15px;accent-color:#9eafff}
+.zPaper label{flex:1;min-width:0;cursor:pointer}
+.zPaper label>div{flex:1;min-width:0}
+.zRows{min-height:114px;max-height:33dvh;overflow:auto;border:1px solid #ffffff12;background:#080b1444;border-radius:13px;flex-shrink:1}
+.zRows>div,.zRows>p{padding:11px 12px;line-height:1.63;border-bottom:1px solid #ffffff0f}
+.zRows>div:last-child,.zRows>p:last-child{border:none}
+.zRows>div:hover{background:#8bafff09}
+.zRows>p,.zRows b{font-size:13px;overflow-wrap:anywhere}
+.zPaper b{font-weight:550}
+.zPaper small{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;color:#929ec2;margin-top:3px}
+.zPaper span{font-size:11px;border-radius:6px;padding:3px 7px;white-space:nowrap;background:#92c7ff13;color:#b1ccff}
+.zPaper span.new{color:#95e5cb;background:#88e5b510}
+.zPaper span.conflict{color:#ffb396;background:#ff92771c}
+.zButtons{justify-content:space-between}
+.zResults>div>div{flex:1}
+.zResults p,.zPreview p{font-size:13px;color:#bed2f2;margin-top:6px}
+.zNames{flex-wrap:wrap}
+.zNames button{font-size:12px;padding:4px 8px;background:#a7a4ff14;border-radius:7px;color:#bfd4ff}
+.zNames button:hover{background:#a7a4ff28}
+
+.zReviewTools{gap:9px;flex-wrap:wrap}
+.zReviewTools .zSwitch{font-size:12px;border:1px solid #a3b1eb26;color:#b6bfe5;padding:6px 10px;border-radius:9px}
+.zReviewTools .zSwitch:hover,.zReviewTools .zSwitch.active{background:#8fafff24;color:#c7d9ff}
+.zReviewTools .zInspect{font-size:12px}
+.zReviewTools .zInspect svg{color:#83dcd5}
+.zRows .zPaper .zVerdict{color:#abbce9;white-space:normal;line-height:1.5}
+.zRows .zPaper .zVerdict.same{color:#7be7c6}
+.zRows .zPaper .zVerdict.warning{color:#ffbc91}
+
+@media(max-height:765px){
+ .zPane{padding:9px 19px 13px;gap:8px;max-height:calc(94dvh - 75px)}
+ .zRoute{padding:5px 10px}
+ .zFilters input,.zFilters select,.zSearch{padding:6px 9px}
+ .zPane .secondary,.zPane .primary{min-height:30px;height:31px}
+ .zFilters label{gap:3px}
+ .zRows{min-height:99px;max-height:36dvh}
+ .zRows>div,.zRows>p{padding:6px 11px}
+ .zButtons{position:sticky;bottom:-13px;background:var(--surface);padding-block:4px}
+}
