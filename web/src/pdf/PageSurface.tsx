@@ -21,26 +21,42 @@ interface SurfaceProps {
   onLink:(link:PageLink)=>void
 }
 
+// Text geometry is scale-independent. Reuse only a detached, unmodified
+// layer bound to exactly the same page content. Page disposal also frees it.
+const readyText=new WeakMap<PageText,{el:HTMLDivElement;spans:HTMLElement[]}>()
+
 function Text({page, index, matches, current}:{page:PDFPageProxy; index:PageText; matches:Match[]; current?:Match}) {
   const holder=useRef<HTMLDivElement>(null)
   const [spans,setSpans]=useState<HTMLElement[]>([])
   const [hits,setHits]=useState<{rect:Rect;active:boolean}[]>([])
   const [failed,setFailed]=useState(false)
   useLayoutEffect(()=>{
+    const reuse=readyText.get(index)
+    if(reuse&&!reuse.el.isConnected){
+      readyText.delete(index)
+      holder.current!.replaceChildren(reuse.el)
+      setSpans(reuse.spans)
+      return ()=>{reuse.el.remove();readyText.set(index,reuse)}
+    }
     // This is an already resolved TextContent object, not a network stream.
     // Build in isolation and attach atomically. Cancelling PDF.js mid-pump
     // can leave a scheduled read() targeting a disposed reader on fast swaps.
     const el=document.createElement('div')
     el.className='pl-text'
     const layer=new TextLayer({textContentSource:index.raw,container:el,viewport:page.getViewport({scale:1})})
-    let stopped=false
+    let stopped=false,complete=false
     layer.render().then(()=>{
       if (stopped) return
       layer.textDivs.forEach((div,id)=>div.dataset.run=String(id))
       holder.current!.replaceChildren(el)
+      complete=true
       setSpans(layer.textDivs)
     }).catch(()=>{ if (!stopped) setFailed(true) })
-    return ()=>{ stopped=true; el.remove() }
+    return ()=>{
+      stopped=true
+      el.remove()
+      if(complete&&layer.textDivs.length<3000)readyText.set(index,{el,spans:layer.textDivs})
+    }
   },[page,index])
   useLayoutEffect(()=>{
     if (!spans.length || !matches.length) { setHits(prev=>prev.length?[]:prev); return }

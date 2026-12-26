@@ -61,7 +61,7 @@ export class PdfSession {
 
   constructor(url:string) {
     const file=new URL(url,document.baseURI)
-    if (file.origin!==location.origin && !(location.origin==='https://paperlume.invalid' && /^https:\/\/papers\.paperlume\.invalid\/[0-9a-f]{32}\.pdf$/.test(file.href))) throw new Error('Local files only')
+    if (file.origin!==location.origin && !(location.origin==='https://paperlume.invalid' && /^https:\/\/(?:papers|proof)\.paperlume\.invalid\/[0-9a-f]{32}\.pdf$/.test(file.href))) throw new Error('Local files only')
     const assets = new URL('./pdfjs/',document.baseURI).href
     const worker=acquireWorker()
     try {
@@ -197,8 +197,13 @@ export class PdfSession {
     if (!this.reusable || this.stopped) return false
     // Retain the requested raster only. Its page number, scale and actual pixel
     // dimensions still have to match before it can be reused.
+    // Neighbour pages can be evicted after the visible page. Their combined
+    // footprint is irrelevant once we keep only the requested page.
     for (const key of [...this.frames.keys()]){
-      if(!key.startsWith(page+'/') || this.pixels>4_000_000) this.takeFrame(key)!.width=0
+      if(!key.startsWith(page+'/'))this.takeFrame(key)!.width=0
+    }
+    while(this.pixels>4_000_000&&this.frames.size){
+      this.takeFrame(this.frames.keys().next().value!)!.width=0
     }
     for(const n of this.textCache.keys())if(n!==page)this.textCache.delete(n)
     return true
@@ -261,7 +266,7 @@ export function resumePdf(url:string){
 }
 export function parkPdf(url:string,file:PdfSession,page:number){
   removeRecent(url)?.dispose()
-  if(!/^https:\/\/papers\.paperlume\.invalid\/[0-9a-f]{32}\.pdf$/.test(url)||!file.park(page)){
+  if(!/^https:\/\/(?:papers|proof)\.paperlume\.invalid\/[0-9a-f]{32}\.pdf$/.test(url)||!file.park(page)){
     file.dispose()
     return
   }

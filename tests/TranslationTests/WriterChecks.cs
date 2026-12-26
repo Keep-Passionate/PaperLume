@@ -100,7 +100,9 @@ internal static class WriterChecks
     {
         Check(LaunchTarget.Parse("paperlume://writing")?.Kind=="writing","Protocol routing");
         Check(LaunchTarget.Parse("paperlume://paper/"+Draft+"?page=11")?.Page==11,"Page routing");
-        foreach(var bad in new[]{"paperlume://paper/"+Draft+"?page=-2","paperlume://file/c:/file.pdf","paperlume://library?uri=else",
+        Check(LaunchTarget.Parse("paperlume://draft/"+Draft+"?section=intro_1&tex=1") is {Section:"intro_1",Tex:true},"Draft routing");
+        Check(LaunchTarget.Parse("paperlume://draft/"+Draft+"?tex=1") is {Tex:true},"TeX routing");
+        foreach(var bad in new[]{"paperlume://draft/"+Draft+"?section=../open","paperlume://draft/"+Draft+"?tex=2","paperlume://paper/"+Draft+"?page=-2","paperlume://file/c:/file.pdf","paperlume://library?uri=else",
             "paperlume://collection/"+Draft+"?page=2","paperlume://writing%22/../","\\\\host\\paper.pdf","relative.pdf","--config"})
             Check(LaunchTarget.Parse(bad)==null,"Unsafe launch argument accepted");
         return Task.CompletedTask;
@@ -125,6 +127,23 @@ internal static class WriterChecks
                 Check(text.Contains("aclanthology.org")&&text.Contains("引言"),"Missing citation or heading");
                 if(fmt=="tex")Check(text.Contains(@"22\% \& rank\_2"),"Unsafe TeX");
             }
+        }
+        var mixed=JsonSerializer.SerializeToElement(new{title="Local draft",byline="Anonymous Author",
+            sections=new[]{new{name="Writing",text="See [1, 2] for $x_i$."}},
+            references=new[]{new{title="Paper A",authors="A",venue="Journal 2026",url="https://doi.org/10.1234/name_1"},
+                new{title="Paper B",authors="",venue="",url=""}}});
+        var md=Encoding.UTF8.GetString(Manuscript.Format(mixed,"md"));
+        Check(md.Contains("Anonymous Author")&&md.Contains("https://doi.org/10.1234/name_1")&&md.Contains("[2] Paper B.")&&!md.Contains("<>"),"Local citations in Markdown");
+        using(var zip=new ZipArchive(new MemoryStream(Manuscript.Format(mixed,"docx")))){
+            var doc=XDocument.Load(zip.GetEntry("word/document.xml")!.Open()).ToString();
+            var links=XDocument.Load(zip.GetEntry("word/_rels/document.xml.rels")!.Open()).ToString();
+            Check(doc.Contains("Anonymous Author")&&doc.Contains("Paper B")&&doc.Contains("$x_i$"),"Word body preserved");
+            Check(links.Contains("https://doi.org/10.1234/name_1")&&!links.Contains("Target=\"\""),"Local Word links");
+        }
+        foreach(var url in new[]{"file:///tmp/example","https://other.invalid/paper","https://doi.org@other.invalid/a"}){
+            var bad=JsonSerializer.SerializeToElement(new{title="Local",sections=new[]{new{name="test",text="example"}},
+                references=new[]{new{title="Test",authors="",venue="",url}}});
+            try{Manuscript.Format(bad,"docx");throw new Exception("Unapproved link accepted");}catch(ArgumentException){}
         }
         return Task.CompletedTask;
     }

@@ -6,13 +6,15 @@ export type Task='plan'|'sentence'|'paragraph'
 export type SectionKind='abstract'|'intro'|'related'|'method'|'experiment'|'results'|'limits'|'conclusion'|'other'
 export type Section={id:string;kind:SectionKind;name:string;goal:string;text:string}
 export type Article={key:string;title:string;venue:string;authors:string;excerpt:string;page:number;localId:string;move:string;url?:string;pdf?:string;zh?:string;why?:string;caution?:string}
-export type Material={id:string;kind:'git'|'paper'|'text';name:string;text:string;link?:string;commit?:string;range?:string;paperId?:string;page?:number}
+export type Material={destination?:string;recordId?:string;id:string;kind:'git'|'paper'|'text';name:string;text:string;link?:string;commit?:string;range?:string;paperId?:string;page?:number}
 export type Alternative={label:string;en:string;zh:string;advantage:string;drawback:string;bestFor:string;evidence:string[]}
 export type Answer={diagnosis:string;outline:{heading:string;goal:string}[];examples:{id:string;zh:string;advantage:string;caution:string}[];variants:Alternative[];missing:string[]}
 export type ReadingResult={result:Answer;effort:Effort;model:string;cached:boolean}
 export type Target={section:string;start:number;end:number;passage:string;context:string}
 export type Suggestion=ReadingResult&{id:string;at:string;target:Target;task:Task;examples:Article[];materials:Material[]}
+export type LocalRef={bibItem?:string;key:string;paperId:string;title:string;authors:string;venue:string;year:string;doi:string;arxiv:string;url:string}
 export type Draft={
+ localRefs?:LocalRef[];bibOrder?:string[];byline?:string;
  id:string;title:string;venue:string;question:string;approach:string;evidence:string;limits:string;sections:Section[];active:string;effort:Effort;
  examples:Article[];materials:Material[];history:Suggestion[];citations:Article[];request:string
 }

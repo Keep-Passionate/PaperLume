@@ -112,14 +112,17 @@
   border-radius:var(--r-radius);background:var(--r-wash);border:0;
 }
 .tools .tabs:before {
-  content:'';position:absolute;left:4px;top:4px;bottom:4px;width:calc((100% - 8px)/3);
+  content:'';position:absolute;left:4px;top:4px;bottom:4px;width:calc((100% - 8px)/4);
   background:var(--surface);border-radius:calc(var(--r-radius) - 3px);
   box-shadow:0 1px 4px #1b363617,0 0 0 1px #18332f08;
   z-index:-1;transition:transform .23s var(--rise);
 }
 .tools .tabs[data-active="批注"]:before {transform:translateX(100%)}
 .tools .tabs[data-active="目录"]:before {transform:translateX(200%)}
-.tools .tabs button {height:32px;gap:6px;flex:1;min-width:0;font-size:13px;color:var(--r-quiet);padding-inline:2px;border-radius:8px}
+.tools .tabs[data-active="研读"]:before {transform:translateX(300%)}
+@container(max-width:352px){.tools .tabs button:has(small) svg{display:none}.tools .tabs button{gap:4px}}
+@container(max-width:312px){.tools .tabs button svg{display:none}}
+.tools .tabs button {height:32px;gap:5px;flex:1;min-width:0;font-size:13px;color:var(--r-quiet);padding-inline:2px;border-radius:8px}
 .tools .tabs button:is(:hover,.active) {color:var(--accent)}
 .tools .tabs button.active {font-weight:650}
 .tools .tabs button.active:after {display:none}

@@ -5,14 +5,14 @@ import {Button,Modal} from '../ui'
 import {gist,newId,type Material} from './document'
 
 export type Tree={repo:string;branch:string;commit:string;paths:string[];local:boolean;truncated:boolean}
-type Preview={path:string;commit:string;text:string;truncated:boolean;redacted:number}
+export type Preview={path:string;commit:string;text:string;truncated:boolean;redacted:number}
 type Preference={repo:string;branch:string;local:boolean}
 type Pick=(source:Material)=>void
 export function sourceUrl(tree:Tree,path:string,from:number,to:number){
  if(!tree.repo||tree.local)return undefined
  return 'https://github.com/'+tree.repo+'/blob/'+tree.commit+'/'+path.split('/').map(encodeURIComponent).join('/')+'#L'+from+(to===from?'':'-L'+to)
 }
-function ExtractDialog({tree,file,add,close}:{tree:Tree;file:Preview;add:Pick;close:()=>void}){
+export function ExtractDialog({tree,file,add,close,workspace=false}:{tree:Tree;file:Preview;add:Pick;close:()=>void;workspace?:boolean}){
  const lines=file.text.split('\n'),[from,setFrom]=useState(1),[to,setTo]=useState(1),[needle,search]=useState('')
  const [offset,page]=useState(0)
  const total=lines.length,chunk=160
@@ -57,7 +57,7 @@ function ExtractDialog({tree,file,add,close}:{tree:Tree;file:Preview;add:Pick;cl
      <span className={selection.length>3200?'wsWarn':'wsFine'}>{selection.length} / 3200</span></div>
      {link&&highlight&&<button className="wsLink" onClick={()=>call('link',{url:link})}><ExternalLink/>核对原文</button>}
    </div>
-   <p className="wsNote">摘录会存入这篇稿件。每次发送给模型之前，仍需单独勾选。</p>
+   <p className="wsNote">{workspace?'所选行和提交链接将保存为本项目的本地素材。':'摘录会存入这篇稿件。每次发送给模型之前，仍需单独勾选。'}</p>
    <button className="primary wsFull" disabled={invalid} onClick={pin}><Plus/>添加本地摘录</button>
   </div>
  </Modal>

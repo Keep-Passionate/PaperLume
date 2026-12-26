@@ -11,7 +11,7 @@
  --gutter:clamp(24px,3.25vw,68px);--fast:125ms;--rise:cubic-bezier(.18,.78,.24,1);
  --titleFace:"Segoe UI Variable Display","Segoe UI","Microsoft YaHei UI",sans-serif;
  --editorial:Georgia,"Times New Roman","STZhongsong","SimSun","Songti SC",serif;
- --numeric:"Cascadia Mono",Consolas,monospace;
+ --numeric:Consolas,"Microsoft YaHei UI",monospace;
  font-family:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;
  accent-color:var(--accent)
 }

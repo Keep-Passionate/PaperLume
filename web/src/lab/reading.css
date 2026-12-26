@@ -1,0 +1,49 @@
+/* Marginalia live on the reader rail, independently of the PDF surface. */
+.tools .readRoom{display:block;padding:18px var(--pad) 30px;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;animation:roomIn .17s var(--rise)}
+@keyframes roomIn{from{opacity:.5;transform:translateY(3px)}to{opacity:1;transform:none}}
+.readRoom header,.readRoom small,.roomSteps strong,.roomCollab>div{display:flex;gap:8px;align-items:center}
+.readRoom header>.menu{max-width:calc(100% - 66px);min-width:0}
+.readRoom .roomProject{font-size:13px;font-weight:600;gap:7px;color:var(--sub);max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;border-radius:6px;padding:6px 8px 6px 0;text-align:left;overflow-wrap:anywhere}
+.roomProject:hover{color:var(--text)}
+.roomProject svg,.roomGraph svg,.roomComment svg,.roomSteps strong svg,.roomJoin svg,.roomHeading svg{width:15px;height:15px}
+.roomProject svg:last-child{width:12px}
+.roomPage{font:12px var(--numeric);color:var(--muted);white-space:nowrap}
+.roomTitle{font:550 clamp(19px,6.25cqi,27px)/1.4 var(--editorial);letter-spacing:-.02em;padding:13px 0 9px;user-select:text;overflow-wrap:anywhere}
+.readRoom small{font-size:12px;color:var(--muted);line-height:1.45}
+.readRoom small button{display:inline-flex;gap:4px;color:var(--link);white-space:nowrap}
+.readRoom small button svg,.roomSteps button svg{width:12px;height:12px}
+.readRoom p,.readRoom blockquote,.readRoom details{font-size:13px;color:var(--sub);line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.readRoom p.roomSummary{font:15.5px/1.86 Georgia,"Microsoft YaHei UI",serif;margin-top:16px;color:var(--text)}
+.roomFocus{display:grid;gap:9px;padding-top:17px}
+.roomFocus p{display:flex;gap:10px;align-items:flex-start}
+.roomFocus p span{font:12px/19px var(--numeric);background:var(--soft);color:var(--sub);text-align:center;border-radius:5px;margin-top:2px;width:19px;flex:none}
+.roomCollab{margin-block:20px 10px}
+.roomCollab blockquote{margin-bottom:12px;padding-inline-start:13px;border-left:2px solid var(--accent)}
+.roomCollab button{flex:1;font-size:13px;padding:10px 6px;white-space:nowrap}
+.roomCollab button svg{width:15px;height:15px}
+.roomItems,.roomSteps,.readRoom details{border-top:1px solid var(--line);padding-block:16px 2px;margin-top:19px}
+.roomHeading,.roomSteps strong{font-size:14px;line-height:1.6;font-weight:600;color:var(--text);gap:8px;margin-bottom:9px}
+.roomHeading svg{transition:transform .2s var(--rise);color:var(--muted)}
+.roomHeading:hover svg,.roomGraph:hover svg:last-child{transform:translate(2px,-2px)}
+.roomComment,.roomSteps button{position:relative;text-align:left;justify-content:flex-start;padding:10px 0;width:100%;gap:12px;font-size:13px;line-height:1.6;color:var(--sub)}
+.roomComment:hover,.roomSteps button:hover,.roomHeading:hover{color:var(--text)}
+.roomComment>div{flex:1;min-width:0}
+.roomComment b{display:block;font-weight:520;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:4px}
+.roomComment>i{width:6px;height:6px;background:var(--warn);border-radius:50%}
+.roomComment>svg:last-child{width:13px}
+.roomSteps button{align-items:flex-start;isolation:isolate}
+.roomSteps button span{flex:1;overflow-wrap:anywhere}
+.roomSteps button b{font:600 12px/22px var(--numeric);min-width:34px;flex:none;letter-spacing:.02em;color:var(--link);text-align:center;width:auto}
+.roomSteps button svg{align-self:center;opacity:0;transition:opacity .18s}
+.roomSteps button[aria-current],.roomSteps button:hover{color:var(--text)}
+.roomSteps button[aria-current]:before,.roomComment:hover:before,.roomSteps button:hover:before{content:'';position:absolute;inset:1px -8px;border-radius:8px;background:var(--hover);z-index:-1}
+.roomComment{isolation:isolate}
+.roomSteps button:hover svg{opacity:1}
+.roomGraph,.roomJoin{width:100%;padding:12px 6px;justify-content:flex-start;color:var(--sub);gap:9px;font-size:13px}
+.roomGraph{margin-top:12px}
+.roomJoin{background:var(--soft);padding-inline:14px;margin-top:10px}
+.roomGraph svg:last-child,.roomJoin svg:last-child{margin-left:auto;transition:transform .2s var(--rise)}
+.roomGraph:hover,.roomJoin:hover{color:var(--text);background:var(--hover)}
+.readRoom details summary{cursor:pointer;color:var(--muted)}
+@container(max-width:340px){.readRoom p.roomSummary{font-size:14px}.roomCollab button{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.tools .readRoom{animation:none}}

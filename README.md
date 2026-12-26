@@ -1,16 +1,26 @@
 # 研光 PaperLume
 
-在同一个 Windows 桌面窗口里，读懂一段原文，把证据放回上下文，再写成自己的论文。
+一张工作台对应一个研究方向。打开它就能接着读上次的 PDF、查阅证据、处理 Codex 答复，或继续写一节论文。
 
-PaperLume is a local-first PDF library and writing desk for Windows. It connects annotated passages, citation trails, bilingual writing suggestions and Git snapshots. The UI is in Simplified Chinese.
+PaperLume is a local-first research workspace for Windows. Read papers, track evidence and draft a manuscript with live math, local PDF typesetting and an optional Codex integration. The interface is in Simplified Chinese.
 
-![研光书库与阅读入口](docs/screens/library.png)
+![黑色工作台，论文和协作稿](docs/screens/atlas-home.png)
 
-右上角的太阳和月亮可以切换 **素白** 与 **曜黑**。在山水或银色光带上左右拖动，浏览接下来想读的论文。按空格展开[论文速览](docs/screens/peek.png)，用左右键切换，原来的阅读进度会保留。把论文拖到左边的分类就能归档，已有分类也会保留。
+从书库进入 **科研工作台**，新建研究项目，添加要精读的论文。项目图上的论文可以点击。一个项目可以绑定一个只读的 GitHub 目录快照。点击太阳或月亮切换 **曜黑** 与 **素白**。可在偏好设置中减少动效。
 
-![素白书库](docs/screens/paper.png)
+![素白工作台](docs/screens/atlas-light.png)
+
+### 从讨论到稿件
+
+- 在原文上选中一句话，把页码、原句和问题一起交给 Codex。答复可以作为素材放进选定的稿件。每个项目有独立的待办、阅读清单与手稿。
+- [连接 Codex](docs/codex.md) 后，可以从对话保存研究决定、带中文导读的文献和段落建议。手工稿的改动由你确认，协作稿允许按版本续写。研光收到变更后更新窗口。
+- 按 `Ctrl + Shift + L` 进入 [LaTeX 写作](docs/tex.md)。在左侧编辑正文，右侧预览公式和引用。需要检查分页时按 `Ctrl + Shift + B`，使用本机 XeLaTeX 生成 PDF。
+
+![本机 LaTeX 预览](docs/screens/atlas-typeset.png)
 
 ## 从一篇论文开始
+
+![研光书库与阅读入口](docs/screens/library.png)
 
 1. 导入 PDF，或从 BibTeX、RIS、CSL JSON、Zotero RDF 和 Zotero 10 本机库选择书目。文件复制到本地，后台逐页建立全文索引。
 2. 拖选文字或双击段落，翻译、高亮或添加批注。也可翻译单页和指定页段，维护术语表并查阅本机译文。
@@ -24,7 +34,7 @@ PaperLume is a local-first PDF library and writing desk for Windows. It connects
 | --- | --- |
 | ![精读](docs/screens/read.png) | ![思维导图](docs/screens/tree.png) |
 
-截图中的个人书目和稿件为演示数据。顶会例句来自有原文链接的公开论文。[示例 PDF](web/public/sample.pdf) 由本项目编写。书库支持列表和[卡片视图](docs/screens/cards.png)。可在偏好设置中减少动效。[界面设计和动效](docs/art.md)
+截图中的个人书目和稿件为演示数据。顶会例句来自有原文链接的公开论文。[示例 PDF](web/public/sample.pdf) 由本项目编写。书库支持列表和[卡片视图](docs/screens/cards.png)。按空格展开[论文速览](docs/screens/peek.png)，左右键切篇。拖入分类即可归档。[界面设计和动效](docs/art.md)
 
 ## 在 Windows 上构建
 
@@ -36,7 +46,7 @@ PaperLume is a local-first PDF library and writing desk for Windows. It connects
 .\app\PaperLume.exe
 ```
 
-第二条命令可选。它只对当前 Windows 用户创建桌面快捷方式、资源管理器右键菜单、“打开方式”和应用链接，保留原来的 PDF 默认程序。执行 `.\tools\connect-windows.ps1 -Remove` 可以移除这些入口，保留文献与稿件。
+第二条命令可选。它只对当前 Windows 用户创建桌面快捷方式、资源管理器右键菜单、“打开方式”和应用链接，保留原来的 PDF 和 TeX 默认程序。执行 `.\tools\connect-windows.ps1 -Remove` 可以移除这些入口，保留文献与稿件。
 
 发布目录包含 .NET 运行时。请把整个 app 文件夹放到可写目录。默认书库位于 app 同级的 data 目录。先备份数据并退出程序，再更新 app。若使用 app/portable.flag，书库位于 app/data，升级前需单独保留。
 
@@ -44,6 +54,7 @@ PaperLume is a local-first PDF library and writing desk for Windows. It connects
 
 | 位置 | 操作 |
 | --- | --- |
+| 工作台 | Alt + Home 回到工作台，Ctrl + K 搜索 |
 | 书库 | Ctrl + O 导入，Ctrl + K 搜索，Ctrl + J 进入写作台 |
 | 阅读器 | Ctrl + F 搜索，Alt + T 翻译，Alt + H 高亮，F11 专注，方向键翻页。悬停页码条查看原页，松开鼠标跳页 |
 | 写作台 | Ctrl + Enter 预览建议请求，Ctrl + S 保存，Ctrl + Shift + F 专注，双击章节标题可改名 |
@@ -54,6 +65,7 @@ PaperLume is a local-first PDF library and writing desk for Windows. It connects
 - **本地数据**　文献、译文、草稿、摘录、写作历史、关系及索引保存在本机。数据库和备份 ZIP 未加密，可能包含私库摘录和回收站内容。请保存在可信的本地目录。
 - **凭据**　按需读取 `OPENAI_API_KEY`。也可在设置中临时输入，使用 Windows DPAPI 保护密钥，或关联只含密钥的 TXT。关联方式只保护路径，原文件需自行妥善保管。密钥和认证缓存不进入书库备份。
 - **OpenAI**　翻译默认使用 [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) 中等思考。写作默认 Max，可改为低、中、高或极高。应用通过 [Responses API](https://developers.openai.com/api/docs/guides/streaming-responses) 发起请求，设置 `store: false`。翻译发送选定文字和术语。写作发送预览中的简报、选段和当次确认的材料。网络调用会产生延迟，也可能计费。
+- **Codex**　启用本机 MCP 后，连接的客户端可以按项目读取论文、批注、共享素材及已关联稿件。这些资料可能进入模型上下文。独立手稿和标为仅本机的资料不会通过接口返回。
 - **私有仓库**　可通过 Git for Windows 的已登录账户只读查看 GitHub 提交，或选择本地 Git 仓库的 HEAD。按行摘录，不执行仓库脚本。勾选摘录后，所选文字才会出现在发送预览里。[写作与证据说明](docs/writing.md)
 - **论文检索**　书库和精选例句可以离线使用。主会检索按用户选择读取 ACL Anthology、PMLR 与 NeurIPS 公开论文集，关键词在本地匹配。外部原文链接使用系统浏览器打开。
 - **Zotero**　仅访问本机回环地址。启用本机接口后，本机其他程序也能读取 Zotero。只读核对不申请写入权限。实际写入需要预览、确认和 Zotero 自身的授权，后续同步遵从 Zotero 设置。[交换格式与授权说明](docs/exchange.md)
@@ -70,7 +82,8 @@ PaperLume is a local-first PDF library and writing desk for Windows. It connects
 .\tools\build.ps1 -Mode Debug -Restore
 dotnet run --project tests/StorageTests -c Release
 dotnet run --project tests/TranslationTests -c Release
-.\web\node_modules\.bin\vitest.cmd run tests/exchange.test.ts tests/lookup.test.ts tests/writing.test.ts --exclude "work/**"
+dotnet run --project tests/TypesetTests -c Release
+.\web\node_modules\.bin\vitest.cmd run tests/exchange.test.ts tests/lookup.test.ts tests/writing.test.ts tests/typeset.test.ts --exclude "work/**"
 node tests/exchange-worker.mjs
 node tests/pdf/smoke.mjs
 node tests/mind/smoke.mjs
@@ -82,6 +95,8 @@ node interaction-test.mjs
 node restart-test.mjs
 node workflow-test.mjs
 node showcase.mjs
+node workspace-test.mjs
+node workspace-gallery.mjs
 Pop-Location
 ```
 

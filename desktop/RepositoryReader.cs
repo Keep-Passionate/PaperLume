@@ -18,7 +18,8 @@ internal sealed class RepositoryReader(string dataRoot)
     internal sealed record Preview(string Path, string Commit, string Text, bool Truncated, int Redacted);
     record Source(string Folder, string Url, string Commit, Dictionary<string,string> Files);
     readonly SemaphoreSlim gate = new(1,1);
-    Source? source;
+    // Keep the project and manuscript panels usable at the same time.
+    readonly List<Source> sources=new(4);
     string Root => Path.Combine(dataRoot, "private");
     string Preference => Path.Combine(Root, "writing-source.json");
     const int MaxFiles = 30000;
@@ -66,7 +67,7 @@ internal sealed class RepositoryReader(string dataRoot)
         var last=Last();
         return new {repo=last?.Repo??"",branch=last?.Branch??"",local=last?.Folder?.Length>0};
     }
-    internal async Task<Tree> Connect(string repo,string branch,string? local,CancellationToken ct)
+    internal async Task<Tree> Connect(string repo,string branch,string? local,CancellationToken ct,string cachedCommit="",bool saveChoice=true)
     {
         await gate.WaitAsync(ct);
         try {
@@ -93,14 +94,22 @@ internal sealed class RepositoryReader(string dataRoot)
                 if((File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)throw new InvalidOperationException("请选择普通磁盘目录。");
                 if(!File.Exists(Path.Combine(folder,"HEAD")))
                     await Git(folder,"",ct,4096,false,"init","--bare","--quiet","--template=");
-                rev="refs/paperlume/snapshot";
-                var target=branch.Length==0?"HEAD":"refs/heads/"+branch;
-                await Git(folder,url,ct,8192,false,"fetch","--depth=1","--quiet","--filter=blob:none","--no-tags",
-                    "--no-recurse-submodules","--no-write-fetch-head","--no-auto-maintenance","origin","+"+target+":"+rev);
+                if(cachedCommit!="") {
+                    if(!Hash.IsMatch(cachedCommit))throw new ArgumentException("请检查提交编号。");
+                    rev=cachedCommit;
+                }else{
+                    rev="refs/paperlume/snapshot";
+                    var target=branch.Length==0?"HEAD":"refs/heads/"+branch;
+                    await Git(folder,url,ct,8192,false,"fetch","--depth=1","--quiet","--filter=blob:none","--no-tags",
+                        "--no-recurse-submodules","--no-write-fetch-head","--no-auto-maintenance","origin","+"+target+":"+rev);
+                }
             }
-            var commit=(await Git(folder,url,ct,512,false,"rev-parse","--verify",rev+"^{commit}")).Trim();
+            // A saved tree must open offline. Fetch a missing blob only when
+            // the user requests a particular file in the preview dialog.
+            var treeUrl=cachedCommit.Length==0?url:"";
+            var commit=(await Git(folder,treeUrl,ct,512,false,"rev-parse","--verify",rev+"^{commit}")).Trim();
             if(!Hash.IsMatch(commit)) throw new InvalidOperationException("未能定位该提交。");
-            var tree=await Git(folder,url,ct,32*1024*1024,false,"ls-tree","-r","-z","--full-tree",commit);
+            var tree=await Git(folder,treeUrl,ct,32*1024*1024,false,"ls-tree","-r","-z","--full-tree",commit);
             Dictionary<string,string> files=new(StringComparer.Ordinal);
             bool truncated=false;
             foreach(var entry in tree.Split('\0',StringSplitOptions.RemoveEmptyEntries)) {
@@ -115,8 +124,10 @@ internal sealed class RepositoryReader(string dataRoot)
             }
             ct.ThrowIfCancellationRequested();
             var preference=JsonSerializer.Serialize(new Choice(repo,isLocal?"":branch,isLocal?folder:""));
-            File.WriteAllText(Preference,preference,Utf8);
-            source=new Source(folder,url,commit,files);
+            if(saveChoice)File.WriteAllText(Preference,preference,Utf8);
+            sources.RemoveAll(x=>x.Commit==commit);
+            sources.Insert(0,new Source(folder,url,commit,files));
+            if(sources.Count>4)sources.RemoveAt(4);
             var paths=files.Keys.OrderBy(PathRank).ThenBy(x=>x,StringComparer.OrdinalIgnoreCase).ToArray();
             return new Tree(repo,branch,commit,paths,isLocal,truncated);
         } finally {gate.Release();}
@@ -133,7 +144,7 @@ internal sealed class RepositoryReader(string dataRoot)
     {
         await gate.WaitAsync(ct);
         try {
-            var s=source;
+            var s=sources.Find(t=>t.Commit==commit);
             if(s==null || s.Commit!=commit || !s.Files.TryGetValue(path,out var sha))
                 throw new InvalidOperationException("文件清单已变化，请重新选择文件。");
             var raw=await Git(s.Folder,s.Url,ct,MaxBytes,false,"cat-file","blob",sha);

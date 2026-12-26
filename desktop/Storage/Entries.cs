@@ -42,6 +42,7 @@ public sealed partial class LibraryStore
 
     private static object Library(Session sql) => new
     {
+        projects = Projects(sql),
         papers = sql.List(PapersSql + " ORDER BY p.addedAt DESC", Content),
         collections = sql.List("SELECT id,name,color FROM collections ORDER BY rowid",
             r => new Group(r.GetString(0), r.GetString(1), r.GetString(2))),

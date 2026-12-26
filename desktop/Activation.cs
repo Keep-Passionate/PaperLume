@@ -23,11 +23,11 @@ internal sealed partial class ReaderWindow
         if(!loaded||closed)return;
         while(queued.TryDequeue(out var target)){
             var id=target.Value;
-            if(target.Kind is "pdf" or "bib"){
+            if(target.Kind is "pdf" or "bib" or "tex"){
                 id=Guid.NewGuid().ToString("N");
                 openingFiles.Add(id,target.Value);
             }
-            Send(new {evt="activation",kind=target.Kind,idValue=id,page=target.Page});
+            Send(new {evt="activation",kind=target.Kind,idValue=id,page=target.Page,section=target.Section,tex=target.Tex});
         }
     }
 }

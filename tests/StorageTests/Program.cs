@@ -13,6 +13,7 @@ try
     var extra=CollisionChecks.Run(Path.Combine(root,"conflicts"));
     Console.WriteLine($"Collision and purge checks passed: {extra}");
     Console.WriteLine("Exchange and proceedings checks passed: "+await ExchangeChecks.Run(Path.Combine(root,"bridge")));
+    Console.WriteLine("Workspace checks passed: "+WorkspaceChecks.Run(Path.Combine(root,"workspace")));
     if (args.Contains("--bench")) Bench.Run(Path.Combine(root, "bench"));
     Console.WriteLine("PASS");
 }

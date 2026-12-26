@@ -14,8 +14,14 @@ function screen<P extends object>(factory:()=>Promise<{default:ComponentType<P>}
  }
  return {View,prepare:()=>{void load().catch(()=>{})}}
 }
+export const panelScreen=screen(()=>import('./lab/Panels'))
 export const readerScreen=screen(()=>import('./Reader'))
 export const deskScreen=screen(()=>import('./writing/WritingDesk'))
+export const texScreen=screen(()=>import('./tex/TexPane'))
+export function prepareTex(){
+ texScreen.prepare()
+ void import('./tex/parser').then(m=>m.preheat()).catch(()=>{})
+}
 export const graphScreen=screen(()=>import('./Relations'))
 
 let engine:typeof import('./pdf/session')|undefined

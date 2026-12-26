@@ -1,4 +1,7 @@
 import type {Material} from './writing/document'
+import {useDesk} from './lab/types'
+import ResearchHome from './lab/Home'
+import {House,Layers2} from 'lucide-react'
 import {PaperPreview} from './PaperPreview'
 import {latestLookup} from './latestLookup'
 import {Cover,LibraryStatus,Spotlight} from './Shelf'
@@ -33,6 +36,8 @@ type Hit={id:string;page:number;snippet:string}
 const sections=[['all','全部论文',LibraryBig],['recent','最近阅读',Clock3],['star','星标论文',Star],['notes','我的批注',Highlighter],['trash','回收站',Trash2]] as const
 const pct=(p:Paper)=>p.status==='read'?100:p.status==='unread'?0:p.pages?Math.min(100,Math.round(100*p.page/p.pages)):0
 export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,choose,open,patch,show,runImport,refresh,hidden,prefs,setPref,revision}:Props){
+ const lab=useDesk()
+ const home=section==='home'
  const {papers,collections}=library
  const {catalog,graph}=useContext(Reading)
  const [compareIds,compare]=useState<string[]>([])
@@ -80,7 +85,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
  const refreshSearch=useRef<(()=>void)|null>(null)
  useEvent('indexed',()=>refreshSearch.current?.())
  useEffect(()=>{
-   if(!q||trash||noteMode){match(undefined);return}
+   if(home||!q||trash||noteMode){match(undefined);return}
    let timer=0,running=false,again=false,cancel:()=>void
    function done(){
      running=false
@@ -100,7 +105,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
    submit()
    return ()=>{cancel();refreshSearch.current=null;window.clearTimeout(timer)}
  },[q,trash,noteMode,papers.length,revision,lookup])
- useEffect(()=>{if(!hidden)void call<Note[]>('notes').then(loadNotes)},[hidden,revision,papers.length])
+ useEffect(()=>{if(!home&&!hidden&&!writing&&!relations)void call<Note[]>('notes').then(loadNotes)},[hidden,home,writing,relations,revision,papers.length])
  const body=useMemo(()=>new Map<string,Hit>(!trash&&!noteMode&&hits?.term===q?hits.items.map(h=>[h.id,h]):[]),[q,hits,trash,noteMode])
  const rows=useMemo(()=>{
   const list=(section==='recent'?recent:trash?papers.filter(p=>p.deletedAt):alive).filter(p=>
@@ -122,7 +127,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
  function toggle(id:string){mark(prev=>{const next=new Set(prev);if(next.has(id))next.delete(id);else next.add(id);return next})}
  const keyboard=useStable((e:KeyboardEvent)=>{
    if(e.isComposing)return
-   if(hidden||relations||writing||document.querySelector('dialog[open]'))return
+   if(hidden||home||relations||writing||document.querySelector('dialog[open]'))return
    if(e.ctrlKey&&['k','f'].includes(e.key.toLowerCase())){e.preventDefault();input.current?.focus();input.current?.select()}
    if(e.key==='Escape'){search('');mark(new Set());input.current?.blur()}
    if(e.ctrlKey&&e.key==='a'&&document.activeElement!==input.current&&!noteMode){e.preventDefault();mark(new Set(rows.map(p=>p.id)))}
@@ -155,6 +160,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
   return <Menu label="更多操作" trigger={<Ellipsis/>}>{()=>trash?<><button onClick={()=>destiny('restore',[p])}><ArchiveRestore/>恢复</button><button className="danger" onClick={()=>destiny('purge',[p])}><Trash2/>永久删除</button></>:<>
    <button onClick={()=>{compare([]);graph(p)}}><Network/>文献关系</button>
    <button onClick={()=>show({kind:'edit',paper:p})}><PenLine/>文献信息与分类</button>
+   <button onClick={()=>lab.show({view:'membership',papers:[p]})}><Layers2/>所属科研项目</button>
    {!p.hasPdf&&<button onClick={()=>runImport('importPdf',{attachTo:p.id})}><FilePlus2/>添加 PDF</button>}
    <button onClick={()=>patch(p.id,{status:p.status==='read'?'unread':'read'})}><BookCheck/>{p.status==='read'?'标为未读':'标为已读'}</button>
    <button onClick={()=>show({kind:'zotero',papers:[p]})}><Layers3/>在 Zotero 中定位或收录</button>
@@ -164,12 +170,13 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
   </>}</Menu>
  }
  const compact=writing?!showRail:collapsed
- return <div className={'shell '+(compact?'compact ':'')+(writing?'writingMode':'')}>
+ return <div className={'shell '+(compact?'compact ':'')+(writing?'writingMode':home?'homeMode':'')}>
    <aside className="sidebar">
     <div className="brand drag"><svg viewBox="0 0 40 40" aria-hidden="true" fill="none">
      <g stroke="currentColor" strokeWidth="2.1" strokeLinejoin="round"><path d="M2 12 13 15 20 21 27 15 38 12 V31 L27 32 20 36 13 32 2 31Z"/><path d="M20 21V36 M6 18 14 20 20 25 26 20 34 18 M6 23 14 25 20 30 26 25 34 23"/></g>
      <path d="M20 0Q21 8 29 9Q21 10 20 18Q19 10 11 9Q19 8 20 0Z" fill="currentColor"/></svg><b>研光<span>PaperLume</span></b></div>
     <div className="sideScroll">
+     <button title="科研工作台 · Alt Home" className="nav homeNav" onClick={()=>choose('home')}><House/><span>科研工作台</span><kbd>Alt H</kbd></button>
      <h4>文献库</h4>
      {sections.map(([s,name,I])=><button key={s} title={name} className={'nav '+(section===s?'active':'')} onClick={()=>choose(s)}><I/><span>{name}</span><small>{counts[s]}</small></button>)}
      <button title="文献关系" onPointerEnter={graphScreen.prepare} onFocus={graphScreen.prepare} className={'nav '+(relations?'active':'')} onClick={()=>{compare([]);choose('relations')}}><Network/><span>文献关系</span></button>
@@ -194,7 +201,8 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
     {(visited||writing)&&<div className="writingMount" style={{display:writing?'contents':'none'}}><Suspense fallback={<div className="boot"><Loader2 className="spin"/>正在打开稿件</div>}>
      <WritingDesk clip={clip} tookClip={tookClip} info={info} papers={alive} open={open} hidden={!writing||hidden} rail={showRail} toggleRail={()=>revealRail(!showRail)} settings={()=>show({kind:'settings'})}/>
     </Suspense></div>}
-    {!writing&&<header className="topbar drag">
+    {home&&<ResearchHome light={prefs.theme==='light'} info={info} hidden={hidden} inspect={peek} graph={p=>{compare([]);graph(p)}} importPdf={()=>runImport('importPdf')}/>}
+    {!writing&&!home&&<header className="topbar drag">
      <Button label={collapsed?'展开侧栏':'收起侧栏'} onClick={()=>collapse(!collapsed)}><PanelLeft/></Button>
       {relations?<span className="muted">研究地图</span>:<div className="search no-drag"><Search/><input aria-label="搜索" ref={input} value={query}
         onCompositionStart={()=>holdQuery(query)} onCompositionEnd={e=>{search(e.currentTarget.value);holdQuery(undefined)}} onBlur={()=>holdQuery(undefined)}
@@ -206,7 +214,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
         </div>}
      <WindowControls initial={info.maximized}/>
     </header>}
-     {writing?null:relations?<Suspense fallback={<div className="boot"><Loader2 className="spin"/></div>}><Relations papers={alive} focus={graphId} set={showGraph} open={open} startIds={compareIds}/></Suspense>:<main className="shelf" ref={main} onScroll={e=>{const el=e.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<400)more(n=>n+80)}}>
+     {writing||home?null:relations?<Suspense fallback={<div className="boot"><Loader2 className="spin"/></div>}><Relations papers={alive} focus={graphId} set={showGraph} open={open} startIds={compareIds}/></Suspense>:<main className="shelf" ref={main} onScroll={e=>{const el=e.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<400)more(n=>n+80)}}>
      <div className="inner" key={section}>
        {hasBanner&&<Spotlight key={latest?.id||'fresh'} library={alive} last={latest} open={open} peek={peek} sample={()=>runImport('sample')}/>}
       <div className={'libraryTools '+(noteMode?'solo':'')+(batch.length?' selectMode':'')}>
@@ -220,6 +228,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
        {batch.length?<><button onClick={()=>mark(new Set())}><X/>已选 {batch.length} 篇</button><button onClick={()=>mark(new Set(rows.map(p=>p.id)))}>全选</button><div className="space"/>
         {trash?<><button onClick={()=>destiny('restore',batch)}><ArchiveRestore/>恢复</button><button className="danger" onClick={()=>destiny('purge',batch)}>永久删除</button></>:<>
          {batch.length>=2&&batch.length<=4&&<button onClick={()=>{compare(batch.map(p=>p.id));graph(batch[0])}}><Network/>横向对照</button>}
+         <button onClick={()=>lab.show({view:'membership',papers:batch})}><Layers2/>项目</button>
          <button onClick={()=>show({kind:'batch',papers:batch,done:()=>mark(new Set())})}><FolderPlus/>加入分类</button>
          <button onClick={()=>show({kind:'zotero',papers:batch})}><Layers3/>Zotero</button>
           <button onClick={()=>exportDialog(batch)}><Download/>导出</button><button onClick={()=>destiny('trash',batch)}><Trash2/>移至回收站</button>

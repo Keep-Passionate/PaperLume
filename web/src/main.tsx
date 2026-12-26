@@ -6,6 +6,9 @@ import type {Collection,ImportEntry,ImportResult,Library,Paper} from './types'
 import {call,defaults,explain,notify,start,useEvent,useStable,type Info,type Patch} from './bridge'
 import {parseInWorker} from './exchange/client'
 import {Bookcase} from './Bookcase'
+import {Desk,lab} from './lab/types'
+import {useWorkspace} from './lab/useWorkspace'
+import {panelScreen} from './screens'
 import {readerScreen,prepareReader,beginReading,deskScreen,graphScreen} from './screens'
 import type {Material} from './writing/document'
 import {prepareRecentDraft} from './writing/recent'
@@ -16,11 +19,17 @@ import {Reading,readData,type Catalog} from './catalog'
 import './app.css'
 import './themes.css'
 import './shelf.css'
+function enableKeyboardFocus(event:KeyboardEvent){
+ if(event.key!=='Tab')return
+ document.documentElement.dataset.tabbed='true'
+ window.removeEventListener('keydown',enableKeyboardFocus,true)
+}
+window.addEventListener('keydown',enableKeyboardFocus,true)
 const Shelves=memo(Bookcase,(a,b)=>a.hidden&&b.hidden&&a.section===b.section)
-const Reader=readerScreen.View
+const Reader=readerScreen.View,LabPanels=panelScreen.View
 
 export type ImportOp='sample'|'externalPdf'|'externalBib'|'importPdf'|'importFolder'|'openBib'|'drop'|'addBatch'
-interface Activation {kind:'library'|'writing'|'graph'|'paper'|'collection'|'pdf'|'bib'|'zotero';idValue:string;page:number}
+interface Activation {kind:'project'|'home'|'record'|'draft'|'library'|'writing'|'graph'|'paper'|'collection'|'pdf'|'bib'|'zotero'|'tex';idValue:string;page:number;section?:string;tex?:boolean}
 export interface OpenPaper {id:string;page?:number;query?:string;note?:string}
 type ImportReport={results:ImportResult[];errors:string[];stopped:boolean}
 
@@ -81,7 +90,7 @@ function App(){
     return ()=>{cancelIdleCallback(ticket);cancelIdleCallback(views)}
  },[info.root])
  const recheck=useStable(async()=>{const data=await call<Info>('info');setInfo(data);return data})
- useEffect(()=>{Promise.all([reload(),call<Info>('info'),readData<Catalog>('graph.catalog',{})]).then(([,s,c])=>{updateCatalog(c);setInfo(s)}).catch(e=>{setFatal(explain(e));void call('ready')})},[])
+ useEffect(()=>{Promise.all([reload(),call<Info>('info'),readData<Catalog>('graph.catalog',{})]).then(([data,s,c])=>{if(data.projects?.length)choose('home');updateCatalog(c);setInfo(s)}).catch(e=>{setFatal(explain(e));void call('ready')})},[])
  useLayoutEffect(()=>{document.documentElement.dataset.theme=prefs.theme;document.documentElement.dataset.density=prefs.density;document.documentElement.dataset.motion=prefs.motion},[prefs.theme,prefs.density,prefs.motion])
  useEvent('closing',async()=>{
     try {
@@ -111,6 +120,16 @@ function App(){
     enter({id:p.id,page,query,note})
     void patch(p.id,{openedAt:new Date().toISOString(),status:p.status==='unread'?'reading':p.status})
  })
+ const sync=useStable(async()=>{
+   const [,index]=await Promise.all([reload(),readData<Catalog>('graph.catalog',{})])
+   updateCatalog(index)
+   setRevision(n=>n+1)
+ })
+ const switchScene=useStable((target:string)=>{
+    if(reader)void import('./useNoteDrafts').then(m=>m.flushDrafts())
+    enter(null);choose(target)
+ })
+ const desk=useWorkspace({library:lib,open:(p,page)=>{if(reader)jump(v=>v+1);open(p,page)},reload,choose:switchScene,carry,setPref,onSync:sync,settings:()=>setOverlay({kind:'settings'})})
  const runImport=useStable(async(op:ImportOp,extra:Record<string,unknown>={},files?:File[])=>{
     if(task.current)return
     const job=start<any>(op,{collection:op.startsWith('external')?undefined:collection?.name,...extra},files)
@@ -146,8 +165,22 @@ function App(){
    const {kind,idValue:id,page}=item
    if(reader)await import('./useNoteDrafts').then(m=>m.flushDrafts())
    await saveBeforeClose()
+   if(kind==='tex'){
+     const source=await call<{title:string;text:string}>('externalTex',{ticket:id})
+     desk.show({view:'importTex',source});return
+   }
    if(kind==='pdf'||kind==='bib'){
      await runImport(kind==='pdf'?'externalPdf':'externalBib',{ticket:id})
+     return
+   }
+   if(kind==='home'||kind==='project'||kind==='record'||kind==='draft'){
+     const project=kind==='home'?'':kind==='project'?id:await lab<string>('locate',{id,type:kind})
+     if(project&&!lib.projects?.some(p=>p.id===project)){notify('本机没有该科研项目。');return}
+     if(project)await desk.activate(project)
+     enter(null)
+     if(kind==='draft'){desk.write(id,item.section||undefined,item.tex);return}
+     choose('home')
+     if(kind==='record')desk.show({view:'record',id})
      return
    }
    if(kind==='paper'){
@@ -160,7 +193,7 @@ function App(){
    enter(null);choose(kind==='collection'?id:kind==='graph'?'relations':kind==='writing'?'writing':'all')
  })
  useEffect(()=>{
-   if(!requests.length||!info.root||handling||busy||overlay)return
+   if(!requests.length||!info.root||handling||busy||overlay||desk.panel)return
    let live=true
    const observer=new MutationObserver(check)
    function check(){
@@ -172,10 +205,12 @@ function App(){
    observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']})
    check()
    return ()=>{live=false;observer.disconnect()}
- },[requests,info.root,handling,busy,overlay,handle])
+ },[requests,info.root,handling,busy,overlay,handle,desk.panel])
  const key=useStable((e:KeyboardEvent)=>{
    if(document.querySelector('dialog[open]'))return
-   if(overlay)return
+   if(overlay||desk.panel)return
+   if(e.ctrlKey&&e.key.toLowerCase()==='k'&&section==='home'&&!reader){e.preventDefault();desk.show({view:'search'})}
+   if(e.altKey&&(e.key==='Home'||e.key.toLowerCase()==='h')&&!reader){e.preventDefault();choose('home')}
    if(e.ctrlKey&&e.key.toLowerCase()==='j'&&!reader){e.preventDefault();choose('writing')}
    if(e.ctrlKey&&e.key.toLowerCase()==='o'&&!reader){e.preventDefault();void runImport('importPdf')}
    if(e.ctrlKey&&e.key===','){e.preventDefault();setOverlay({kind:'settings'})}
@@ -183,22 +218,28 @@ function App(){
  useEffect(()=>{window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[key])
  if(fatal)return <div className="boot">{fatal}<Button label="关闭" onClick={()=>call('window',{action:'close'})}><X/></Button></div>
  if(!info.root)return <div className="boot"><img src="/mark.svg" alt=""/>PaperLume</div>
- return <ScreenGuard reset={()=>{enter(null);setOverlay(null);choose('all');setDrag(false);setRevision(x=>x+1)}}><AppearanceProvider mode={mode} change={setPref}><Reading.Provider value={reading}><div className="app" onDragOver={e=>{e.preventDefault();if(!paper&&!overlay&&e.dataTransfer.types.includes('Files'))setDrag(true)}} onDragLeave={e=>{if(!e.relatedTarget)setDrag(false)}} onDrop={e=>{
+ return <ScreenGuard reset={()=>{enter(null);setOverlay(null);choose('all');setDrag(false);setRevision(x=>x+1)}}><AppearanceProvider mode={mode} change={setPref}><Reading.Provider value={reading}><Desk.Provider value={desk}><div className="app" onDragOver={e=>{e.preventDefault();if(!paper&&!overlay&&e.dataTransfer.types.includes('Files'))setDrag(true)}} onDragLeave={e=>{if(!e.relatedTarget)setDrag(false)}} onDrop={e=>{
    e.preventDefault();setDrag(false)
    const files=Array.from(e.dataTransfer.files)
-   if(files.length&&!reader&&!overlay)void runImport('drop',{},files)
+   if(overlay||desk.panel||!files.length)return
+   if(files.some(f=>/\.tex$/i.test(f.name))){
+      if(files.length!==1){notify('请单独拖入一个 .tex 文件。');return}
+      void start<{title:string;text:string}>('dropTex',{},files).promise.then(source=>desk.show({view:'importTex',source})).catch(e=>notify(explain(e)))
+   }else if(!reader)void runImport('drop',{},files)
  }}>
    <div style={{display:paper?'none':'contents'}}><Shelves clip={clip} tookClip={()=>carry(undefined)} graphId={graphId} showGraph={showGraph} library={lib} info={info} section={section} choose={choose} open={open} patch={patch} show={setOverlay}
      runImport={runImport} refresh={reload} hidden={!!paper||!!overlay} prefs={prefs} setPref={setPref} revision={revision}/></div>
    {paper&&reader&&<Suspense fallback={<div className="boot"><Loader2 className="spin"/>正在打开论文</div>}>
-     <Reader origin={section==='writing'?'写作台':section==='relations'?'文献关系':undefined} key={paper.id+'-'+routeVersion} paper={paper} extract={item=>{carry(item);choose('writing');enter(null);setRevision(n=>n+1)}} route={reader} info={info} prefs={prefs} patch={patch} show={setOverlay} setPref={setPref}
+     <Reader origin={section==='home'?'科研工作台':section==='writing'?'写作台':section==='relations'?'文献关系':undefined} key={paper.id+'-'+routeVersion} paper={paper} extract={item=>{carry(item);choose('writing');enter(null);setRevision(n=>n+1)}} route={reader} info={info} prefs={prefs} patch={patch} show={setOverlay} setPref={setPref}
        back={()=>{enter(null);setRevision(v=>v+1)}}/>
    </Suspense>}
+   {desk.panel&&<Suspense fallback={<div className="toast"><Loader2 className="spin"/>正在打开</div>}>
+      <LabPanels panel={desk.panel} papers={lib.papers} info={info}/></Suspense>}
    {overlay&&<Dialogs key={overlay.kind} data={overlay} info={info} prefs={prefs} setPref={setPref} collections={lib.collections} patch={patch}
      close={()=>setOverlay(null)} choose={choose} refresh={reload} recheck={recheck} runImport={runImport}/>}
-   {drag&&<div className="drop"><FileUp size={42}/>松开鼠标，导入 PDF</div>}
+   {drag&&<div className="drop"><FileUp size={42}/>松开鼠标，导入论文或 LaTeX 手稿</div>}
    {busy&&<div className="toast progress"><Loader2 className="spin"/>{busy}<button onClick={()=>call('cancel',{job:task.current})}>停止</button></div>}
    {message&&<div className="toast" role="status"><CheckCircle2/>{message}<Button label="知道了" onClick={()=>show('')}><X/></Button></div>}
- </div></Reading.Provider></AppearanceProvider></ScreenGuard>
+ </div></Desk.Provider></Reading.Provider></AppearanceProvider></ScreenGuard>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

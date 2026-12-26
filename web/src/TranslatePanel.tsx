@@ -1,3 +1,5 @@
+import {useDesk} from './lab/types'
+import {BookMarked} from 'lucide-react'
 import type {Guide} from './catalog'
 import {useEffect,useRef,useState} from 'react'
 import {History,Layers3,ArrowRight,BookOpen,CheckCheck,ChevronDown,Copy,FileText,Languages,Loader2,NotebookPen,Play,Settings2,Square,TextCursorInput} from 'lucide-react'
@@ -31,6 +33,7 @@ function Elapsed({from}:{from:number}){
 }
 
 export function TranslatePanel({paperId,guide,prefs,page,pages,available,selection,request,getText,settings,setPref,save,goTo}:Props){
+ const desk=useDesk()
  const [result,update]=useState<Result|null>(null),[busy,run]=useState(false)
  const [manual,write]=useState(false),[text,setText]=useState(''),[history,setHistory]=useState<HistoryItem[]>([])
  const [range,plan]=useState(false),[from,first]=useState(1),[to,last]=useState(1)
@@ -157,6 +160,7 @@ export function TranslatePanel({paperId,guide,prefs,page,pages,available,selecti
      <button onClick={()=>goTo(result.source.page)}>第 {result.source.page} 页</button><div className="space"/><Button label="复制原文" onClick={()=>copy(result.source.text)}><Copy/></Button></div>
     {open&&<div className="original">{result.source.text}</div>}
     <div className="partTitle"><b>{result.target}</b>{result.cached&&<span className="cache"><CheckCheck/>本地缓存</span>}<div className="space"/>
+     {desk.active&&<Button label="将双语选段存为项目证据" disabled={!result.done||result.source.text.length>24000} onClick={()=>desk.show({view:'capture',seed:{kind:'evidence',title:(guide?.code||'双语摘录')+' · 第 '+result.source.page+' 页',body:result.out,quote:result.source.text,paper:paperId,page:result.source.page}})}><BookMarked/></Button>}
      <Button label="存为笔记" disabled={!result.done} onClick={()=>save(result.source,result.out)}><NotebookPen/></Button>
      <Button label="复制译文" disabled={!result.out} onClick={()=>copy(result.out)}><Copy/></Button></div>
     {busy&&!result.out&&<div className="connecting"><i className="pulseBeam"/>{state==='local'?'正在查找缓存':state==='thinking'?'已连接，等待首段译文':'正在请求译文'}<Elapsed from={since.current}/></div>}

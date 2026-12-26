@@ -10,5 +10,5 @@ export interface Paper extends Entry {
 export interface Rect { x:number; y:number; w:number; h:number } // page fractions 0-1
 export interface Note { id:string; paperId:string; page:number; text:string; comment:string; color:string; rects:Rect[]; createdAt:string }
 export interface Collection { id:string; name:string; color:string }
-export interface Library { papers:Paper[]; collections:Collection[]; settings:Record<string,string> }
+export interface Library { projects?:import('./lab/types').Project[]; papers:Paper[]; collections:Collection[]; settings:Record<string,string> }
 export interface ImportResult { id:string; title:string; duplicate:boolean; warning?:string }

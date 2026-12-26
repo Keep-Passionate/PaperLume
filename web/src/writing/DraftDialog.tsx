@@ -1,21 +1,21 @@
-import {useEffect,useState} from 'react'
+import {useEffect,useMemo,useState} from 'react'
 import {Archive,ArchiveRestore,Check,ChevronRight,Copy,Download,FilePlus2,FileText,History,Loader2,Plus,ShieldCheck,Undo2} from 'lucide-react'
 import {call,copy,explain,notify} from '../bridge'
 import {Button,Modal} from '../ui'
-import {dateLabel,gist,hydrate,markdown,urlOf,wordCount,type Draft,type DraftInfo,type Snapshot} from './document'
+import {dateLabel,gist,hydrate,wordCount,type Draft,type DraftInfo,type Snapshot} from './document'
 import type {Editor} from './useManuscript'
 
-type Props={panel:'drafts'|'versions'|'export';d:Draft;busy:boolean;editor:Editor;close:()=>void}
+import {manuscript,manuscriptMarkdown,typeset,references} from '../tex/article'
+import type {Paper} from '../types'
+import type {Catalog} from '../catalog'
+type Props={papers:Paper[];catalog:Catalog;panel:'drafts'|'versions'|'export';d:Draft;busy:boolean;editor:Editor;close:()=>void}
 const labels={drafts:'我的稿件',versions:'版本记录',export:'导出论文'}
-export function exportContent(d:Draft){
- return {title:d.title.trim()||'未命名稿件',sections:d.sections.filter(s=>s.text.trim()).map(s=>({name:s.name,text:s.text})),
-  references:d.citations.map(a=>({title:a.title,authors:a.authors,url:urlOf(a),venue:a.venue}))}
-}
-export function DraftDialog({d,editor,busy,panel,close}:Props){
+export function DraftDialog({d,papers,catalog,editor,busy,panel,close}:Props){
  const [list,refresh]=useState<DraftInfo[]>(),[versions,load]=useState<Snapshot[]>(),[error,fail]=useState('')
  const [old,show]=useState<Draft>(),[archived,archive]=useState(false),[working,wait]=useState(false)
- const [format,pick]=useState<'docx'|'md'|'tex'>('docx')
- const record=exportContent(d)
+ const [format,pick]=useState<'docx'|'md'|'tex'|'zip'|'bib'>('docx')
+ const refs=useMemo(()=>references(d,papers,catalog),[d,papers,catalog])
+ const record=useMemo(()=>panel==='export'?manuscript(d,refs):{sections:[],references:[],title:'',byline:''},[panel,d,refs])
  async function update(){
    try{
      await editor.flush()
@@ -60,7 +60,12 @@ export function DraftDialog({d,editor,busy,panel,close}:Props){
    wait(true);fail('')
    try{
     await editor.flush()
-    if(await call('exportManuscript',{format,record})){notify('已导出本地论文');close()}
+    let saved
+    if(format==='tex'||format==='zip'||format==='bib'){
+      const source=typeset(d,papers,catalog)
+      saved=await call('texSave',{format,body:source.body,bib:source.bib})
+    }else saved=await call('exportManuscript',{format,record})
+    if(saved){notify('已导出本地论文');close()}
    }catch(e){fail(explain(e))}finally{wait(false)}
  }
  const files=list?.filter(x=>x.archived===archived)
@@ -94,16 +99,17 @@ export function DraftDialog({d,editor,busy,panel,close}:Props){
      </>}
    </>}
    {panel==='export'&&<>
-     <div className="wsChips exportChoices">{(['docx','md','tex'] as const).map(f=>
-     <button key={f} className={format===f?'active':''} onClick={()=>pick(f)}>{({docx:'Word',md:'Markdown',tex:'LaTeX'})[f]}</button>)}</div>
+     <div className="wsChips exportChoices">{(['docx','md','tex','bib','zip'] as const).map(f=>
+     <button key={f} className={format===f?'active':''} onClick={()=>pick(f)}>{({docx:'Word',md:'Markdown',tex:'LaTeX',bib:'BibTeX',zip:'源码包'})[f]}</button>)}</div>
      <div className="wsPreview"><strong className="wsPath">{record.title}</strong>
        {record.sections.map((s,i)=><div key={i}><b>{s.name}</b><p>{gist(s.text,140)}</p></div>)}
        {!record.sections.length&&<p>稿件还没有正文。先到正文章节写下一段，或采纳一条写法。</p>}
      </div>
-     <p className="wsFine">包含 {record.sections.length} 节正文与 {record.references.length} 条引用。{format==='tex'?'使用 XeLaTeX 编译，按普通文本转义。':''}</p>
+     <p className="wsFine">包含 {record.sections.length} 节正文与 {record.references.length} 条引用。{format==='tex'||format==='zip'?'保留公式，按内置 XeLaTeX 模板排版。':format==='bib'?'仅包含已匹配的参考文献。':'公式保留为可编辑的 LaTeX 文本。'}</p>
+     {!!refs.missing.length&&<div className="wsWarn">以下引用尚未匹配，导出时会保留原键名。{refs.missing.join('、').slice(0,240)}</div>}
      <div className="wsPolicy"><ShieldCheck/>不附带研究简报、未引用的参考、私库摘录和建议历史。请在共享前复核正文与引用。</div>
-     <div className="wsBetween"><button className="secondary" disabled={!record.sections.length} onClick={()=>copy(markdown(d))}><Copy/>复制 Markdown</button>
-       <button className="primary" disabled={working||!record.sections.length} onClick={save}><Download/>另存为 .{format}</button></div>
+     <div className="wsBetween"><button className="secondary" disabled={!record.sections.length} onClick={()=>copy(manuscriptMarkdown(record))}><Copy/>复制 Markdown</button>
+       <button className="primary" disabled={working||!record.sections.length||(format==="bib"&&!record.references.length)} onClick={save}><Download/>另存为 .{format}</button></div>
     </>}
  </div></Modal>
 }

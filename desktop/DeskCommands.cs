@@ -1,0 +1,136 @@
+using System.Buffers.Binary;
+using System.IO.Pipes;
+using System.Text.Json;
+using System.Text.Encodings.Web;
+
+namespace PaperLume;
+
+// An open desktop receives local requests on a user-only pipe. Cold calls
+// work without a running GUI. No TCP endpoint, file watcher or polling.
+internal static class DeskCommands
+{
+    static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) {
+        MaxDepth=36,Encoder=JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+    static string Field(JsonElement a,string key) =>
+        a.TryGetProperty(key,out var p)&&p.ValueKind==JsonValueKind.String?p.GetString()!.Trim():"";
+
+    internal static async Task<object> Repository(LibraryStore db,RepositoryReader reader,
+        JsonElement a,bool cached,CancellationToken ct)
+    {
+        var p=db.WorkspaceProject(Field(a,"project"));
+        string repo=cached?p.Repo:Field(a,"repo"), branch=cached?p.Branch:Field(a,"branch");
+        if(cached&&(p.Head==""||p.Repo==""))throw new InvalidOperationException("此项目还没有连接 GitHub。");
+        string prefix=(cached?p.Prefix:Field(a,"prefix")).TrimEnd('/');
+        if(prefix!="")prefix+="/";
+        var tree=await reader.Connect(repo,branch,null,ct,cached?p.Head:"",saveChoice:false);
+        int n=tree.Paths.Count(path=>path.StartsWith(prefix,StringComparison.Ordinal));
+        if(prefix!="" && n==0)throw new ArgumentException("清单中未找到该目录下的可读文件，原有连接未改变。");
+        if(cached)return new{project=p,tree};
+        return db.RememberProjectRepository(p.Id,tree.Repo,tree.Branch,prefix,tree.Commit,n);
+    }
+
+    internal static int Run(string root,string name)
+    {
+        try{
+            const int max=4*1024*1024;
+            using var input=Console.OpenStandardInput();
+            using var bytes=new MemoryStream();
+            var buffer=new byte[16384];
+            int n;
+            while((n=input.Read(buffer))>0){
+                if(n+bytes.Length>max)throw new ArgumentException("单次同步不能超过 4 MB。");
+                bytes.Write(buffer,0,n);
+            }
+            var args=Parse(bytes.GetBuffer().AsMemory(0,(int)bytes.Length));
+            var op=Field(args,"action");
+            using var db=new LibraryStore(root,maintenance:false);
+            object data=op switch {
+                // Local setup actions. They are deliberately absent from the MCP tool list.
+                "project" or "shelf" => db.Workspace(args,external:false),
+                "connect" => Repository(db,new RepositoryReader(root),args,false,CancellationToken.None).GetAwaiter().GetResult(),
+                _ => db.Workspace(args,external:true)
+            };
+            if(!LibraryStore.IsDeskRead(op)){
+                try{if(EventWaitHandle.TryOpenExisting(name+"-desk",out var changed))using(changed)changed.Set();}
+                catch(UnauthorizedAccessException){}catch(WaitHandleCannotBeOpenedException){}
+            }
+            Output(new{ok=true,data});
+            return 0;
+        }catch(Exception ex){
+            try{Output(Failure(ex));}catch(IOException){}
+            return 2;
+        }
+    }
+    static JsonElement Parse(ReadOnlyMemory<byte> packet)
+    {
+        using var doc=JsonDocument.Parse(packet,new JsonDocumentOptions{MaxDepth=24,AllowDuplicateProperties=false});
+        var args=doc.RootElement;
+        if(args.ValueKind!=JsonValueKind.Object)throw new ArgumentException("请提供请求对象。");
+        return args.Clone();
+    }
+    static object Failure(Exception ex)
+    {
+            string message=ex switch {
+                JsonException => "请检查 JSON 格式、编码和重复字段。",
+                IOException or UnauthorizedAccessException => "无法读取或写入本地资料，请检查文件和目录权限。",
+                ArgumentException or InvalidOperationException or InvalidDataException or TimeoutException =>
+                   ex.Message.Length<=220&&!SensitiveText.Detected(ex.Message)?ex.Message:"请检查同步参数。",
+                _ => "本地工作台没有完成操作，请检查研光版本、资料格式和文件状态。"
+            };
+            return new{ok=false,error=message};
+    }
+    // With the app open, reuse its warmed runtime. The pipe is scoped to
+    // this Windows user. A different random name is used for every launch.
+    internal static async Task Listen(string root,LibraryStore db,Action committed,CancellationToken ct)
+    {
+        var dir=Directory.CreateDirectory(Path.Combine(root,"private")).FullName;
+        var channel="PaperLume-Desk-"+Guid.NewGuid().ToString("N");
+        var locator=Path.Combine(dir,"local-pipe");
+        try{
+            bool ready=false;
+            while(!ct.IsCancellationRequested){
+                try{
+                    using var client=new NamedPipeServerStream(channel,PipeDirection.InOut,1,PipeTransmissionMode.Byte,
+                        PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly);
+                    if(!ready){File.WriteAllText(locator,channel);ready=true;}
+                    await client.WaitForConnectionAsync(ct);
+                    using var limit=CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    limit.CancelAfter(TimeSpan.FromSeconds(5));
+                    byte[] header=new byte[4];
+                    await client.ReadExactlyAsync(header,limit.Token);
+                    int size=BinaryPrimitives.ReadInt32LittleEndian(header);
+                    if(size<2||size>4194304)continue;
+                    var data=new byte[size];
+                    await client.ReadExactlyAsync(data,limit.Token);
+                    limit.CancelAfter(Timeout.Infinite);
+                    object result;
+                    try{
+                        var q=Parse(data);
+                        var op=Field(q,"action");
+                        var response=db.Workspace(q,external:true);
+                        if(!LibraryStore.IsDeskRead(op))committed();
+                        result=new{ok=true,data=response};
+                    }catch(Exception ex){result=Failure(ex);}
+                    byte[] payload=JsonSerializer.SerializeToUtf8Bytes(result,Json);
+                    if(payload.Length>8*1024*1024)
+                        payload=JsonSerializer.SerializeToUtf8Bytes(new{ok=false,error="结果太长，请用更小的 limit 或分段查询。"},Json);
+                    BinaryPrimitives.WriteInt32LittleEndian(header,payload.Length);
+                    limit.CancelAfter(TimeSpan.FromSeconds(10));
+                    await client.WriteAsync(header,limit.Token);
+                    await client.WriteAsync(payload,limit.Token);
+                }catch(Exception ex)when(ex is OperationCanceledException or IOException or UnauthorizedAccessException){
+                    if(ct.IsCancellationRequested || !ready)break;
+                }
+            }
+        }finally{
+            try{if(File.Exists(locator)&&File.ReadAllText(locator)==channel)File.Delete(locator);}catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+    }
+    static void Output(object result)
+    {
+        using var stream=Console.OpenStandardOutput();
+        JsonSerializer.Serialize(stream,result,Json);
+        stream.Flush();
+    }
+}

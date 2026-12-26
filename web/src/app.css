@@ -1,7 +1,7 @@
 :root{
  --bg:#f7f9f8;--surface:#fff;--side:#eff4f2;--text:#1a302e;--muted:#72827f;--sub:#4c6360;--accent:#087968;--hover:#e8f1ed;--soft:#d8eee7;--line:#dfe7e4;--shadow:0 12px 38px #25483f15,0 2px 7px #20382f09;
  --gutter:clamp(25px,3.6vw,66px);--fast:135ms;--rise:cubic-bezier(.18,.76,.27,1);
- font:14px/1.55 "Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",sans-serif;color:var(--text);font-synthesis:weight;-webkit-font-smoothing:antialiased;user-select:none;
+ font:14px/1.55 "Microsoft YaHei UI","Segoe UI",sans-serif;color:var(--text);font-synthesis:weight;-webkit-font-smoothing:antialiased;user-select:none;
 }
 *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 38%,transparent) transparent}
 body,.app,#root{width:100vw;height:100dvh;overflow:hidden;background:var(--bg)}

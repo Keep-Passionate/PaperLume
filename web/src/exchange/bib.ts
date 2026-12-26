@@ -74,7 +74,7 @@ function item(fields: RecordFields, all: Map<string, RecordFields>): ImportEntry
   }
 }
 
-export function parseBib(source: string): ImportEntry[] {
+export function parseBib(source: string, keys?: string[]): ImportEntry[] {
   const all = new Map<string, RecordFields>()
   const entries: RecordFields[] = []
   const macros = new Map<string, string>()
@@ -145,6 +145,7 @@ export function parseBib(source: string): ImportEntry[] {
     const fields: RecordFields = new Map()
     if (type !== 'string') {
       const key = source[pos] === ',' ? '' : token()
+      keys?.push(key)
       if (key) all.set(key, fields)
       entries.push(fields)
       skip()

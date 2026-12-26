@@ -16,7 +16,7 @@ public sealed partial class LibraryStore : IDisposable
     private readonly object _writer = new(), _purgeGate = new();
     private volatile bool _disposed;
 
-    public LibraryStore(string root)
+    public LibraryStore(string root, bool maintenance = true)
     {
         root = Path.GetFullPath(root);
         _pdfDir = Directory.CreateDirectory(Path.Combine(root, "papers")).FullName;
@@ -45,10 +45,15 @@ public sealed partial class LibraryStore : IDisposable
             sql.Run(Schema);
         sql.Run(TranslationHistorySchema);
         sql.Run(WritingSchema);
+        sql.Run(WorkspaceSchema);
+        if(sql.Number("SELECT count(*) FROM pragma_table_info('lab_records') WHERE name='local_only'")==0)
+            sql.Run("ALTER TABLE lab_records ADD COLUMN local_only INTEGER NOT NULL DEFAULT 0");
+        if(sql.Number("SELECT count(*) FROM pragma_table_info('lab_records') WHERE name='prior'")==0)
+            sql.Run("ALTER TABLE lab_records ADD COLUMN prior TEXT NOT NULL DEFAULT ''");
         if (sql.Number("SELECT count(*) FROM pragma_table_info('translation_history') WHERE name='effort'") == 0)
             sql.Run("ALTER TABLE translation_history ADD COLUMN effort TEXT NOT NULL DEFAULT ''");
         tx.Commit();
-        CleanPurged();
+        if (maintenance) CleanPurged();
     }
 
     public void Dispose()
@@ -183,6 +188,7 @@ public sealed partial class LibraryStore : IDisposable
     public object Handle(string op, JsonElement args) => op switch
     {
         "library" => Read(Library),
+        "workspace" => Workspace(args, external:false),
         "resumeDraft" or "drafts" or "draft" or "draftVersions" or "draftVersion" => Read(s=>Writing(s,op,args)),
         "saveDraft" or "archiveDraft" => Write(s=>Writing(s,op,args)),
         "update" => Write(sql => Update(sql, Id(args), Required(args, "patch"))),

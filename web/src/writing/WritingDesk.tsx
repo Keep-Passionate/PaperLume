@@ -1,4 +1,4 @@
-import {memo,useEffect,useMemo,useRef,useState} from 'react'
+import {lazy,Suspense,memo,useContext,useDeferredValue,useEffect,useMemo,useRef,useState} from 'react'
 import {Archive,ArrowDown,ArrowLeft,ArrowRight,ArrowUp,BookOpen,BookOpenCheck,Check,ChevronDown,ChevronRight,Clock3,CloudOff,Copy,Download,Eye,Feather,FilePenLine,FilePlus2,FileText,Focus,GitBranch,GitCommitHorizontal,History,LayoutList,ListTree,Loader2,Maximize,Minimize,PanelLeft,PanelRight,PenLine,Plus,Quote,Save,ScrollText,ShieldCheck,Sparkles,Stamp,Trash2,Undo2,X} from 'lucide-react'
 import {call,copy,explain,notify,start,useEvent,useStable,type Info} from '../bridge'
 import type {Paper} from '../types'
@@ -6,10 +6,17 @@ import {Button,Menu,Modal,Select,WindowControls} from '../ui'
 import {Coach,PreviewDialog,type Proposal,type Submission,type Running} from './Coach'
 import {SourcePanel} from './Sources'
 import {References} from './References'
-import {appliesTo,bibliography,efforts,gist,markdown,newId,newSection,targetFor,uniqueId,urlOf,withOutline,wordCount,type Article,type Draft,type Material,type ReadingResult,type Section,type Suggestion,type Task} from './document'
+import {appliesTo,efforts,gist,newId,newSection,targetFor,uniqueId,withOutline,wordCount,type Article,type Draft,type Material,type ReadingResult,type Section,type Suggestion,type Task} from './document'
+import {Reading} from '../catalog'
+import {references,citeInText} from '../tex/article'
 import {DraftDialog} from './DraftDialog'
 import {useManuscript} from './useManuscript'
+import {useDesk,lab} from '../lab/types'
+import {House,MessagesSquare,SquareTerminal} from 'lucide-react'
+import type {LocalRef} from './document'
 import './writing.css'
+import {texScreen,prepareTex} from '../screens'
+const Typesetter=texScreen.View
 
 // Updates replace sections immutably. Retain counts only while a section is
 // alive, so a single keystroke never scans the other chapters of a long draft.
@@ -36,10 +43,16 @@ const fields=[
 ] as const
 
 export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,toggleRail,settings}:Props){
+ const workspace=useDesk()
  const editor=useManuscript()
  const {doc:d,edit,state,error,loading,current,flush}=editor
+ const [tex,setTex]=useState(false)
  const [tab,choose]=useState<Tab>('coach'),[mode,task]=useState<'sentence'|'paragraph'>('paragraph')
  const [panel,show]=useState<Dialog>(),[preview,ask]=useState<Proposal>(),[suggestion,confirm]=useState<Suggestion>()
+ const {catalog}=useContext(Reading)
+ const later=useDeferredValue(d)
+ const shown=panel==='bibliography'||panel==='export'?d:later
+ const refs=useMemo(()=>shown?references(shown,papers,catalog):null,[shown?.id,shown?.sections,shown?.localRefs,shown?.citations,shown?.bibOrder,papers,catalog])
  const [seenSources,visitSources]=useState(false),[seenExamples,visitExamples]=useState(false)
  const [previous,history]=useState(''),[job,run]=useState<Running>(),[failure,fail]=useState('')
  const [focused,focus]=useState(false),[toc,toggleToc]=useState(true),[tools,toggleTools]=useState(true)
@@ -57,6 +70,12 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
  const textarea=useRef<HTMLTextAreaElement>(null),pane=useRef<HTMLDivElement>(null),lastId=useRef(''),draftArea=useRef<HTMLDivElement>(null)
  const [small,narrow]=useState(false)
  const host=useRef<HTMLDivElement>(null)
+ useEffect(()=>{
+   if(!workspace.pending)return
+   const value=!!workspace.pending.latex
+   setTex(value);focus(false)
+   if(value){toggleToc(false);toggleTools(true)}
+ },[workspace.pending])
  const active=d?.sections.find(x=>x.id===d.active)
  const brief=!active
  const num=d?.sections.findIndex(x=>x.id===d.active)??-1
@@ -88,7 +107,7 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
  useEffect(()=>{history('');fail('');choose('coach');show(undefined);ask(undefined)},[d?.id])
  useEvent<{job:string;count:number}>('writingProgress',e=>run(j=>e.job===j?.id?{...j,count:e.count}:j))
  useEffect(()=>()=>{void activeJob.current?.cancel()},[])
- const switchTo=(name:Tab)=>{if(name==='source')visitSources(true);if(name==='paper')visitExamples(true);choose(name);toggleTools(true);focus(false);if(small)outlineHide(true)}
+ const switchTo=(name:Tab)=>{setTex(false);if(name==='source')visitSources(true);if(name==='paper')visitExamples(true);choose(name);toggleTools(true);focus(false);if(small)outlineHide(true)}
  const change=(s:Section,delta:Partial<Section>,checkpoint='')=>edit(old=>({sections:old.sections.map(it=>it.id===s.id?{...it,...delta}:it)}),checkpoint)
  const navigate=(id:string)=>{edit({active:id});if(small)outlineHide(true)}
  const request=useStable((override?:Task)=>{
@@ -99,9 +118,15 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
    const target=kind==='plan'?targetFor({...s,text:''},0,0,kind):targetFor(s,a,b,kind)
    ask({draft:d,target,task:kind})
  })
+ function toggleTex(){
+   if(tex){setTex(false);return}
+   setTex(true);focus(false);toggleToc(false);toggleTools(true)
+   if(d&&brief)navigate(d.sections[0].id)
+ }
  const keyboard=useStable((e:KeyboardEvent)=>{
    if(hidden||loading||!d||e.isComposing||document.querySelector('dialog[open]'))return
    const k=e.key.toLowerCase()
+   if(e.ctrlKey&&e.shiftKey&&k==='l'){e.preventDefault();toggleTex()}
    if(e.ctrlKey&&k==='s'){e.preventDefault();void flush().then(()=>notify('稿件已保存在本机')).catch(e=>notify(explain(e)))}
    if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();request()}
    if(e.ctrlKey&&e.shiftKey&&k==='f'){e.preventDefault();focus(v=>!v)}
@@ -170,15 +195,20 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
  }
  function source(m:Material){
    if(!d)return
+   if(m.recordId&&d.materials.some(x=>x.recordId===m.recordId&&x.text===m.text)){notify('本稿已存有相同的摘录。');return}
    if(d.materials.length>=40){notify('本稿已有 40 条摘录，请先整理。');return}
    edit({materials:[m,...d.materials]});notify('已存入本稿，默认不发送')
  }
  const receive=useStable(()=>{
-   if(!clip||!d||loading||lastId.current===clip.id)return
+   if(!clip||!d||loading||workspace.pending||lastId.current===clip.id)return
    lastId.current=clip.id
-   source(clip);switchTo('source');tookClip()
+   const {destination,...item}=clip
+   if(destination&&destination!==d.id){
+     notify('未能打开所选手稿，素材仍保留在原项目。');tookClip();return
+   }
+   source(item);switchTo('source');tookClip()
  })
- useEffect(()=>{receive()},[clip,loading,d?.id,receive])
+ useEffect(()=>{receive()},[clip,loading,d?.id,workspace.pending,receive])
  function order(s:Section,step:number){
    if(!d)return
    const list=[...d.sections],i=list.indexOf(s)
@@ -207,6 +237,50 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
    }
    node.onlostpointercapture=()=>{node.onpointermove=null}
  }
+ const insertTex=useStable((snippet:string,ref?:LocalRef)=>{
+   if(!d||!active||!textarea.current){notify('请先选择正文章节。');return}
+   const el=textarea.current,from=el.selectionStart,to=el.selectionEnd
+   const extra=ref?{localRefs:[...(d.localRefs||[]).filter(r=>r.key!==ref.key),ref]}:{}
+   const wrap=!ref&&from!==to&&snippet==='$x_i$'
+   const text=wrap?'$'+active.text.slice(from,to)+'$':snippet
+   if(active.text.length+text.length-(wrap?to-from:0)>320000){notify('章节已接近长度上限，请另建章节。');return}
+   overwrite(active,text,wrap?from:to,to,'插入 LaTeX 前',extra)
+ })
+ const jumpTex=useStable((id:string,line:number)=>{
+    if(!d)return
+    const section=d.sections.find(s=>s.id===id)
+    if(!section)return
+    if(id!==d.active)navigate(id)
+    const lines=section.text.split('\n')
+    const offset=lines.slice(0,line-1).reduce((n,v)=>n+v.length+1,0)
+    requestAnimationFrame(()=>{
+      const el=textarea.current
+      if(!el||current.current?.active!==id)return
+      el.focus();el.setSelectionRange(offset,offset+(lines[line-1]?.length||0))
+      el.scrollTop=Math.max(0,(offset/Math.max(1,el.value.length))*el.scrollHeight-el.clientHeight*.25)
+    })
+ })
+ const capture=useStable(async(kind:'question'|'note')=>{
+    if(!d)return
+    const selection=textarea.current,section=active?.id
+    const a=selection?.selectionStart??0,b=selection?.selectionEnd??0
+    const quote=active?(a===b?targetFor(active,a,b,'paragraph').passage:active.text.slice(a,b)):''
+    if(quote.length>24000){notify('请先选取较短的段落。');return}
+    await flush()
+    const owner=await lab<string>('locate',{type:'draft',id:d.id})
+    if(owner)await workspace.activate(owner)
+    workspace.show({view:'capture',seed:{kind,draft:d.id,detached:!owner,section,quote,
+      ...(kind==='note'?{title:active?.name||d.title,body:quote}:{}),
+      project:owner||workspace.active?.id}})
+ })
+ const sectionDiscussion=useStable(async()=>{
+   if(!d)return
+   await flush()
+   const owner=await lab<string>('locate',{type:'draft',id:d.id})
+   if(!owner){notify('这是独立手稿。请在项目稿件中关联后查看章节讨论。');return}
+   await workspace.activate(owner)
+   workspace.show({view:'records',scope:{draft:d.id,section:active?.id,label:active?.name||d.title||'本稿'}})
+ })
  const props={cite:useStable(cite),locate:useStable((a:Article)=>locate(a.localId,a.page))}
  const referenceInfo=useMemo(()=>({title:d?.title||'',question:d?.question||'',examples:d?.examples||[]}),[d?.title,d?.question,d?.examples])
  const keepExample=useStable(save)
@@ -219,21 +293,32 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
  const left=small?!outHidden:toc
  const showLeft=!focused&&left
  const showPane=!focused&&tools
+ const typesetting=showPane&&tex
  const tocAction=()=>{if(focused)focus(false);if(small)outlineHide(!outHidden);else toggleToc(!toc)}
- return <div className={'studio '+(focused?'focused ':'')+(small?'narrow ':'')+(rail?'expandedRail':'')} ref={host} style={{'--deskWidth':width+'px'} as React.CSSProperties}>
+ return <div className={'studio '+(focused?'focused ':'')+(small?'narrow ':'')+(rail?'expandedRail ':'')+(typesetting?'texLayout':'')} ref={host} style={{'--deskWidth':width+'px'} as React.CSSProperties}>
    <header className="topbar drag deskBar">
     <Button label={rail?'收起侧栏':'展开侧栏'} onClick={toggleRail}><PanelLeft/></Button>
-    <span className="deskBrand"><Feather/>写作台</span><i className="deskDivider"/>
+    {workspace.active?<Button label="返回科研工作台" onClick={async()=>{await flush();workspace.navigate('home');void workspace.refresh()}}><House/></Button>:<span className="deskBrand"><Feather/>写作台</span>}<i className="deskDivider"/>
     <button className="deskName" onClick={()=>show('drafts')} title="打开或新建稿件"><span>{d.title||'未命名稿件'}</span><ChevronDown/></button>
     <Button label="新建稿件" disabled={!!job||loading} onClick={()=>editor.load()}><FilePlus2/></Button>
     <span className={'wsSaved '+(error?'warn':'')} title={error||'Ctrl S 保存'}>{error?<CloudOff/>:state==='已存本机'?<Check/>:<Save/>}{state}</span>
     <div className="space"/>
+    {workspace.active&&<Menu label="与 Codex 协作" trigger={<MessagesSquare/>}>{()=> <>
+       <button onClick={()=>capture('question')}><MessagesSquare/>请 Codex 改写选中段落</button>
+       <button onClick={()=>capture('note')}><Quote/>保留为项目素材</button>
+       <button onClick={()=>copy('paperlume://draft/'+d.id+(active?'?section='+active.id+(tex?'&tex=1':''):tex?'?tex=1':''))}><Copy/>复制当前章节链接</button>
+       <button onClick={sectionDiscussion}><MessagesSquare/>{active?'本节讨论':'本稿讨论'}</button>
+       <button onClick={()=>workspace.show({view:'records',filter:'proposal'})}><FilePenLine/>查看修改建议</button>
+       <button onClick={()=>workspace.show({view:'records'})}><SquareTerminal/>协作与素材</button>
+       <button onClick={()=>workspace.show({view:'git'})}><GitBranch/>项目 GitHub 资料</button>
+    </>}</Menu>}
+    <button className={'deskTex'+(typesetting?' active':'')} title="LaTeX 预览 · Ctrl Shift L" aria-label="LaTeX 预览" aria-pressed={typesetting} onPointerEnter={prepareTex} onFocus={prepareTex} onClick={toggleTex}>LaTeX</button>
     <Button label="版本记录" onClick={()=>show('versions')}><History/></Button>
     <Button active={focused} label={focused?'退出专注':'专注写作 · Ctrl Shift F'} onClick={()=>focus(!focused)}>{focused?<Minimize/>:<Focus/>}</Button>
     <button className="secondary deskExport" onClick={()=>show('export')}><Download/><span>导出</span></button>
     <WindowControls initial={info.maximized}/>
    </header>
-   {error&&<div className="wsWarn" role="alert">{error} <button className="wsLink" onClick={()=>flush()}>重试保存</button></div>}
+   {error&&<div className="wsWarn" role="alert">{error} {editor.collision?<button className="wsLink" onClick={editor.saveCopy}>当前内容另存副本</button>:<button className="wsLink" onClick={()=>flush()}>重试保存</button>}</div>}
    <div className="deskLayout" inert={loading||undefined}>
    {small&&showLeft&&<button className="tocCover" aria-label="关闭章节侧栏" onClick={tocAction}/>}
    {showLeft&&<aside className="deskOutline">
@@ -243,7 +328,7 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
      <div className="outlineList">{d.sections.map((s,i)=><button className={'outlineItem '+(s.id===d.active?'selected':'')} key={s.id} title={s.name+' · '+countWords(s)+' 字词'} onClick={()=>navigate(s.id)}>
         <i>{String(i+1).padStart(2,'0')}</i><span>{s.name}</span>{s.text.trim()&&<b/>}
      </button>)}</div>
-     <button className="outlineItem bibliography" onClick={()=>show('bibliography')}><Quote/><span>参考文献</span><i>{d.citations.length}</i></button>
+     <button className="outlineItem bibliography" onClick={()=>show('bibliography')}><Quote/><span>参考文献</span><i>{refs?.order.length||0}</i></button>
      <div className="deskCount"><div className="wsBetween"><span>已动笔</span><span>{d.sections.filter(s=>s.text.trim()).length} / {d.sections.length} 节</span></div>
       <div>{d.sections.map(s=><i key={s.id} className={s.text.trim()?'filled':''}/>)}</div>
       <p>全文 {total.toLocaleString()} 字词</p></div>
@@ -304,8 +389,12 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
       <button className="primary" title="预览本次请求 · Ctrl Enter" disabled={!!job} onClick={()=>request()}><Sparkles/>{brief?'生成提纲与开头':!chosenLength?(mode==='sentence'?'改写本句':'改写本段'):'改写选区'}<span>{efforts[d.effort]}</span></button>
     </div>
    </section>
-   <div className="deskSizer" hidden={!showPane} onPointerDown={resize} onDoubleClick={()=>size(390)} title="拖动调整宽度"/>
-   <aside className="deskInspector" hidden={!showPane}>
+   <div className="deskSizer" hidden={!showPane||tex} onPointerDown={resize} onDoubleClick={()=>size(390)} title="拖动调整宽度"/>
+   {typesetting&&<Suspense fallback={<aside className="texWaiting"><Loader2 className="spin"/>载入排版工具</aside>}>
+      <Typesetter key={d.id} d={d} active={active} hidden={hidden} editor={editor} papers={papers}
+        insert={insertTex} jump={jumpTex} close={()=>setTex(false)}/>
+    </Suspense>}
+   <aside className="deskInspector" hidden={!showPane||tex}>
      <div className="deskTabs">
        <button aria-pressed={tab==='coach'} onClick={()=>switchTo('coach')}><Sparkles/>建议{job&&<i/>}</button>
        <button aria-pressed={tab==='paper'} onClick={()=>switchTo('paper')}><BookOpenCheck/>顶会参考</button>
@@ -335,11 +424,12 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
    <button className="secondary danger" onClick={()=>{const sections=d.sections.filter(s=>s.id!==active.id);edit({sections,active:sections[0]?.id||'brief'},'删除章节前');show(undefined)}}>删除此节</button></div></Modal>}
   {removing&&<Modal title="移除这条摘录" close={()=>remove(undefined)}><div className="wsForm"><p className="wsPath">{removing.name}</p><p>从当前材料列表移除。原文件、历史建议和已有本地快照仍会保留。</p><button className="secondary danger" onClick={()=>{edit({materials:d.materials.filter(m=>m.id!==removing.id)});remove(undefined)}}>从此稿移除</button></div></Modal>}
   {panel==='bibliography'&&<Modal title="参考文献" close={()=>show(undefined)}><div className="wsForm">
-    {!d.citations.length&&<p>在正文章节打开“顶会参考”，点击“引用”即可插入编号。完整来源会列在文末。</p>}
-    {bibliography(d).map((line,i)=><button key={i} className="wsPath wsLink" onClick={()=>call('link',{url:urlOf(d.citations[i])})}>{line}</button>)}
+    {!refs?.order.length&&<p>在正文章节打开“顶会参考”，点击“引用”即可插入编号。完整来源会列在文末。</p>}
+    {!!refs?.missing.length&&<div className="wsWarn">待核对的引用键　{refs.missing.join('、').slice(0,260)}</div>}
+    {refs?.order.map((r,i)=><button key={r.key} className="wsPath wsLink" disabled={!r.url&&!r.paperId} onClick={()=>r.url?call('link',{url:r.url}):locate(r.paperId)}>[{i+1}] {citeInText(r)}</button>)}
     <button className="secondary wsFull" onClick={()=>{switchTo('paper');show(undefined)}}>查看顶会参考</button>
   </div></Modal>}
-  {(panel==='drafts'||panel==='versions'||panel==='export')&&<DraftDialog panel={panel} d={d} busy={!!job} editor={editor} close={()=>show(undefined)}/>}
+  {(panel==='drafts'||panel==='versions'||panel==='export')&&<DraftDialog papers={papers} catalog={catalog} panel={panel} d={d} busy={!!job} editor={editor} close={()=>show(undefined)}/>}
  </div>
 }
 

@@ -13,11 +13,15 @@ import {TranslatePanel,type TranslationRequest,type Source} from './TranslatePan
 import {Button,Menu,Palette,Select,WindowControls} from './ui'
 import {call,colors,copy,notify,useStable,type Info,type Patch,type Preferences} from './bridge'
 import './reader.css'
+const ReadingRoom=lazy(()=>import('./lab/ReadingRoom'))
 const MindMap=lazy(()=>import('./mind/MindMap'))
 interface Props {extract:(item:Material)=>void;origin?:string;paper:Paper;route:OpenPaper;info:Info;prefs:Preferences;patch:Patch;show:(v:Overlay)=>void;back:()=>void;setPref:(k:string,v:string)=>Promise<void>}
-type Tool='译文'|'批注'|'目录'
+type Tool='译文'|'批注'|'目录'|'研读'
 const emptyNote=(paperId:string,s:Source,color:string,comment=''):Note=>({id:'',paperId,...s,color,comment,createdAt:''})
+import {useDesk} from './lab/types'
+import {MessagesSquare,FolderPlus as ProjectFolder} from 'lucide-react'
 export default function Reader({extract,origin,paper:p,route,info,prefs,patch,show,back,setPref}:Props){
+ const workspace=useDesk()
  const {catalog,graph}=useContext(Reading)
  const guide=catalog[p.id]
  const initial=useRef(route.page||p.page||1)
@@ -123,14 +127,20 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
  }
  const currentSection=outline.findLastIndex(item=>item.page<=page)
  const selectedTool=selection&&<>
-   <div className="bubble" style={{left:Math.max(182,Math.min(innerWidth-182,selection.x)),top:selection.y>140?selection.y-51:Math.max(106,selection.y+25)}} onMouseDown={e=>e.preventDefault()}>
+   <div className="bubble" style={{left:Math.max(206,Math.min(innerWidth-206,selection.x)),top:selection.y>140?selection.y-51:Math.max(106,selection.y+25)}} onMouseDown={e=>e.preventDefault()}>
     <button className="translateBtn" onClick={translate}><Languages/>翻译</button>
     <i/><Button label="复制选文" onClick={()=>copy(selection.text)}><Copy/></Button>
     <Button label="添加批注" onClick={addNote}><NotebookPen/></Button>
       <Button label="摘录到写作台" onClick={()=>{
         if(selection.text.length>3200){notify('每次最多摘录 3,200 个字符，请缩短选区。');return}
-        extract({kind:'paper',name:p.title,id:crypto.randomUUID(),text:selection.text,paperId:p.id,page:selection.page})
+        const item:Material={kind:'paper',name:p.title,id:crypto.randomUUID(),text:selection.text,paperId:p.id,page:selection.page}
+        if(workspace.active&&origin!=='写作台')workspace.show({view:'toDraft',id:'',item})
+        else extract(item)
       }}><Feather/></Button>
+    {workspace.active&&<Button label="把选文交给 Codex" onClick={()=>{
+       if(selection.text.length>24000){notify('请选取较短的段落再提问。');return}
+       workspace.show({view:'capture',seed:{kind:'question',paper:p.id,page:selection.page,quote:selection.text}})
+    }}><MessagesSquare/></Button>}
     <Palette value={color} options={colors} onChange={highlight}/>
    </div>
  </>
@@ -143,6 +153,8 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
     <button className="lineBtn reader-graph" onClick={()=>graph(p)}><Waypoints/>文献关系</button>
     <i className="divider reader-pref-divider"/>
     <Menu label="联动与链接" trigger={<Link2/>}>{()=> <>
+        <button onClick={()=>workspace.show({view:'membership',papers:[p]})}><ProjectFolder/>所属科研项目</button>
+        {workspace.active&&<button onClick={()=>workspace.show({view:'capture',seed:{kind:'question',paper:p.id,page}})}><MessagesSquare/>就本页向 Codex 提问</button>}
         <button onClick={()=>copy('paperlume://paper/'+p.id+'?page='+page)}><Link2/>复制本页研光链接</button>
         <button onClick={()=>show({kind:'zotero',papers:[p]})}><Layers3/>在 Zotero 中定位或收录</button>
       </>}</Menu>
@@ -188,11 +200,14 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
    </div>
    <aside className="tools" style={{width,display:side&&!focus?'flex':'none'}}>
     <div className="sash" onPointerDown={drag}/>
-    <div className="tabs" data-active={tab}>{(['译文','批注','目录'] as const).map((t,i)=><button key={t} aria-pressed={tab===t} className={tab===t?'active':''} onClick={()=>choose(t)}>{[<Languages/>,<NotebookPen/>,<ListTree/>][i]}{t}{i===1&&notes.length>0?<small>{notes.length}</small>:null}{i===1&&drafts.length>0&&<i className="draft-badge" title={'保留了 '+drafts.length+' 份草稿'}/>}</button>)}</div>
+    <div className="tabs" data-active={tab}>{(['译文','批注','目录','研读'] as const).map((t,i)=><button key={t} aria-pressed={tab===t} className={tab===t?'active':''} onClick={()=>choose(t)}>{[<Languages/>,<NotebookPen/>,<ListTree/>,<BookOpenText/>][i]}{t}{i===1&&notes.length>0?<small>{notes.length}</small>:null}{i===1&&drafts.length>0&&<i className="draft-badge" title={'保留了 '+drafts.length+' 份草稿'}/>}</button>)}</div>
     <div className="pane" hidden={tab!=='译文'}>
      <TranslatePanel paperId={p.id} page={page} pages={pages} available={info.keyAvailable} prefs={prefs} selection={selection} request={request}
        guide={guide} getText={getText} setPref={setPref} settings={()=>show({kind:'settings'})} goTo={n=>go(n)} save={(s,text)=>{if(loaded)void book.quickSave(emptyNote(p.id,s,color,text));else notify('请等待批注加载完成。')}}/>
     </div>
+    {tab==='研读'&&<Suspense fallback={<div className="boot"><Loader2 className="spin"/>打开本篇资料</div>}>
+      <ReadingRoom paper={p} page={page} selection={selection} go={n=>go(n)}/>
+    </Suspense>}
     {tab==='批注'&&<NotesPane shelf={shelf} paper={p} onAdd={addNote} onSelect={chooseNote}
       onLocate={note=>go(note.page,note.rects[0])} input={noteInput}/>}
     {tab==='目录'&&<div className="bodyPane toc">

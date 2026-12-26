@@ -5,8 +5,8 @@ let pending:Promise<Resume[]>|undefined
 let opened=false
 const read=()=>call<Resume[]>('resumeDraft')
 
-// The desktop enforces a single writer per profile. This is a one-time, local
-// snapshot for the first transition only. Subsequent loads always hit SQLite.
+// This is a one-time snapshot. An external workspace event invalidates it.
+export function forgetRecentDraft(){pending=undefined}
 export function prepareRecentDraft(){
  if(pending||opened)return
  const job=read()

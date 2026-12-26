@@ -28,7 +28,6 @@ static class Program
     {
         _ = RuntimeKey.Length;
         Environment.SetEnvironmentVariable("OPENAI_API_KEY", null, EnvironmentVariableTarget.Process);
-        ApplicationConfiguration.Initialize();
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"..","data"));
         if (File.Exists(Path.Combine(AppContext.BaseDirectory, "portable.flag"))) root = Path.Combine(AppContext.BaseDirectory, "data");
 #if DEBUG
@@ -37,8 +36,14 @@ static class Program
         root = Path.Combine(AppContext.BaseDirectory, "test-" + profile);
 #endif
         string name = @"Local\PaperLume-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root.ToLowerInvariant())))[..16];
+        if(args is ["--desk-call"]){
+            Environment.ExitCode=DeskCommands.Run(root,name);
+            return;
+        }
+        ApplicationConfiguration.Initialize();
         using var mutex = new Mutex(true, name, out bool first);
         using var activate = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-focus");
+        using var updated = new EventWaitHandle(false,EventResetMode.AutoReset,name+"-desk");
         var channel=name.Split('\\')[1]+"-open";
         if (!first) {
             activate.Set();
@@ -64,7 +69,10 @@ static class Program
                         });
                     } catch (InvalidOperationException) {}
                 }, null, Timeout.Infinite, false);
-                main.FormClosed += (_,_)=>registration.Unregister(null);
+                var changes=ThreadPool.RegisterWaitForSingleObject(updated,(_,_)=>{
+                    try{main.BeginInvoke(main.WorkspaceChanged);}catch(InvalidOperationException){}
+                },null,Timeout.Infinite,false);
+                main.FormClosed += (_,_)=>{registration.Unregister(null);changes.Unregister(null);};
             };
             Application.Run(main);
             listening.Cancel();
@@ -97,6 +105,7 @@ internal sealed partial class ReaderWindow : Form
     readonly LocalKey keyStore;
     readonly RepositoryReader repository;
     readonly Conference proceedings;
+    readonly LocalTex typesetter;
     readonly string root;
     readonly CancellationTokenSource stopping = new();
     readonly ConcurrentDictionary<string,CancellationTokenSource> jobs = new();
@@ -120,6 +129,7 @@ internal sealed partial class ReaderWindow : Form
         keyStore = new LocalKey(root);
         repository = new RepositoryReader(root);
         proceedings = new Conference(root);
+        typesetter = new LocalTex(root);
         Text = "研光 PaperLume · 论文与写作";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -134,7 +144,7 @@ internal sealed partial class ReaderWindow : Form
         welcome.BringToFront();
         Shown += Initialize;
         FormClosing += Finish;
-        FormClosed += (_,_)=>{ if (opening.IsCompletedSuccessfully) opening.Result.Dispose(); };
+        FormClosed += (_,_)=>{ typesetter.Dispose(); if (opening.IsCompletedSuccessfully) opening.Result.Dispose(); };
         Resize += (_,_) => Send(new {evt="window", maximized = WindowState == FormWindowState.Maximized});
     }
 
@@ -217,6 +227,9 @@ internal sealed partial class ReaderWindow : Form
             webviewAt = startup.ElapsedMilliseconds;
 #endif
             db = await opening;
+            _=Task.Run(()=>DeskCommands.Listen(root,db,()=>{
+                try{BeginInvoke(WorkspaceChanged);}catch(InvalidOperationException){}
+            },stopping.Token));
 #if DEBUG
             libraryAt = startup.ElapsedMilliseconds;
 #endif
@@ -240,6 +253,7 @@ internal sealed partial class ReaderWindow : Form
             core.SetVirtualHostNameToFolderMapping(Host,Path.Combine(AppContext.BaseDirectory,"web"),CoreWebView2HostResourceAccessKind.Deny);
             // Only managed PDFs are mapped. The app never navigates this view to external documents.
             core.SetVirtualHostNameToFolderMapping("papers.paperlume.invalid",Path.Combine(root,"papers"),CoreWebView2HostResourceAccessKind.Allow);
+            core.SetVirtualHostNameToFolderMapping("proof.paperlume.invalid",typesetter.Prepare(),CoreWebView2HostResourceAccessKind.Allow);
             core.NavigationStarting += (_,args) => args.Cancel = args.Uri != Origin + "/index.html";
             core.NewWindowRequested += (_,args) => args.Handled = true;
             core.PermissionRequested += (_,args) => args.State = CoreWebView2PermissionState.Deny;
@@ -264,6 +278,12 @@ internal sealed partial class ReaderWindow : Form
         try { if (InvokeRequired) BeginInvoke(Post); else Post(); } catch (InvalidOperationException) {}
     }
 
+    internal void WorkspaceChanged()
+    {
+        if(closed||!loaded)return;
+        Send(new {evt="workspaceChanged"});
+        StartIndex();
+    }
     void StartIndex()
     {
         Interlocked.Exchange(ref pending,1);
@@ -351,6 +371,17 @@ internal sealed partial class ReaderWindow : Form
             case "info":
                 var source=await Task.Run(keyStore.Source,ct);
                 return new { root, keyAvailable = source!="none", keySource = source, maximized = WindowState == FormWindowState.Maximized, version = Application.ProductVersion.Split('+')[0] };
+            case "connectorStatus":
+                var marker=Path.Combine(root,"private","codex-ready");
+                var adapter=Path.Combine(AppContext.BaseDirectory,"connector","paperlume.mjs");
+                return new{last=File.Exists(marker)?File.GetLastWriteTimeUtc(marker).ToString("O"):"",
+                    listening=File.Exists(Path.Combine(root,"private","local-pipe")),installed=File.Exists(adapter),adapter,
+                    inbox=db.Inbox};
+            case "toCodex":
+                try{
+                    Process.Start(new ProcessStartInfo("codex://"){UseShellExecute=true});
+                    return true;
+                }catch(System.ComponentModel.Win32Exception){throw new InvalidOperationException("已复制任务。请打开 Codex，并在目标会话粘贴。");}
             case "folder":
                 Process.Start(new ProcessStartInfo(root) {UseShellExecute=true}); return true;
             case "link":
@@ -377,6 +408,10 @@ internal sealed partial class ReaderWindow : Form
             case "localExamples": return await Task.Run(()=>db.LocalExamples(Str(a,"section"),Str(a,"query"),ct),ct);
             case "conferenceSearch": return await Task.Run(()=>proceedings.Search(Str(a,"edition"),Str(a,"query"),Str(a,"section"),ct),ct);
             case "conferencePaper": return await Task.Run(()=>proceedings.Paper(Str(a,"key"),Str(a,"query"),Str(a,"section"),ct),ct);
+            case "workspace":
+                return await Task.Run(()=>db.Workspace(a,external:false),ct);
+            case "projectRepository": case "projectTree":
+                return await Task.Run(()=>DeskCommands.Repository(db,repository,a,op=="projectTree",ct),ct);
             case "sourcePreference": return await Task.Run(repository.PreferenceInfo,ct);
             case "sourceTree":
                 string? local=null;
@@ -401,6 +436,20 @@ internal sealed partial class ReaderWindow : Form
                 if(!openingFiles.Remove(Str(a,"ticket"),out var path) ||
                    LaunchTarget.Parse(path)?.Kind!=(op=="externalPdf"?"pdf":"bib"))throw new InvalidOperationException("该文件已移动或打开请求已失效。");
                 return await Files(op=="externalPdf"?"drop":"openBib",a,id,[path],ct);
+            case "externalTex":
+                if(!openingFiles.Remove(Str(a,"ticket"),out var texPath)||LaunchTarget.Parse(texPath)?.Kind!="tex")
+                    throw new InvalidOperationException("该文件已移动或打开请求已失效。");
+                return await LoadSource(texPath,".tex",ct);
+            case "dropTex":
+                if(files.Length!=1||LaunchTarget.Parse(files[0])?.Kind!="tex")throw new ArgumentException("请一次选择一个 .tex 文件。");
+                return await LoadSource(files[0],".tex",ct);
+            case "texInfo": return await Task.Run(()=>new{available=LocalTex.Engine()!=null},ct);
+            case "texOpen": return await OpenTex(ct);
+            case "bibOpen": return await OpenTex(ct,true);
+            case "texSave": return await SaveTex(a,ct);
+            case "texCompile":
+                return await Task.Run(()=>typesetter.Compile(Str(a,"body"),
+                   pass=>Send(new{evt="texPass",job=id,pass}),ct),ct);
             case "exportManuscript": return await ExportManuscript(a,ct);
             case "importPdf": case "drop": case "importFolder": case "openBib": case "saveBib": case "addBatch": case "backup": case "sample":
                 return await Files(op,a,id,files,ct);

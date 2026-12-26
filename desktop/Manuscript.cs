@@ -12,10 +12,11 @@ internal static class Manuscript
 {
     internal sealed record Section(string Name,string Text);
     internal sealed record Reference(string Title,string Authors,string Venue,string Url);
-    internal sealed record Paper(string Title,Section[] Sections,Reference[] References);
+    internal sealed record Paper(string Title,Section[] Sections,Reference[] References,string? Byline=null);
     static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web);
     static readonly UTF8Encoding Utf8=new(false,true);
-    static readonly HashSet<string> Publishers=["aclanthology.org","proceedings.neurips.cc","proceedings.mlr.press","openaccess.thecvf.com"];
+    static readonly HashSet<string> Publishers=["aclanthology.org","proceedings.neurips.cc","proceedings.mlr.press","openaccess.thecvf.com",
+        "doi.org","arxiv.org","openreview.net","dl.acm.org","ieeexplore.ieee.org","neurips.cc","ojs.aaai.org","www.usenix.org","acm.org"];
 
     internal static byte[] Format(JsonElement source,string format)
     {
@@ -24,8 +25,8 @@ internal static class Manuscript
             throw new ArgumentException("请先添加正文。");
         if(SensitiveText.Detected(JsonSerializer.Serialize(p)))throw new ArgumentException("请移除疑似凭据后再导出。");
         foreach(var r in p.References)
-            if(!Uri.TryCreate(r.Url,UriKind.Absolute,out var u)||u.Scheme!="https"||u.UserInfo.Length>0||
-               !Publishers.Contains(u.Host)||!u.IsDefaultPort||!Regex.IsMatch(r.Url,@"^https://[a-zA-Z0-9./_-]+\z"))
+            if(r.Url!=""&&(!Uri.TryCreate(r.Url,UriKind.Absolute,out var u)||u.Scheme!="https"||u.UserInfo.Length>0||
+               !Publishers.Contains(u.Host)||!u.IsDefaultPort||!Regex.IsMatch(r.Url,@"^https://[a-z0-9.-]+/[A-Za-z0-9./_():?=+&~-]+\z")))
                 throw new ArgumentException("参考链接需来自官方论文页面。");
         return format switch{
             "docx"=>Word(p),
@@ -50,7 +51,10 @@ internal static class Manuscript
              .AppendLine(@"\setlength{\textheight}{8.9in}\setlength{\topmargin}{-0.45in}")
              .AppendLine(@"\begin{document}")
              .AppendLine(@"\begin{center}\LARGE\bfseries "+Escape(p.Title)+@"\end{center}");
-        }else s.AppendLine("# "+p.Title);
+        }else {
+            s.AppendLine("# "+p.Title);
+            if(!string.IsNullOrWhiteSpace(p.Byline))s.AppendLine().AppendLine(p.Byline);
+        }
         void Heading(string heading)=>s.AppendLine().AppendLine(tex?@"\section*{"+Escape(heading)+"}":"## "+heading).AppendLine();
         foreach(var section in p.Sections){
             Heading(section.Name);
@@ -63,10 +67,14 @@ internal static class Manuscript
             for(int i=0;i<p.References.Length;i++){
                 var item=p.References[i];
                 var who=Authors(item);
-                if(tex)s.Append(@"\noindent [").Append(i+1).Append("] ").Append(Escape(who))
+                var title=item.Title.TrimEnd('.')+".";
+                var venue=string.IsNullOrWhiteSpace(item.Venue)?"":" "+item.Venue.TrimEnd('.')+".";
+                if(tex&&string.IsNullOrEmpty(item.Url))
+                    s.Append(@"\noindent [").Append(i+1).Append("] ").Append(Escape(who+title+venue)).AppendLine(@"\par");
+                else if(tex)s.Append(@"\noindent [").Append(i+1).Append("] ").Append(Escape(who))
                     .Append(@"\href{").Append(item.Url).Append("}{").Append(Escape(item.Title))
                     .Append("}. ").Append(Escape(item.Venue)).AppendLine(@".\par");
-                else s.AppendLine($"[{i+1}] {who}{item.Title}. {item.Venue}. <{item.Url}>").AppendLine();
+                else s.AppendLine($"[{i+1}] {who}{title}{venue}"+(item.Url==""?"":" <"+item.Url+">")).AppendLine();
             }
         }
         if(tex)s.AppendLine(@"\end{document}");
@@ -103,6 +111,7 @@ internal static class Manuscript
     {
         var rels=new XElement(Rel+"Relationships",Link("styles","rId1","styles.xml"));
         var body=new XElement(W+"body",P("Title",Run(paper.Title)));
+        if(!string.IsNullOrWhiteSpace(paper.Byline))body.Add(P("Normal",Run(paper.Byline)));
         foreach(var section in paper.Sections){
             body.Add(P("Heading1",Run(section.Name)));
             foreach(var line in section.Text.ReplaceLineEndings("\n").Split('\n',StringSplitOptions.RemoveEmptyEntries))
@@ -112,9 +121,14 @@ internal static class Manuscript
         for(int i=0;i<paper.References.Length;i++){
             var item=paper.References[i];
             var id="rId"+(i+2);
+            string tail=(item.Title.EndsWith('.')?"":".")+(string.IsNullOrWhiteSpace(item.Venue)?"":" "+item.Venue.TrimEnd('.')+".");
+            if(string.IsNullOrEmpty(item.Url)){
+                body.Add(P("Normal",Run($"[{i+1}] "+Authors(item)+item.Title+tail)));
+                continue;
+            }
             rels.Add(Link("hyperlink",id,item.Url,true));
             body.Add(P("Normal",Run($"[{i+1}] "+Authors(item)),
-                new XElement(W+"hyperlink",new XAttribute(R+"id",id),Run(item.Title,true)),Run(". "+item.Venue+".")));
+                new XElement(W+"hyperlink",new XAttribute(R+"id",id),Run(item.Title,true)),Run(tail)));
         }
         body.Add(new XElement(W+"sectPr",new XElement(W+"pgSz",new XAttribute(W+"w",12240),new XAttribute(W+"h",15840)),
             new XElement(W+"pgMar",new[]{"top","right","bottom","left"}.Select(x=>new XAttribute(W+x,1440)),
