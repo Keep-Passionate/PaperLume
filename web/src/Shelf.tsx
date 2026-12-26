@@ -1,16 +1,17 @@
-import {memo,useContext,useMemo,useState,type CSSProperties} from 'react'
-import {ArrowRight,BookOpen,BookOpenText,ChevronLeft,ChevronRight,Network,Sparkles} from 'lucide-react'
+import {memo,useContext,useMemo,useState,useRef,type CSSProperties} from 'react'
+import {ArrowRight,BookOpen,BookOpenText,ChevronLeft,ChevronRight,Network,PanelRightOpen,MoveHorizontal,Sparkles} from 'lucide-react'
 import {Reading,citation} from './catalog'
 import type {Paper} from './types'
-import {Prism} from './Scenes'
+import {Flow} from './Scenes'
 import {Button} from './ui'
 
 type SpotlightProps={
  library:Paper[];last?:Paper;open:(paper:Paper,page?:number)=>void
- sample:()=>void
+ sample:()=>void;peek:(p:Paper)=>void
 }
-export function Spotlight({library,last,open,sample}:SpotlightProps){
+export function Spotlight({library,last,open,sample,peek}:SpotlightProps){
  const {catalog,graph}=useContext(Reading)
+ const drag=useRef<{id:number;x:number;y:number}|null>(null)
  const [pick,setPick]=useState('')
  const queue=useMemo(()=>{
     const present=library.filter(p=>p.hasPdf&&p.id!==last?.id)
@@ -24,21 +25,38 @@ export function Spotlight({library,last,open,sample}:SpotlightProps){
  const start=resume?item.page:guide?.jumps?.[0]?.page||1
  const lead=resume?['第 '+item.page+' 页'+(item.pages?' / 共 '+item.pages+' 页':''),item.authors.split(';')[0]].filter(Boolean).join('　·　')
    :guide?.subtitle||(guide?.jumps?.length?'建议先读 '+guide.jumps.map(j=>'P'+j.page).join('、'):item?.authors||'从第 1 页开始阅读')
- const navigate=(step:number)=>setPick(queue[(idx+step+queue.length)%queue.length].id)
+ const navigate=(step:number)=>{if(queue.length>1)setPick(queue[(idx+step+queue.length)%queue.length].id)}
  const headline=guide?.headline||item?.title
  return <section className={'banner '+(guide?.headline||!item?'intro':'story')}>
-    <Prism/>
-    <div className="bannerText" key={item?.id??'welcome'}>
+    <Flow index={idx}/>
+    {queue.length>1&&<div className="flowGesture" role="group" aria-label="拖动或使用左右方向键切换精读论文" tabIndex={0}
+       onPointerDown={e=>{
+         if(e.button!==0||!e.isPrimary)return
+         drag.current={x:e.clientX,y:e.clientY,id:e.pointerId}
+         e.currentTarget.setPointerCapture(e.pointerId)
+       }}
+       onPointerUp={e=>{
+         if(drag.current?.id!==e.pointerId)return
+         const dx=e.clientX-drag.current.x,dy=e.clientY-drag.current.y
+         if(Math.abs(dx)>32&&Math.abs(dx)>Math.abs(dy))navigate(dx>0?-1:1)
+         drag.current=null
+       }}
+       onLostPointerCapture={()=>{drag.current=null}}
+       onKeyDown={e=>{
+         if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();navigate(e.key==='ArrowLeft'?-1:1)}
+       }}><span><MoveHorizontal/>拖动切换</span></div>}
+    <div className="bannerText" key={item?.id??'welcome'} aria-live="polite">
     {item?<><div className="eyebrow">
        <span className="featureTag">{resume?<BookOpen/>:<Sparkles/>}{resume?'继续阅读':'今日精读'}</span>
        <i/>{guide?.code&&<strong>{guide.code}</strong>}
        {(item.venue||item.year)&&<span>{citation(item)}</span>}
       </div>
-      <h2 title={item.title}>{headline}</h2>
+      <h2 title={item.title}><button onClick={()=>peek(item)} title="预览论文">{headline}</button></h2>
       <p className="lead" title={lead}>{lead}</p>
       <div className="buttonRow">
         <button className="primary" onClick={()=>open(item,start)}>{resume?'接着读':'开始精读'}<ArrowRight/></button>
-        <button className="seeGraph" onClick={()=>graph(item)}><Network/>查看关系</button>
+        <button className="seeGraph" onClick={()=>peek(item)}><PanelRightOpen/>速览</button>
+        <button className="seeGraph jumpGraph" onClick={()=>graph(item)}><Network/>查看关系</button>
       </div>
     </>:<>
       <div className="eyebrow"><BookOpenText/>研光 PAPERLUME　/　阅读空间</div>
@@ -47,7 +65,7 @@ export function Spotlight({library,last,open,sample}:SpotlightProps){
       <button className="primary" onClick={sample}>打开示例论文 <ArrowRight/></button>
     </>}
     </div>
-    {queue.length>1&&<div className="turner">
+    {queue.length>1&&<div className="turner" aria-label="精读队列">
      <span>{String(idx+1).padStart(2,'0')}</span>
      <div className="turns">{queue.map((paper,n)=><button key={paper.id} title={paper.title} aria-label={'切换到 '+paper.title} aria-current={n===idx} onClick={()=>setPick(paper.id)}><i/></button>)}</div>
      <span>{String(queue.length).padStart(2,'0')}</span>
@@ -57,12 +75,22 @@ export function Spotlight({library,last,open,sample}:SpotlightProps){
  </section>
 }
 
-const colors=['#64bdff','#b8a5ff','#ff9b88','#6de7ec','#fbb47b','#9abfff','#f992d9','#5cdbc0']
-export const Cover=memo(function Cover({paper,index}:{paper:Paper;index:number}){
- const n=index%8
+
+// A small printed jacket is generated for each paper. A stable hash keeps
+// the same edition, palette and line drawing when the ordering changes.
+const colors=['#586875','#816456','#677965','#505967','#60586a','#636d68','#886b46','#3f5b64']
+export const Cover=memo(function Cover({paper}:{paper:Paper;index:number}){
+ const n=paper.title.split('').reduce((i,c)=>((i*31)+c.charCodeAt(0))>>>0,37)
  const label=(paper.venue.split(/[\s(]/)[0].slice(0,7)||'PDF').toUpperCase()
- return <span className="folio" style={{'--tile-x':(n%4)*33.333+'%','--tile-y':n<4?'0%':'100%','--tint':colors[n]} as CSSProperties} aria-hidden="true">
-   <span className="folioArt"/><span className="foilText">{label}</span>
+ const h=(n%11)*4
+ return <span className="folio" style={{'--tint':colors[n%colors.length]} as CSSProperties} aria-hidden="true">
+   <svg viewBox="0 0 48 62" className="folioArt" fill="none">
+    {Array.from({length:11},(_,i)=>{
+       const y=34+i*2
+       return <path key={i} d={'M -2 '+(y-h*.21)+' Q '+(7+i)+' '+(14+h*.62+i*4)+' '+(24+h*.15)+' '+(y+6-h*.37)+' T 53 '+(y-10+h*.37)}/>
+    })}
+   </svg>
+   <span className="foilText">{label}</span><span className="foilYear">{paper.year.slice(0,4)}</span>
  </span>
 })
 export function LibraryStatus({count,finished,open}:{count:number;finished:number;open:()=>void}){

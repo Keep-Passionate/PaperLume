@@ -40,6 +40,7 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
  const {doc:d,edit,state,error,loading,current,flush}=editor
  const [tab,choose]=useState<Tab>('coach'),[mode,task]=useState<'sentence'|'paragraph'>('paragraph')
  const [panel,show]=useState<Dialog>(),[preview,ask]=useState<Proposal>(),[suggestion,confirm]=useState<Suggestion>()
+ const [seenSources,visitSources]=useState(false),[seenExamples,visitExamples]=useState(false)
  const [previous,history]=useState(''),[job,run]=useState<Running>(),[failure,fail]=useState('')
  const [focused,focus]=useState(false),[toc,toggleToc]=useState(true),[tools,toggleTools]=useState(true)
  const [width,size]=useState(()=>Math.max(330,Math.min(560,Number(localStorage.getItem('writerWidth'))||390)))
@@ -62,6 +63,7 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
  const total=useMemo(()=>d?.sections.reduce((n,s)=>n+countWords(s),0)||0,[d?.sections])
  const activeJob=useRef<ReturnType<typeof start<ReadingResult>>|undefined>(undefined)
  const [outHidden,outlineHide]=useState(false)
+ const previousDraftView=useRef(false),previousPaneView=useRef(false)
 
  useEffect(()=>{
    if(!host.current)return
@@ -72,14 +74,21 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
    observer.observe(host.current);return ()=>observer.disconnect()
  },[!!d])
  useEffect(()=>{
-   select([0,0]);draftArea.current?.scrollTo(0,0)
+   select([0,0])
+   // New elements are already at the top. Avoid forcing synchronous layout
+   // before the first paint of the manuscript and references.
+   if(previousDraftView.current)draftArea.current?.scrollTo(0,0)
+   previousDraftView.current=!!d
    if(small)outlineHide(true)
  },[d?.active,d?.id])
- useEffect(()=>{pane.current?.scrollTo(0,0)},[tab,previous,d?.id])
+ useEffect(()=>{
+   if(previousPaneView.current)pane.current?.scrollTo(0,0)
+   previousPaneView.current=!!d
+ },[tab,previous,d?.id])
  useEffect(()=>{history('');fail('');choose('coach');show(undefined);ask(undefined)},[d?.id])
  useEvent<{job:string;count:number}>('writingProgress',e=>run(j=>e.job===j?.id?{...j,count:e.count}:j))
  useEffect(()=>()=>{void activeJob.current?.cancel()},[])
- const switchTo=(name:Tab)=>{choose(name);toggleTools(true);focus(false);if(small)outlineHide(true)}
+ const switchTo=(name:Tab)=>{if(name==='source')visitSources(true);if(name==='paper')visitExamples(true);choose(name);toggleTools(true);focus(false);if(small)outlineHide(true)}
  const change=(s:Section,delta:Partial<Section>,checkpoint='')=>edit(old=>({sections:old.sections.map(it=>it.id===s.id?{...it,...delta}:it)}),checkpoint)
  const navigate=(id:string)=>{edit({active:id});if(small)outlineHide(true)}
  const request=useStable((override?:Task)=>{
@@ -260,7 +269,17 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
     </div>
     {brief?<div className="briefScroll" ref={draftArea}>
      <div className="briefBody">
-      <div className="nibBanner"><div><span><Feather/>研究简报</span><h1>先写下你的问题</h1><p>一句话就能开始。<br/>有了证据，再完善论点。</p></div></div>
+      <div className="briefRoute">
+       <div><span><Feather/>研究简报</span><small>已填 {fields.filter(([k])=>d[k].trim()).length} / 4</small></div>
+       <h1>{!d.question.trim()?'先写下你的问题':!d.approach.trim()?'怎样验证你的想法？':'梳理论文的论证过程'}</h1>
+       <nav aria-label="简报导航">{fields.map(([key,label],i)=><button type="button" className={d[key].trim()?'filled':''} key={key} title={'定位到'+label}
+         onClick={()=>{
+           const field=draftArea.current?.querySelector<HTMLTextAreaElement>('.f'+key+' textarea')
+           field?.focus({preventScroll:true});field?.scrollIntoView({block:'center',behavior:'instant'})
+         }}>
+         <i>{d[key].trim()?<Check/>:'0'+(i+1)}</i><span>{['问题','方法','证据','边界'][i]}</span>
+       </button>)}</nav>
+      </div>
       <div className="briefFields">
        <label className="wsTitleInput">暂定题目<input aria-label="暂定题目" maxLength={250} value={d.title} placeholder="给这篇稿件起个名字" onChange={e=>edit({title:e.target.value})}/></label>
        <label>目标会议<input aria-label="目标会议" maxLength={120} value={d.venue} placeholder="选填" onChange={e=>edit({venue:e.target.value})}/></label>
@@ -296,8 +315,8 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
        <div hidden={tab!=='coach'}><Coach {...props} d={d} current={previous} choose={history} edit={e=>edit({effort:e})}
          preference={s=>edit({request:s})} request={request} apply={apply} outline={confirm} switchTo={switchTo}
          running={job} error={failure} settings={settings} online={info.keyAvailable}/></div>
-       <div hidden={tab!=='paper'}><ReferencePanel {...props} doc={referenceInfo} kind={active?.kind||'intro'} save={keepExample} translated={translateExample}/></div>
-       <div hidden={tab!=='source'}><EvidencePanel items={d.materials} add={addSource} remove={removeSource} locate={showSource}/></div>
+       {(seenExamples||tab==='paper')&&<div hidden={tab!=='paper'}><ReferencePanel {...props} doc={referenceInfo} kind={active?.kind||'intro'} save={keepExample} translated={translateExample}/></div>}
+       {(seenSources||tab==='source')&&<div hidden={tab!=='source'}><EvidencePanel items={d.materials} add={addSource} remove={removeSource} locate={showSource}/></div>}
      </div>
    </aside>
   </div>

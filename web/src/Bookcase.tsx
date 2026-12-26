@@ -1,10 +1,11 @@
 import type {Material} from './writing/document'
+import {PaperPreview} from './PaperPreview'
 import {latestLookup} from './latestLookup'
 import {Cover,LibraryStatus,Spotlight} from './Shelf'
 import {Reading,citation} from './catalog'
 import {prepareReader,graphScreen,deskScreen} from './screens'
-import {Suspense,useContext,useEffect,useMemo,useRef,useState} from 'react'
-import {Network,Feather,Loader2,ArchiveRestore,ArrowDownWideNarrow,ArrowRight,ArrowUpRight,BookCheck,BookOpen,BookOpenText,Bookmark,Check,CheckSquare2,ChevronDown,ChevronRight,Clock3,Database,Download,Ellipsis,FilePlus2,Files,FileText,Folder,FolderInput,FolderPlus,Highlighter,Import,Languages,Layers3,LayoutGrid,LibraryBig,List,NotebookPen,PanelLeft,PenLine,Plus,Quote,Search,Settings2,Star,Tags,Trash2,UploadCloud,X} from 'lucide-react'
+import {Suspense,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
+import {PanelRightOpen,Network,Feather,Loader2,ArchiveRestore,ArrowDownWideNarrow,ArrowRight,ArrowUpRight,BookCheck,BookOpen,BookOpenText,Bookmark,Check,CheckSquare2,ChevronDown,ChevronRight,Clock3,Database,Download,Ellipsis,FilePlus2,Files,FileText,Folder,FolderInput,FolderPlus,Highlighter,Import,Languages,Layers3,LayoutGrid,LibraryBig,List,NotebookPen,PanelLeft,PenLine,Plus,Quote,Search,Settings2,Star,Tags,Trash2,UploadCloud,X} from 'lucide-react'
 import {call,copy,explain,exportPapers,notify,statusText,useEvent,useStable,type Info,type Preferences,type Patch} from './bridge'
 import type {Library,Note,Paper} from './types'
 import type {Overlay} from './Dialogs'
@@ -36,6 +37,8 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
  const {catalog,graph}=useContext(Reading)
  const [compareIds,compare]=useState<string[]>([])
  const relations=section==='relations',writing=section==='writing'
+ const [preview,inspect]=useState(''),[held,hold]=useState(''),[over,dropTarget]=useState('')
+ const peek=(paper:Paper)=>inspect(paper.id)
  const [visited,visit]=useState(false),[showRail,revealRail]=useState(false)
  useEffect(()=>{if(writing)visit(true)},[writing])
  const [query,search]=useState(''),[filter,setFilter]=useState('all'),[sort,order]=useState('added'),[limit,more]=useState(80)
@@ -44,6 +47,22 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
  const input=useRef<HTMLInputElement>(null), main=useRef<HTMLElement>(null)
  const alive=useMemo(()=>papers.filter(p=>!p.deletedAt),[papers])
  const byId=useMemo(()=>new Map(alive.map(p=>[p.id,p])),[alive])
+ const previewPaper=byId.get(preview)
+ useLayoutEffect(()=>{inspect('')},[section,hidden])
+ async function classify(name:string){
+   const dragged=byId.get(held)
+   hold('');dropTarget('')
+   if(!dragged)return
+   const candidates=marked.has(dragged.id)?rows.filter(p=>marked.has(p.id)):[dragged]
+   let added=0
+   try{
+     for(const p of candidates){
+       if(p.collections.includes(name))continue
+       await patch(p.id,{collections:[...p.collections,name]});added++
+     }
+     notify(added?added+' 篇已加入「'+name+'」':'已在「'+name+'」中')
+   }catch(e){notify((added?'已加入 '+added+' 篇。':'')+explain(e))}
+ }
  const recent=useMemo(()=>alive.filter(p=>p.openedAt&&p.hasPdf).sort((a,b)=>b.openedAt.localeCompare(a.openedAt)),[alive])
  const latest=recent[0]
  const coverOrder=useMemo(()=>new Map(papers.map((p,i)=>[p.id,i])),[papers])
@@ -103,7 +122,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
  function toggle(id:string){mark(prev=>{const next=new Set(prev);if(next.has(id))next.delete(id);else next.add(id);return next})}
  const keyboard=useStable((e:KeyboardEvent)=>{
    if(e.isComposing)return
-   if(hidden||relations||writing)return
+   if(hidden||relations||writing||document.querySelector('dialog[open]'))return
    if(e.ctrlKey&&['k','f'].includes(e.key.toLowerCase())){e.preventDefault();input.current?.focus();input.current?.select()}
    if(e.key==='Escape'){search('');mark(new Set());input.current?.blur()}
    if(e.ctrlKey&&e.key==='a'&&document.activeElement!==input.current&&!noteMode){e.preventDefault();mark(new Set(rows.map(p=>p.id)))}
@@ -147,14 +166,19 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
  const compact=writing?!showRail:collapsed
  return <div className={'shell '+(compact?'compact ':'')+(writing?'writingMode':'')}>
    <aside className="sidebar">
-    <div className="brand drag"><img src="/mark.svg" alt=""/><b>研光<span>PaperLume</span></b></div>
+    <div className="brand drag"><svg viewBox="0 0 40 40" aria-hidden="true" fill="none">
+     <g stroke="currentColor" strokeWidth="2.1" strokeLinejoin="round"><path d="M2 12 13 15 20 21 27 15 38 12 V31 L27 32 20 36 13 32 2 31Z"/><path d="M20 21V36 M6 18 14 20 20 25 26 20 34 18 M6 23 14 25 20 30 26 25 34 23"/></g>
+     <path d="M20 0Q21 8 29 9Q21 10 20 18Q19 10 11 9Q19 8 20 0Z" fill="currentColor"/></svg><b>研光<span>PaperLume</span></b></div>
     <div className="sideScroll">
      <h4>文献库</h4>
      {sections.map(([s,name,I])=><button key={s} title={name} className={'nav '+(section===s?'active':'')} onClick={()=>choose(s)}><I/><span>{name}</span><small>{counts[s]}</small></button>)}
      <button title="文献关系" onPointerEnter={graphScreen.prepare} onFocus={graphScreen.prepare} className={'nav '+(relations?'active':'')} onClick={()=>{compare([]);choose('relations')}}><Network/><span>文献关系</span></button>
      <button title="写作台 · Ctrl J" className={'nav writerNav '+(writing?'active':'')} onPointerEnter={deskScreen.prepare} onFocus={deskScreen.prepare} onClick={()=>choose('writing')}><Feather/><span>写作台</span><kbd>Ctrl J</kbd></button>
      <div className="sideTitle"><h4>我的分类</h4><Button label="新建分类" onClick={()=>show({kind:'collection'})}><Plus/></Button></div>
-     {collections.map(c=><div key={c.id} className={'nav folder '+(section===c.id?'active':'')}>
+     {collections.map(c=><div key={c.id} className={'nav folder '+(section===c.id?'active ':'')+(held?'receptive ':'')+(over===c.id?'receiving':'')}
+      onDragOver={e=>{if(held&&e.dataTransfer.types.includes('application/x-paperlume-paper')){e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='copy';dropTarget(c.id)}}}
+      onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null)&&over===c.id)dropTarget('')}}
+      onDrop={e=>{if(!held||!e.dataTransfer.types.includes('application/x-paperlume-paper'))return;e.preventDefault();e.stopPropagation();void classify(c.name)}}>
        <button title={c.name} onClick={()=>choose(c.id)}><Folder color={c.color} fill={c.color+'23'}/><span>{c.name}</span></button>
        <Button label="编辑分类" onClick={()=>show({kind:'collection',group:c})}><Ellipsis/></Button>
      </div>)}
@@ -184,7 +208,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
     </header>}
      {writing?null:relations?<Suspense fallback={<div className="boot"><Loader2 className="spin"/></div>}><Relations papers={alive} focus={graphId} set={showGraph} open={open} startIds={compareIds}/></Suspense>:<main className="shelf" ref={main} onScroll={e=>{const el=e.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<400)more(n=>n+80)}}>
      <div className="inner" key={section}>
-       {hasBanner&&<Spotlight key={latest?.id||'fresh'} library={alive} last={latest} open={open} sample={()=>runImport('sample')}/>}
+       {hasBanner&&<Spotlight key={latest?.id||'fresh'} library={alive} last={latest} open={open} peek={peek} sample={()=>runImport('sample')}/>}
       <div className={'libraryTools '+(noteMode?'solo':'')+(batch.length?' selectMode':'')}>
       <div className="heading"><h1 title={title}>{q?'搜索结果':title}</h1><span className="counter">{noteMode?annotations.length:rows.length}</span>
        {group&&<Button label="修改分类" onClick={()=>show({kind:'collection',group})}><PenLine/></Button>}
@@ -217,7 +241,13 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
       </button>)}</div>:null}
       {!noteMode&&rows.length>0&&<div className={cards?'papers cards':'papers'}>
        {rows.slice(0,limit).map((p,i)=><article className={'paper '+(marked.has(p.id)?'marked':'')} key={p.id} onClick={e=>{if(e.ctrlKey||e.shiftKey)toggle(p.id);else startPaper(p)}} tabIndex={0}
-         onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget)startPaper(p)}} onPointerEnter={()=>{if(p.hasPdf)anticipateReading()}} onFocus={()=>{if(p.hasPdf)anticipateReading()}}>
+         draggable={!trash} onDragStart={e=>{if(trash)return;e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('application/x-paperlume-paper',p.id);hold(p.id)}}
+         onDragEnd={()=>{hold('');dropTarget('')}} onKeyDown={e=>{
+            if(e.target!==e.currentTarget)return
+            if(e.key==='Enter')startPaper(p)
+            if(!trash&&e.key===' '){e.preventDefault();peek(p)}
+            if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();const adjacent=e.key==='ArrowDown'?e.currentTarget.nextElementSibling:e.currentTarget.previousElementSibling;(adjacent as HTMLElement|null)?.focus()}
+         }} onPointerEnter={()=>{if(p.hasPdf)anticipateReading()}} onFocus={()=>{if(p.hasPdf)anticipateReading()}}>
         <div className="check" onClick={e=>{e.stopPropagation();toggle(p.id)}}><Cover paper={p} index={coverOrder.get(p.id)??i}/><input aria-label={'选择 '+p.title} type="checkbox" checked={marked.has(p.id)} readOnly/></div>
         {cards&&<span className="cardMeta">{p.pages?p.pages+' 页':p.hasPdf?'PDF':'仅题录'}</span>}
         <div className="paperInfo">
@@ -230,6 +260,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
           {p.tags.length>0&&<div className="rowTags">{p.tags.slice(0,3).map(t=><button key={t} onClick={e=>{e.stopPropagation();choose('tag:'+t)}}>{t}</button>)}</div>}
         </div>
         <div className="paperTools" onClick={e=>e.stopPropagation()}>
+         {!trash&&<Button label="论文速览 · 空格" cls="rowPeek" onClick={()=>peek(p)}><PanelRightOpen/></Button>}
          {!trash&&<Button label="查看文献关系" cls="rowGraph" onClick={()=>{compare([]);graph(p)}}><Network/></Button>}
          <div className={'readStatus '+p.status}><Select label="阅读状态" value={p.status} options={statusText} onChange={status=>patch(p.id,{status:status as Paper['status']})}/>{p.status==='reading'&&!!p.pages&&<i><b style={{width:pct(p)+'%'}}/></i>}</div>
          {!trash&&<Button label={p.starred?'取消星标':'加星标'} cls={p.starred?'starred':''} onClick={()=>patch(p.id,{starred:!p.starred})}><Star fill={p.starred?'currentColor':'none'}/></Button>}
@@ -247,6 +278,8 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
       </div>:!(noteMode?annotations.length:rows.length)&&<div className="empty"><BookOpenText/>{q?'没有找到相关内容':noteMode?'选中文字并高亮，批注会汇集在这里':trash?'回收站是空的':'这里还没有论文'}</div>}
      </div>
     </main>}
+    {previewPaper&&!hidden&&!writing&&!relations&&<PaperPreview paper={previewPaper} rows={rows} peek={peek} dismiss={()=>inspect('')} patch={patch} prefs={prefs} open={open}
+       edit={paper=>show({kind:'edit',paper})} attach={paper=>void runImport('importPdf',{attachTo:paper.id})}/>}
    </div>
  </div>
 }

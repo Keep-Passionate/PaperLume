@@ -1,3 +1,4 @@
+import {ModeOptions} from './Appearance'
 import {Reading,sourceLink} from './catalog'
 import {lazy,Suspense,useState,useContext,useEffect,type ReactNode} from 'react'
 import {Archive,Check,ChevronRight,CircleAlert,CircleCheck,Database,FilePlus2,FolderOpen,Loader2,RefreshCw,Trash2} from 'lucide-react'
@@ -141,7 +142,7 @@ export function Dialogs({data:d,info,prefs,setPref,close,collections,patch,choos
     <button className="secondary" type="button" disabled={checking} onClick={testAccess}>{checking?<Loader2 className="spin"/>:null}测试翻译</button>
     {test&&<p className="hint">{test}</p>}
    </>:tab==='外观'?<>
-     <div className="styleHeader"><div><b>折光</b><p>PaperLume · Prism</p></div></div>
+     <ModeOptions value={config.theme} change={theme=>change({...config,theme})}/>
      <div className="field">界面动效<Select label="界面动效" options={{auto:'跟随系统',off:'减少动态效果'}} value={config.motion} onChange={motion=>change({...config,motion})}/></div>
      <div className="field">列表密度<Select label="列表密度" options={{normal:'舒展',dense:'紧凑'}} value={config.density} onChange={density=>change({...config,density})}/></div>
    </>:tab==='本地数据'?<>
@@ -159,6 +160,6 @@ export function Dialogs({data:d,info,prefs,setPref,close,collections,patch,choos
    {status&&<p className="hint">{status}</p>}
   </>,async()=>{
     if(!/^[a-zA-Z0-9._:-]{1,120}$/.test(config.model.trim()))throw Error('请填写有效模型名称。')
-    for(const k of ['model','target','glossary','density','motion'])if(config[k]!==prefs[k])await setPref(k,config[k].trim())
+    for(const k of ['model','target','glossary','density','motion','theme'])if(config[k]!==prefs[k])await setPref(k,config[k].trim())
   },'保存设置',true)
 }

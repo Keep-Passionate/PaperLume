@@ -1,22 +1,26 @@
+/** Render the app's own vector mark at native Windows icon sizes. */
 import {chromium} from 'playwright-core'
 import {readFileSync,writeFileSync} from 'node:fs'
+const mark=readFileSync('public/mark.svg','utf8')
 const browser=await chromium.launch({channel:'msedge',headless:true})
 try{
-const page=await browser.newPage({viewport:{width:256,height:256}})
-await page.setContent('<style>body{margin:0}svg{display:block;width:100%;height:100%}</style>'+readFileSync('public/mark.svg','utf8'))
-const sizes=[16,24,32,48,64,128,256],pics=[],head=Buffer.alloc(6+16*sizes.length)
-head[2]=1;head[4]=sizes.length
-let at=head.length
-for(const [i,size] of sizes.entries()){
- await page.setViewportSize({width:size,height:size})
- const pic=await page.screenshot({omitBackground:true})
- const offset=6+16*i
- head[offset]=head[offset+1]=size%256
- head[offset+4]=1;head[offset+6]=32
- head.writeUInt32LE(pic.length,offset+8)
- head.writeUInt32LE(at,offset+12)
- pics.push(pic)
- at+=pic.length
-}
-writeFileSync('../desktop/App.ico',Buffer.concat([head,...pics]))
+ const page=await browser.newPage({deviceScaleFactor:1})
+ await page.setContent('<style>body{margin:0}svg{display:block;width:100vw;height:100vh}</style>'+mark)
+ const sizes=[16,20,24,32,40,48,64,96,128,256]
+ const header=Buffer.alloc(6+16*sizes.length),entries=[]
+ header.writeUInt16LE(1,2);header.writeUInt16LE(sizes.length,4)
+ let offset=header.length
+ for(const [index,n] of sizes.entries()){
+   await page.setViewportSize({width:n,height:n})
+   const image=await page.screenshot({omitBackground:true,type:'png'})
+   if(image.readUInt32BE(16)!==n||image.readUInt32BE(20)!==n)throw Error('Unexpected icon size')
+   const i=6+16*index
+   header[i]=n%256;header[i+1]=n%256
+   header.writeUInt16LE(1,i+4);header.writeUInt16LE(32,i+6)
+   header.writeUInt32LE(image.length,i+8);header.writeUInt32LE(offset,i+12)
+   entries.push(image)
+   offset+=image.length
+ }
+ writeFileSync('../desktop/App.ico',Buffer.concat([header,...entries]))
+ console.log('Windows app icon',sizes.length,'sizes,',offset,'bytes')
 }finally{await browser.close()}

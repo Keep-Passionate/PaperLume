@@ -45,8 +45,8 @@ small,.muted{font-size:13px;color:var(--muted)}
 .select{cursor:pointer;position:relative;gap:6px;padding:5px 9px;border-radius:7px;justify-content:space-between;white-space:nowrap;font-size:13px}
 .select select{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
 .select option{color:var(--text);background:var(--surface)}
-.drag{app-region:drag;-webkit-app-region:drag}
-.no-drag,button,input,.select,.menu,textarea,.readerTitle h3{-webkit-app-region:no-drag;app-region:no-drag}
+/* Native window moves are requested once per gesture by useWindowDrag. */
+.drag{user-select:none}
 .win{height:100%;margin-left:12px}
 .win button{height:100%;width:45px;border-radius:0;color:var(--sub)}
 .win button:hover{background:var(--hover)}

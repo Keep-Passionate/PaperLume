@@ -6,6 +6,10 @@ PaperLume is a local-first PDF library and writing desk for Windows. It connects
 
 ![研光书库与阅读入口](docs/screens/library.png)
 
+右上角的太阳和月亮可以切换 **素白** 与 **曜黑**。在山水或银色光带上左右拖动，浏览接下来想读的论文。按空格展开[论文速览](docs/screens/peek.png)，用左右键切换，原来的阅读进度会保留。把论文拖到左边的分类就能归档，已有分类也会保留。
+
+![素白书库](docs/screens/paper.png)
+
 ## 从一篇论文开始
 
 1. 导入 PDF，或从 BibTeX、RIS、CSL JSON、Zotero RDF 和 Zotero 10 本机库选择书目。文件复制到本地，后台逐页建立全文索引。
@@ -20,7 +24,7 @@ PaperLume is a local-first PDF library and writing desk for Windows. It connects
 | --- | --- |
 | ![精读](docs/screens/read.png) | ![思维导图](docs/screens/tree.png) |
 
-截图中的个人书目和稿件为演示数据。顶会例句来自有原文链接的公开论文。[示例 PDF](web/public/sample.pdf) 由本项目编写。书库支持列表和[卡片视图](docs/screens/cards.png)。可在偏好设置中减少动效。[界面素材与生成提示词](docs/art.md)
+截图中的个人书目和稿件为演示数据。顶会例句来自有原文链接的公开论文。[示例 PDF](web/public/sample.pdf) 由本项目编写。书库支持列表和[卡片视图](docs/screens/cards.png)。可在偏好设置中减少动效。[界面设计和动效](docs/art.md)
 
 ## 在 Windows 上构建
 
@@ -41,7 +45,7 @@ PaperLume is a local-first PDF library and writing desk for Windows. It connects
 | 位置 | 操作 |
 | --- | --- |
 | 书库 | Ctrl + O 导入，Ctrl + K 搜索，Ctrl + J 进入写作台 |
-| 阅读器 | Ctrl + F 搜索，Alt + T 翻译，Alt + H 高亮，F11 专注，方向键翻页 |
+| 阅读器 | Ctrl + F 搜索，Alt + T 翻译，Alt + H 高亮，F11 专注，方向键翻页。悬停页码条查看原页，松开鼠标跳页 |
 | 写作台 | Ctrl + Enter 预览建议请求，Ctrl + S 保存，Ctrl + Shift + F 专注，双击章节标题可改名 |
 | 联动 | 从文献菜单复制研光链接，或从桌面打开 `paperlume://library`、`paperlume://writing`、`paperlume://graph`、`paperlume://zotero` |
 
@@ -51,7 +55,7 @@ PaperLume is a local-first PDF library and writing desk for Windows. It connects
 - **凭据**　按需读取 `OPENAI_API_KEY`。也可在设置中临时输入，使用 Windows DPAPI 保护密钥，或关联只含密钥的 TXT。关联方式只保护路径，原文件需自行妥善保管。密钥和认证缓存不进入书库备份。
 - **OpenAI**　翻译默认使用 [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) 中等思考。写作默认 Max，可改为低、中、高或极高。应用通过 [Responses API](https://developers.openai.com/api/docs/guides/streaming-responses) 发起请求，设置 `store: false`。翻译发送选定文字和术语。写作发送预览中的简报、选段和当次确认的材料。网络调用会产生延迟，也可能计费。
 - **私有仓库**　可通过 Git for Windows 的已登录账户只读查看 GitHub 提交，或选择本地 Git 仓库的 HEAD。按行摘录，不执行仓库脚本。勾选摘录后，所选文字才会出现在发送预览里。[写作与证据说明](docs/writing.md)
-- **论文检索**　书库和精选例句可以离线使用。主会检索按用户选择读取 ACL Anthology 的公开会议数据，关键词在本地匹配。外部原文链接使用系统浏览器打开。
+- **论文检索**　书库和精选例句可以离线使用。主会检索按用户选择读取 ACL Anthology、PMLR 与 NeurIPS 公开论文集，关键词在本地匹配。外部原文链接使用系统浏览器打开。
 - **Zotero**　仅访问本机回环地址。启用本机接口后，本机其他程序也能读取 Zotero。只读核对不申请写入权限。实际写入需要预览、确认和 Zotero 自身的授权，后续同步遵从 Zotero 设置。[交换格式与授权说明](docs/exchange.md)
 
 ## 使用范围
@@ -74,6 +78,7 @@ node tests/notes/smoke.mjs
 node tests/network.mjs
 Push-Location web
 node desktop-test.mjs
+node interaction-test.mjs
 node restart-test.mjs
 node workflow-test.mjs
 node showcase.mjs

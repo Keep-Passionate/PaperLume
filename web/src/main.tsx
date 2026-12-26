@@ -1,4 +1,5 @@
 import {Component,type ReactNode,memo,useLayoutEffect,Suspense,useMemo,useEffect,useRef,useState} from 'react'
+import {AppearanceProvider,type Mode} from './Appearance'
 import {createRoot} from 'react-dom/client'
 import {CheckCircle2,FileUp,Loader2,X} from 'lucide-react'
 import type {Collection,ImportEntry,ImportResult,Library,Paper} from './types'
@@ -7,9 +8,10 @@ import {parseInWorker} from './exchange/client'
 import {Bookcase} from './Bookcase'
 import {readerScreen,prepareReader,beginReading,deskScreen,graphScreen} from './screens'
 import type {Material} from './writing/document'
+import {prepareRecentDraft} from './writing/recent'
 import {saveBeforeClose} from './writing/closing'
 import {Dialogs,type Overlay} from './Dialogs'
-import {Button} from './ui'
+import {Button,useWindowDrag} from './ui'
 import {Reading,readData,type Catalog} from './catalog'
 import './app.css'
 import './themes.css'
@@ -36,6 +38,7 @@ class ScreenGuard extends Component<{children:ReactNode;reset:()=>void},{failed:
 }
 
 function App(){
+ useWindowDrag()
  const [lib,setLib]=useState<Library>({papers:[],collections:[],settings:{}})
  const [info,setInfo]=useState<Info>({root:'',maximized:false,keyAvailable:false,version:''})
  const [overlay,setOverlay]=useState<Overlay|null>(null)
@@ -54,7 +57,8 @@ function App(){
  const [revision,setRevision]=useState(0)
  const reloading=useRef(0)
  const task=useRef(''), toast=useRef(0), indexing=useRef(0), generation=useRef(0)
- const prefs={...defaults,...lib.settings,theme:'dark'}
+ const mode:Mode=lib.settings.theme==='light'?'light':'dark'
+ const prefs={...defaults,...lib.settings,theme:mode}
  const reading=useMemo(()=>({catalog,graph:(p:Paper)=>{showGraph(p.id);choose('relations');enter(null)}}),[catalog])
  const paper=reader?lib.papers.find(p=>p.id===reader.id):undefined
  const collection=lib.collections.find(c=>c.id===section)
@@ -68,8 +72,12 @@ function App(){
  useEffect(()=>{
     if(!info.root)return
     void call('ready').then(ms=>{if(typeof ms==='object')document.documentElement.dataset.startup=JSON.stringify(ms)})
-    const ticket=requestIdleCallback(prepareReader,{timeout:1100})
-    const views=requestIdleCallback(()=>{deskScreen.prepare();graphScreen.prepare()},{timeout:1800})
+    // The writing code is local and small. Resolve it before the user's
+    // first click, while PDF parsing and data access remain demand driven.
+    deskScreen.prepare()
+    prepareRecentDraft()
+    const ticket=requestIdleCallback(prepareReader,{timeout:900})
+    const views=requestIdleCallback(graphScreen.prepare,{timeout:1300})
     return ()=>{cancelIdleCallback(ticket);cancelIdleCallback(views)}
  },[info.root])
  const recheck=useStable(async()=>{const data=await call<Info>('info');setInfo(data);return data})
@@ -175,7 +183,7 @@ function App(){
  useEffect(()=>{window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[key])
  if(fatal)return <div className="boot">{fatal}<Button label="关闭" onClick={()=>call('window',{action:'close'})}><X/></Button></div>
  if(!info.root)return <div className="boot"><img src="/mark.svg" alt=""/>PaperLume</div>
- return <ScreenGuard reset={()=>{enter(null);setOverlay(null);choose('all');setDrag(false);setRevision(x=>x+1)}}><Reading.Provider value={reading}><div className="app" onDragOver={e=>{e.preventDefault();if(!paper&&!overlay&&e.dataTransfer.types.includes('Files'))setDrag(true)}} onDragLeave={e=>{if(!e.relatedTarget)setDrag(false)}} onDrop={e=>{
+ return <ScreenGuard reset={()=>{enter(null);setOverlay(null);choose('all');setDrag(false);setRevision(x=>x+1)}}><AppearanceProvider mode={mode} change={setPref}><Reading.Provider value={reading}><div className="app" onDragOver={e=>{e.preventDefault();if(!paper&&!overlay&&e.dataTransfer.types.includes('Files'))setDrag(true)}} onDragLeave={e=>{if(!e.relatedTarget)setDrag(false)}} onDrop={e=>{
    e.preventDefault();setDrag(false)
    const files=Array.from(e.dataTransfer.files)
    if(files.length&&!reader&&!overlay)void runImport('drop',{},files)
@@ -191,6 +199,6 @@ function App(){
    {drag&&<div className="drop"><FileUp size={42}/>松开鼠标，导入 PDF</div>}
    {busy&&<div className="toast progress"><Loader2 className="spin"/>{busy}<button onClick={()=>call('cancel',{job:task.current})}>停止</button></div>}
    {message&&<div className="toast" role="status"><CheckCircle2/>{message}<Button label="知道了" onClick={()=>show('')}><X/></Button></div>}
- </div></Reading.Provider></ScreenGuard>
+ </div></Reading.Provider></AppearanceProvider></ScreenGuard>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

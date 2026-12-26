@@ -101,6 +101,35 @@ internal static class ExchangeChecks
         Ok(examples.Count==1&&examples[0].Excerpt==text&&examples[0].Page==1,"heading, page, references cutoff");
         try{Conference.Parse("2025.acl",Encoding.UTF8.GetBytes("<!DOCTYPE collection [<!ELEMENT collection ANY>]><collection/>"));Ok(false,"DTD blocked");}
         catch(System.Xml.XmlException){checks++;}
+        var numbered=Conference.Pick(article,[(1,text+" 1. Introduction"),(2,"References [1] John Example. We propose a new method on a different task."),(3,text.Replace("simple","second"))],"method",[],"",default);
+        Ok(numbered.Count==1&&numbered[0].Excerpt==text,"numbered references and running section numbers");
+        const string ic="Volume 306: International Conference on Machine Learning";
+        const string paper="""
+            <div class="paper"><p class="title">A Test &amp; Demonstration</p>
+            <span class="authors">First,&nbsp;Second</span>
+            <a href="https://proceedings.mlr.press/v306/demo26a.html">abs</a>
+            <a href="https://raw.githubusercontent.com/mlresearch/v306/main/assets/demo26a/demo26a.pdf">PDF</a></div>
+            """;
+        var pmlr=Conference.ParseMl("2026.icml",Encoding.UTF8.GetBytes(ic+
+          paper.Replace("demo26a","position26a").Replace("A Test","Position: A Test")+
+          paper.Replace("demo26a","../invalid")+paper.Replace("raw.githubusercontent.com","example.org")+paper+paper)).Single();
+        Ok(pmlr.Title=="A Test & Demonstration"&&pmlr.Key=="2026.icml:demo26a"&&pmlr.Authors=="First, Second","PMLR venue, slug, allowed PDF, deduplication and markup");
+        Ok(pmlr.Pdf!.EndsWith("demo26a/demo26a.pdf")&&pmlr.Url!.EndsWith("demo26a.html"),"PMLR landing page and PDF are distinct");
+        const string ni="Advances in Neural Information Processing Systems 38 Main Conference <p class=\"book-meta\">NeurIPS 2025</p>";
+        const string main="""
+            <li class="conference" data-track="conference"><div class="paper-content">
+            <a title="paper title" href="/paper_files/paper/2025/hash/0123456789abcdef0123456789abcdef-Abstract-Conference.html">Test Paper</a>
+            <span class="paper-authors">First Author, Second Author</span></div><span>Main Conference Track</span></li>
+            """;
+        var neurips=Conference.ParseMl("2025.neurips",Encoding.UTF8.GetBytes(ni+main.Replace("Conference.html","Creative_AI_Track.html")+
+            main.Replace("2025/hash","2024/hash")+main.Replace("Main Conference","Other")+main)).Single();
+        Ok(neurips.Title=="Test Paper"&&neurips.Venue=="NeurIPS 2025"&&neurips.Abstract=="","main papers only, titles are not examples");
+        var line=Conference.Pick(neurips,[(4,text)],"method",[],"",default).Single();
+        Ok(line.Page==4&&line.Url!.EndsWith("-Abstract-Conference.html")&&line.Pdf!.EndsWith("-Paper-Conference.pdf"),"citation links survive extraction");
+        foreach(var probe in new[]{("2025.neurips",ni+main.Replace("Main Conference","Datasets")),("2025.icml",ic+paper),("2026.icml",ic+paper.Replace("v306/","v305/"))}){
+            try{Conference.ParseMl(probe.Item1,Encoding.UTF8.GetBytes(probe.Item2));Ok(false,"wrong track or mismatched year");}
+            catch(InvalidDataException){checks++;}
+        }
     }
 
     sealed class SimulatedServer:HttpMessageHandler

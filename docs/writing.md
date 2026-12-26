@@ -13,7 +13,7 @@
 
 - **精选** 提供七篇公开论文的短例句，含原文、中文解释、写法优点和适用条件。来源包括 ACL、EMNLP、NAACL、NeurIPS 和 ICML。原文与 PDF 分开链接。
 - **书库** 仅纳入识别为 ACL、EMNLP 或 NAACL 主会、且题名、DOI、会名与本地首页相符的文献。可跳到原 PDF 核对。
-- **主会检索** 使用 [ACL Anthology 官方数据](https://github.com/acl-org/acl-anthology)。首次检索按指定会次下载目录，在本机按关键词打分。仅在点击提取正文时下载对应论文，最多检查前 18 页。自动摘句是按章节和关键词排序的候选，页码为 PDF 文件页。非主会的 Findings、研讨会和行业轨道不作为主会例句。此功能没有覆盖全部学科和会议。
+- **主会检索** 使用 [ACL Anthology 维护的元数据](https://github.com/acl-org/acl-anthology)、[ICML 的 PMLR 正式论文集](https://proceedings.mlr.press/) 和 [NeurIPS 主会论文集](https://proceedings.neurips.cc/paper_files/paper/2025/vol38-main-conference)。ICML 支持 2022 至 2026 年，NeurIPS 支持 2022 至 2025 年。后两者先匹配主会目录题名，再核对 PDF 首页。只有通过核验的正文才能提供例句。首次检索按指定会次下载目录，在本机按关键词打分。仅在点击提取正文时下载对应论文，最多检查前 18 页。自动摘句是按章节和关键词排序的候选，页码为 PDF 文件页。非主会的 Findings、研讨会和行业轨道不作为主会例句。此功能没有覆盖全部学科和会议。
 - **中文对照** 精选例句已内置中文。自动摘句可主动翻译，或选入一次写作请求取得中文讲解和使用限制。示例用于观察写法，并不直接支持用户稿件中的论断。
 
 ## 在 Git 提交中选取材料

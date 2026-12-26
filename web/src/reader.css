@@ -66,7 +66,7 @@
   background:var(--accent);opacity:.68;z-index:2;
 }
 .reader .pl-sheet {box-shadow:0 1px 3px #0c292912,0 7px 20px #1329250c,0 0 0 1px #18332f0c}
-[data-theme=dark] .canvasArea {background:#0e1121}
+[data-theme=dark] .reader .canvasArea {background:var(--bg)}
 .focused .readerBar {height:40px}
 .focused .readerTitle {height:38px}
 .reader.show-map .readerBar {display:none}
@@ -160,36 +160,16 @@
 .tools .translateExtra button:not(:disabled):hover {color:var(--accent)}
 .tools .translateExtra svg {width:15px;height:15px;color:var(--r-quiet)}
 
-/* The short reading cue shares the library's theme. Its illustration stays
-   at the far edge, outside the instruction text. */
 .tools .translateGuide {
-  position:relative;isolation:isolate;overflow:hidden;
-  display:grid;grid-template-columns:auto 1fr;align-items:center;justify-items:start;
-  gap:6px 9px;padding:17px;
-  background:#ecf5f0;border-radius:var(--r-radius);
-  color:var(--text);
+  position:relative;overflow:hidden;display:grid;grid-template-columns:auto 1fr;
+  align-items:center;gap:5px 10px;padding:15px;background:var(--well);
+  color:var(--text);border:1px solid var(--line);border-radius:12px;
 }
-.tools .translateGuide:before {
-  content:'';position:absolute;inset:0;
-  background:linear-gradient(90deg,#ecf5f0 26%,#ecf5f0e0 52%,#ecf5f01a 89%),url('/prism.png') 82% 54%/cover;
-  opacity:.84;z-index:-1;pointer-events:none;
-}
-.tools .translateGuide .glyph {
-  display:flex;align-items:center;justify-content:center;flex:none;
-  width:25px;height:25px;border-radius:7px;background:#ffffffa8;color:var(--accent);
-}
-.tools .glyph svg {width:17px;height:17px;stroke-width:1.9}
-.tools .translateGuide h3 {font-size:15px;font-weight:650}
-.tools .translateGuide p {
-  grid-column:1/-1;color:var(--r-ink);font-size:12.5px;line-height:1.79;
-  text-wrap:pretty;
-}
+.tools .translateGuide .glyph {width:26px;height:26px;border-radius:7px;background:var(--soft);color:var(--text)}
+.tools .glyph svg {width:17px;height:17px}
+.tools .translateGuide h3 {font-size:14px;font-weight:600}
+.tools .translateGuide p {grid-column:1/-1;color:var(--sub);font-size:13px;line-height:1.79}
 .tools .translateGuide .link {grid-column:1/-1;font-weight:600;padding-block:3px}
-[data-theme=dark] .tools .translateGuide {background:#262d51}
-[data-theme=dark] .tools .translateGuide:before {
-  background:linear-gradient(92deg,#1d274d,#1b2544d6 54%,#0d1a3d25),url('/prism.png') 39% 51% /cover;
-}
-[data-theme=dark] .tools .translateGuide .glyph {background:#cdd4ff18}
 
 /* Page anchors form a single route that scans from top to bottom. */
 .tools .readingGuide {font-size:13px;padding-top:6px}
@@ -344,30 +324,44 @@
   .tools .translateGuide {padding-block:12px}
 }
 
-.reader .readerTitle{background:linear-gradient(108deg,#171b2e,#151827 68%,#191c31)}
-.reader .readerBar{background:#111421}
-.reader .reader-map{border:1px solid #a2aeef27;color:#d7dfff;background:linear-gradient(111deg,#5572bf26,#9569fc1a)}
-.reader .reader-map:hover{color:#f0f0ff;border-color:#a2aeef80}
-.reader .tools{background:linear-gradient(160deg,#1c2032,#131622 55%,#141724);border-left:1px solid #ffffff0d}
-.reader .tools .translationBar .primary,.tools .manual .primary{color:#11142b;background:var(--glass);border-color:transparent;box-shadow:var(--inner),0 4px 18px #6864dd21}
-.reader .tools .translationBar .primary:hover,.tools .manual .primary:hover{background:var(--mist)}
-.reader .tools .tabs button.active{color:#c6d5ff}
-.reader .tools .tabs button.active::before{background:#282f4a}
-.reader .tools .readingGuide>button:hover{background:#252941}
-.reader .tools .readingGuide>button.here{background:linear-gradient(90deg,#39477655,#2b334a70)}
-.reader .tools .translateGuide{border:1px solid #849aff26;border-radius:15px;padding:17px 15px}
-.reader .tools .translateGuide p{color:#d1d8f5}
-.reader .tools .modelInfo{color:#a2abc3;padding-top:12px;display:flex;gap:5px 9px;align-items:center;flex-wrap:wrap}
-.activeModel{font:500 12px/1.4 "Segoe UI",sans-serif;letter-spacing:.03em;color:#c4d2fc}
-.effortLabel{font-size:11.5px;color:#b9cbff;padding:2px 7px;border-radius:6px;background:#6e8df91a}
+.reader .readerTitle{background:var(--side)}
+.reader .readerBar{background:var(--bg)}
+.reader .reader-map{border:1px solid var(--line);color:var(--text);background:var(--surface)}
+.reader .reader-map:hover{background:var(--hover);border-color:var(--lift)}
+.reader .tools{background:var(--side);border-left:1px solid var(--line)}
+.reader .tools .translationBar .primary,.tools .manual .primary{color:var(--on-solid);background:var(--solid);border-color:transparent;box-shadow:none}
+.reader .tools .translationBar .primary:hover,.tools .manual .primary:hover{background:var(--solid-hover)}
+.reader .tools .tabs button.active{color:var(--text)}
+.reader .tools .tabs button.active::before{background:var(--soft)}
+.reader .tools .readingGuide>button:hover{background:var(--hover)}
+.reader .tools .readingGuide>button.here{background:var(--soft)}
+.reader .tools .modelInfo{color:var(--muted);padding-top:12px;display:flex;gap:5px 9px;align-items:center;flex-wrap:wrap}
+.activeModel{font:500 12px/1.4 "Segoe UI",sans-serif;letter-spacing:.03em;color:var(--link)}
+.effortLabel{font-size:11.5px;color:var(--purple);padding:2px 7px;border-radius:6px;background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .reader .tools .modelInfo p{flex:0 0 100%}
-.translationSource{display:block;margin:3px 0 10px;font-size:11.5px;color:#96a2c2}
+.translationSource{display:block;margin:3px 0 10px;font-size:11.5px;color:var(--muted)}
 .reader .tools .connecting{display:flex;align-items:center;gap:10px;min-height:52px;position:relative;margin:8px 0 20px}
-.reader .tools .connecting small{margin-left:auto;color:#b7c4ee;font-variant-numeric:tabular-nums}
-.pulseBeam{position:absolute;bottom:0;left:0;right:0;height:2px;border-radius:3px;background:#747fbe25;overflow:hidden}
-.pulseBeam::before{content:"";display:block;width:44%;height:100%;background:linear-gradient(90deg,transparent,#83d3ff,#c5a3ff,transparent);animation:pending-read 1.28s ease-in-out infinite}
+.reader .tools .connecting small{margin-left:auto;color:var(--link);font-variant-numeric:tabular-nums}
+.pulseBeam{position:absolute;bottom:0;left:0;right:0;height:2px;border-radius:3px;background:color-mix(in srgb,var(--accent) 12%,transparent);overflow:hidden}
+.pulseBeam::before{content:"";display:block;width:44%;height:100%;background:linear-gradient(90deg,transparent,var(--link),var(--purple),transparent);animation:pending-read 1.28s ease-in-out infinite}
 @keyframes pending-read{from{transform:translateX(-100%)}to{transform:translateX(225%)}}
-.reader .tools .original{color:#c1cae6}
-.reader .tools .translated{font-size:16px;line-height:1.98;color:#f3f5ff}
-.pl-sheet{box-shadow:0 4px 32px #05081590}
-.reader .canvasArea{background:#090b13}
+.reader .tools .original{color:var(--sub)}
+.reader .tools .translated{font-size:16px;line-height:1.98;color:var(--text)}
+.pl-sheet{box-shadow:0 4px 32px var(--shade)}
+.reader .canvasArea{background:var(--hover)}
+
+/* Interactive page index on the paper side of the split. */
+.pageTrail{position:absolute;inset:0 12px auto 0;height:9px;cursor:pointer;touch-action:none;z-index:5;outline:none;user-select:none}
+.pageTrail .trailLine{position:absolute;inset:0 0 auto;height:2px;background:var(--lift);transition:height .16s var(--rise)}
+.pageTrail .reader-progress{height:100%;opacity:.85}
+.pageTrail .trailMark,.pageTrail .trailPoint{position:absolute;z-index:4;left:0;top:0;width:4px;height:100%;background:var(--good);border-radius:1px;transform:translateX(-50%)}
+.pageTrail .trailMark.guided{background:var(--star);box-shadow:0 0 0 1px var(--bg)}
+.pageTrail:is(:hover,.holding,:focus-visible) .trailLine{height:6px}
+.pageTrail:is(:hover,.holding,:focus-visible) .trailMark{height:9px}
+.pageTrail .trailPoint{width:12px;height:12px;top:-3px;border-radius:50%;background:var(--text);border:2px solid var(--bg);box-shadow:0 1px 5px var(--shade);pointer-events:none}
+.trailPreview{width:172px;position:absolute;top:15px;transform:translateX(-50%);pointer-events:none;background:var(--surface);border:1px solid var(--line);padding:9px 10px;border-radius:12px;box-shadow:var(--shadow);text-align:center;color:var(--text);animation:trail-appear .12s var(--rise)}
+.trailPreview b{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.trailPreview b span{font-size:11px;color:var(--muted);font-weight:500}
+.trailPreview p{margin-top:5px;overflow:hidden;font-size:12px;color:var(--sub);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-height:1.55;text-wrap:pretty;overflow-wrap:anywhere}
+.trailSheet canvas{display:block;width:auto;max-width:138px;max-height:170px;margin:1px auto 9px;border-radius:3px;box-shadow:0 1px 7px var(--shade);animation:trail-appear .14s var(--rise)}
+@keyframes trail-appear{from{opacity:.4;translate:0 -3px}to{opacity:1;translate:0 0}}

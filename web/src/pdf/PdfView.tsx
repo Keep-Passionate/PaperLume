@@ -28,6 +28,7 @@ export interface PdfHandle {
   goTo(page:number,rect?:Rect):void
   search(query:string):void
   nextMatch(backwards?:boolean):void
+  previewPage(page:number,signal:AbortSignal):Promise<HTMLCanvasElement|null>
   getPageText(page:number):Promise<string>
   getPageParagraphs(page:number):Promise<Paragraph[]>
   clearSelection():void
@@ -290,6 +291,27 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
       const i=(active+(backwards?-1:1)+matches.length)%matches.length
       publish({matches,active:i,done})
       goTo(matches[i].page,matches[i].rect)
+    },
+    async previewPage(n,signal){
+      const file=session.current
+      if(!file||file.stopped||signal.aborted)return null
+      const page=await file.page(n)
+      if(signal.aborted||file.stopped)return null
+      const {width,height}=page.getViewport({scale:1})
+      if(!Number.isFinite(width+height)||Math.min(width,height)<.1)return null
+      const viewport=page.getViewport({scale:Math.min(282/width,342/height)})
+      const canvas=document.createElement('canvas')
+      canvas.width=Math.max(1,Math.round(viewport.width))
+      canvas.height=Math.max(1,Math.round(viewport.height))
+      const task=page.render({canvas,viewport})
+      const stop=()=>task.cancel()
+      signal.addEventListener('abort',stop,{once:true})
+      try{
+        await task.promise
+        if(signal.aborted||file.stopped){canvas.width=0;return null}
+        return canvas
+      }catch{canvas.width=0;return null}
+      finally{signal.removeEventListener('abort',stop)}
     },
     async getPageText(page) {
       if (!session.current) throw new Error('PDF 还未打开。')

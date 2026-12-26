@@ -1,5 +1,6 @@
 import type {Material} from './writing/document'
 import {Reading} from './catalog'
+import {PageTrail} from './PageTrail'
 import {NotesPane} from './NotesPane'
 import {useNoteDrafts} from './useNoteDrafts'
 import {lazy,useContext,Suspense,useEffect,useRef,useState} from 'react'
@@ -173,8 +174,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
   </div>
   <div className="readerBody">
    <div className="canvasArea">
-    <div className="reader-progress" role="progressbar" aria-label="当前页进度" aria-valuemin={0}
-      aria-valuemax={pages||1} aria-valuenow={pages?page:0} style={{transform:'scaleX('+(pages?page/pages:0)+')'}}/>
+    {pages>0&&<PageTrail pdf={pdf} pages={pages} page={page} guide={guide} outline={outline} notes={notes} go={go}/>}
     <PdfView ref={pdf} url={'https://papers.paperlume.invalid/'+p.id+'.pdf'} initialPage={initial.current} zoom={zoom} notes={notes}
       onPage={onPage} onReady={r=>{setPages(r.pages);toc(r.outline);if(r.pages!==p.pages)void patch(p.id,{pages:r.pages})}}
       onSelect={select} onNote={id=>{const n=notes.find(t=>t.id===id);if(n)chooseNote(n)}}

@@ -22,6 +22,11 @@ public sealed partial class LibraryStore
 
     static object Writing(Session s, string op, JsonElement a)
     {
+        // Fetch one consistent revision in one trip. Opening a draft does
+        // not need to load every archived title into the web view.
+        if (op == "resumeDraft")
+            return s.List("SELECT id,content,revision FROM writing_drafts WHERE archived=0 ORDER BY updated DESC,id DESC LIMIT 1",
+                r => new {id=r.GetString(0),content=r.GetString(1),revision=r.GetInt32(2)});
         if (op == "drafts")
             return s.List("SELECT id,title,updated,revision,archived FROM writing_drafts ORDER BY updated DESC",
                 r => new {id=r.GetString(0),title=r.GetString(1),updated=r.GetString(2),revision=r.GetInt32(3),archived=r.GetBoolean(4)});

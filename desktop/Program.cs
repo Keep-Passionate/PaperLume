@@ -78,7 +78,7 @@ internal sealed partial class ReaderWindow : Form
 {
     const string Host = "paperlume.invalid";
     const string Origin = "https://" + Host;
-    readonly WebView2 view = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(11,14,24), AllowExternalDrop=true };
+    readonly WebView2 view = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(10,11,13), AllowExternalDrop=true };
     readonly Task<LibraryStore> opening;
     LibraryStore db = null!;
     Translation translator = null!;
@@ -87,7 +87,7 @@ internal sealed partial class ReaderWindow : Form
     TaskCompletionSource<bool> drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly Label welcome = new() {
         Text="研光 PaperLume", Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleCenter,
-        ForeColor=Color.FromArgb(185,208,255), Font=new Font("Segoe UI",22f,FontStyle.Bold)
+        ForeColor=Color.FromArgb(233,234,236), Font=new Font("Segoe UI",22f,FontStyle.Bold)
     };
     bool loaded, closing, accepted;
 #if DEBUG
@@ -165,6 +165,23 @@ internal sealed partial class ReaderWindow : Form
         if (!IsDisposed) Close();
     }
 
+    [DllImport("user32.dll")]
+    static extern bool ReleaseCapture();
+    [DllImport("user32.dll", EntryPoint="PostMessageW")]
+    static extern bool PostWindowMessage(nint window, uint message, nuint param, nint location);
+
+    void BeginCaptionMove()
+    {
+        // Accept only an actual held press over this foreground window.
+        // Use the OS cursor position, never coordinates supplied by a document.
+        var point = Cursor.Position;
+        if (ActiveForm!=this || (MouseButtons & MouseButtons.Left)==0 || !Bounds.Contains(point)) return;
+        const uint WM_NCLBUTTONDOWN = 0x00A1;
+        const nuint HTCAPTION = 2;
+        ReleaseCapture();
+        PostWindowMessage(Handle, WM_NCLBUTTONDOWN, HTCAPTION, (point.X & 0xffff) | (point.Y << 16));
+    }
+
     protected override void WndProc(ref Message m)
     {
         // Preserve the native Windows resize frame, snap and shadows while extending the client area over the caption.
@@ -213,7 +230,9 @@ internal sealed partial class ReaderWindow : Form
             core.Settings.IsZoomControlEnabled = false;
             core.Settings.IsPinchZoomEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
-            core.Settings.IsNonClientRegionSupportEnabled = true;
+            // Rebuilding draggable regions while the layout changes can stall
+            // WebView messages on Windows. Start native moves on demand instead.
+            core.Settings.IsNonClientRegionSupportEnabled = false;
             core.Settings.AreBrowserAcceleratorKeysEnabled = false;
             core.Settings.AreHostObjectsAllowed = false;
             core.Settings.IsGeneralAutofillEnabled = false;
@@ -301,6 +320,7 @@ internal sealed partial class ReaderWindow : Form
         {
             case "window":
                 switch (Str(a,"action")) {
+                    case "move": BeginCaptionMove(); break;
                     case "min": WindowState=FormWindowState.Minimized; break;
                     case "max": WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized; break;
                     case "close": Close(); break;
@@ -384,7 +404,7 @@ internal sealed partial class ReaderWindow : Form
             case "exportManuscript": return await ExportManuscript(a,ct);
             case "importPdf": case "drop": case "importFolder": case "openBib": case "saveBib": case "addBatch": case "backup": case "sample":
                 return await Files(op,a,id,files,ct);
-            case "drafts": case "draft": case "draftVersions": case "draftVersion": case "saveDraft": case "archiveDraft":
+            case "resumeDraft": case "drafts": case "draft": case "draftVersions": case "draftVersion": case "saveDraft": case "archiveDraft":
             case "library": case "update": case "addEntry": case "trash": case "restore": case "purge":
             case "collection": case "removeCollection": case "notes": case "saveNote": case "removeNote":
             case "translationHistory": case "translationPair": case "setting": case "getSetting": case "indexErrors": case "reindex": case "search": case "clearTranslations": case "stats":

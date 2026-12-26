@@ -15,7 +15,8 @@ const markup='<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,
 const server=await createServer({
   root:web, configFile:false, logLevel:'error', esbuild:{jsx:'automatic'},
   cacheDir:path.join(here,'.cache','vite'), server:{host:'127.0.0.1',port:0,hmr:false,watch:null},
-  optimizeDeps:{include:['react','react/jsx-runtime','react-dom/client','pdfjs-dist']},
+  // Avoid rebuilding the dependency cache when the lazily imported mind map opens.
+  optimizeDeps:{noDiscovery:true,include:['react','react/jsx-runtime','react/jsx-dev-runtime','react-dom','react-dom/client','lucide-react','pdfjs-dist','saxes']},
   plugins:[{
     name:'local-fixture',
     resolveId(id){ if(id==='/src/test-reader.tsx') return entry },

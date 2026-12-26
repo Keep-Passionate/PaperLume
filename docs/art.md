@@ -1,25 +1,24 @@
-# 研光的界面与素材
+# 研光的两种外观
 
-一套暗色阅读界面。书库用玻璃书页和光谱区分入口，写作台以钢笔笔尖提示从阅读转入写作。正文以论文原页为中心。右侧译文和批注留在单独的侧栏中。
+[素白](screens/paper.png) 面向长时间阅读。纸面用偏暖的白，正文用深墨色，题名和导读使用衬线体。书库右侧的山脊由多层等高线构成，朱红色的太阳和几只飞鸟给视线一个落点。打开论文后，图景退场，正文、译文和批注各自保持可读的行宽。
 
-图像由本项目使用 OpenAI 图像生成工具制作，以下记录生成描述。界面文字、导航、控件和交互由代码实现。首页光迹与粒子使用 Canvas，指针靠近时光斑偏移。离开可见区域、切换页面、窗口隐藏或减少动态效果时停止。卡片封面取自一张八格插画，年份和来源由书目信息填充。封面只用于区分条目，不冒充出版社封面。
+[曜黑](screens/library.png) 用近黑的底色和银白色字形。鼠标靠近右侧时，三层曲线会沿着指针移动，交叠处形成明亮的折面。松开拖动时，论文标题和曲线一起换到下一篇。拖动只切换推荐位，进入阅读器才会更新打开记录。
 
-风格探索时参考了 [Aesthetics 的前端提示词集合](https://github.com/ZaynJarvis/aesthetics/blob/main/prompts/expanded-style-prompts.md)、[React Bits 的虹彩示例](https://reactbits.dev/backgrounds/iridescence)和 [Paper 的网格渐变](https://shaders.paper.design/mesh-gradient)。应用内没有加载这些站点的脚本。
+## 交互细节
 
-## 书库主图
+- 右上角的太阳或月亮用于切换外观。支持 View Transitions 的运行时会从按钮位置向外展开。偏好设置里可关闭动效。
+- 论文封面中的年份与出版物来自题录，线条根据题名生成。它是书库里的识别标记，不代表出版社封面。
+- 在列表中按空格打开[速览](screens/peek.png)。按左右键翻查相邻条目，按 Esc 回到原来的位置。速览里的摘要翻译需要主动点击。
+- 悬停在阅读器上方的页码条，可以提前查看原页。拖动期间只预览，松开后跳转。最多保留六幅缩略图，快速滑过时会取消过期请求。
 
-[prism.png](../web/public/prism.png)
+## 在本机绘制
 
-> Create ONE extremely polished original 3D art asset for the cover of a high-end reading app. Ultra-wide panoramic landscape composition, 2.5:1 or wider aspect ratio. This is the art alone, no interface, no mockup, no typography of any kind. Cinematic luxury product photograph of a single sculptural open book, levitating in a deep obsidian navy void. The book is made of dozens of impossibly thin, sweeping translucent optical-glass sheets, edges of luminous polished crystal and brushed iridescent titanium, caught mid page turn fanning upward in a graceful asymmetric arc like wings. It must read immediately and unmistakably as an open book with a sharp center gutter and pages, in oblique three-quarter view from slightly above. The curved glowing pages catch spectacular prism caustics. Cool moon-silver, luminous pale cyan and electric blue to the left, periwinkle, amethyst lilac and tiny warm coral-orange glints to the right. Beautiful true-to-life physical refraction inside the glass. Beneath it a subtle reflection on an endless black mirror. Around the book a handful of sophisticated sweeping curved strands of ultra-thin fiber optic light like long exposure fine music lines or layered contour lines in blue, pale lavender and rose curl in from the bottom left and race into the distance to the far right; long fluid panoramic elegant motion, no clutter. Sparse tiny stars of glinting light, galactic dust, soft blue atmosphere. Premium award-winning art direction, bold graphic silhouette, rich dark contrast, exquisite microdetail and dramatic rim lighting, filmic fine grain, elegant high-end tech keynote artwork. Composition is vital. Place the entire book at 61% across and 48% down the frame, its width covers about 48% of the image. Leave generous deep dark negative space above and below it. The leftmost fifth is nearly pure navy-black (#080b15) empty shadow fading smoothly to the subject. Top and side edges fade to ink black. Absolutely no letters, symbols, logos, rings, models, people, devices, extra books, landscapes, buildings, text, or borders.
+[Scenes.tsx](../web/src/Scenes.tsx) 用 Canvas 绘制山脊、飞鸟和银色曲线。[Shelf.tsx](../web/src/Shelf.tsx) 处理标题、封面和手势。[Appearance.tsx](../web/src/Appearance.tsx) 处理主题与减少动效偏好。[PageTrail.tsx](../web/src/PageTrail.tsx) 把页码、批注和原页缩略图放在一起。
 
-## 八张抽象封面
+插画离开可见区域、窗口隐藏或系统要求减少动画时，连续绘制会停止。交互、文字、PDF 和按钮均由各自的组件渲染。两套外观都可以离线使用，不会加载第三方脚本、在线字体或远程图片。
 
-[spectra.png](../web/public/spectra.png)
+## 设计参考
 
-> A perfectly aligned contact sheet of EIGHT spectacular abstract scientific cover artworks for the manuscripts of a futuristic research library. Overall aspect ratio 2:1 landscape, four equal columns by two equal rows, exactly 8 square cells. Equal-size tiles tiled edge-to-edge. No white space, no margins, no separators, no frames, no captions, no text or typography anywhere. No extra cells. Each individual cell is a rich full-bleed abstract 3D wallpaper with a single distinct macro form centered at 60 percent from the top inside the cell, descending into darker midnight tones in the upper quarter. Luxury album cover art direction. high-end editorial design for a physics journal, surreal yet exquisitely tactile, raytraced, glowing sculptural forms, beautifully controlled bloom, saturated clear color, ultra crisp forms, powerful dramatic lighting. Each tile should be a distinctly different color hue. From left to right: TOP ROW 1. Electric cobalt blue luminous folded glass sine wave fabric twisting, arctic cyan edges 2. brilliant violet orchid glass torus knot, amethyst crystal in motion 3. glowing coral pink and warm orange solar eclipse on vermillion sunset, flare over reflective hills 4. aquamarine translucent polyhedron of precision turquoise glass turning in deep teal mist. BOTTOM ROW from left to right: 5. bright golden amber cascading light spiral helix, copper graphite darkness 6. A large glowing white planet with ice-blue and pastel pale lilac atmospheric rings, dark ultramarine 7. opalescent pink and fuchsia thin layered metallic circular concentric sculptural silk waves 8. a soft bright sea-green glassy neon twisting organic helix ring on emerald. Cohesive style. Each tile will be shown at small size so make its shapes bold and its identity strong. No photos, no letters, no numbers, no human, no markings. Exact two by four grid.
+构图和用色参考了 [DesignMD 的 Paper](https://designmd.in/d/paper)、[HorizonX 的 Liquid Surface](https://horizonx.so/shaders/liquid-surface) 与 [PANO 的艺术指导示例](https://pano.vasa.works/item/website-styles/art-direction-design)。在研光中分别用留白、连续曲面和克制的焦点色实现这些方向。图形代码为项目自行编写。
 
-## 写作台主图
-
-[nib.png](../web/public/nib.png)
-
-> Create one original refined product hero artwork, no text or graphic design. A horizontal 2.8:1 panoramic keynote banner. Against an infinite near-black midnight navy void, an exquisite single optical-crystal fountain pen with a spectacular, opened, iridescent metal split nib is poised to write, entering from the upper right corner and pointing down-left. The sharp point touches a barely visible dark reflective ground at 65% across and 66% down. Macro close up of that single unmistakable classic fountain pen nib sculpted from luminous platinum, glass and brushed titanium, a hairline split, one tiny central breather hole, and subtle engraved parallel ridges reflecting electric pale cyan, sapphire, amethyst and soft coral light. From the nib a lovely flowing arc of gently luminous blue-lavender ink and several super-fine filaments glow like calligraphic long-exposure light painting, curving out softly towards the right. A few tiny suspended motes in the air. Dynamic diagonal composition, liquid glints, true-to-life physical refraction. Premium luxury brand CGI with cinematic tonal contrast, rich shadow, raytraced caustics, cool blue rim light and tiny warm apricot glints. No paper, NO letters, NO hands, no characters, no symbols, no logos, no writing. The entire left 45 percent of the image must be empty smoothly dark navy-black negative space. Make the pen the only strong shape, exclusively on the right, clearly legible even at thumbnail size, occupying 36% of the frame width. Clean, minimalist, elegant, crisp.
+早期基于静态插画的设计和生成提示词可在 [0.3 版设计记录](https://github.com/Keep-Passionate/PaperLume/blob/e0d7c4ffe1138ed334a747253bd855ebe3dfabc7/docs/art.md) 查阅。

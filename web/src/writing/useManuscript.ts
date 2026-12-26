@@ -1,7 +1,8 @@
 import {useEffect,useRef,useState} from 'react'
 import {call,explain,notify,useStable} from '../bridge'
+import {takeRecentDraft} from './recent'
 import {onClose} from './closing'
-import {hydrate,newDraft,type Draft,type DraftInfo} from './document'
+import {hydrate,newDraft,type Draft} from './document'
 
 type Change=Partial<Draft>|((d:Draft)=>Partial<Draft>)
 export function useManuscript(){
@@ -45,8 +46,9 @@ export function useManuscript(){
    busy.current=true;switching(true)
    try{
      await flush()
-     if(first)id=(await call<DraftInfo[]>('drafts')).find(x=>!x.archived)?.id
-     const found=id?await call<{content:string;revision:number}>('draft',{id}):null
+     const recent=first?await takeRecentDraft():undefined
+     const found=recent??(id?await call<{content:string;revision:number}>('draft',{id}):null)
+     if(recent)id=recent.id
      const item=found?hydrate(id!,found.content):newDraft()
      current.current=item;revision.current=found?.revision??0
      publish(item);dirty.current=!found;setState('已存本机');warn('')

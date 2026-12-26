@@ -56,6 +56,7 @@ internal sealed class Integration(string root)
         var id = Guid.NewGuid().ToString("N");
         JsonElement Save(int revision,string title,string checkpoint="") =>
             Call("saveDraft",new {id,revision,checkpoint,content=JsonSerializer.Serialize(new {title,sections=Array.Empty<string>()})});
+        Check(Call("resumeDraft").GetArrayLength()==0,"empty recent drafts");
         Check(Call("drafts").GetArrayLength()==0,"starts with no manuscript");
         Check(Save(0,"初稿").GetProperty("revision").GetInt32()==1,"first draft");
         Save(1,"改稿","采纳前");
@@ -71,8 +72,11 @@ internal sealed class Integration(string root)
         Check(Call("draftVersions",new {id}).GetArrayLength()==30,"bounded snapshots");
         Call("archiveDraft",new {id,archived=true});
         Check(Call("drafts")[0].GetProperty("archived").GetBoolean(),"archive");
+        Check(Call("resumeDraft").GetArrayLength()==0,"skip archived on open");
         Call("archiveDraft",new {id,archived=false});
         Check(!Call("drafts")[0].GetProperty("archived").GetBoolean(),"restore");
+        var recentDraft=Call("resumeDraft")[0];
+        Check(Text(recentDraft,"id")==id&&recentDraft.GetProperty("revision").GetInt32()==35&&Text(recentDraft,"content")==Text(Call("draft",new{id}),"content"),"resume a consistent snapshot");
         for(int i=0;i<22;i++) store.RememberAnswer(id,"q"+i,"v"+i);
         Check(store.FindAnswer(id,"q21")=="v21" && store.FindAnswer(id,"q0")==null,"bounded writer cache");
         Check(store.FindAnswer(Guid.NewGuid().ToString("N"),"q21")==null,"draft-scoped cache");

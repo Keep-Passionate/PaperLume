@@ -1,5 +1,5 @@
 .networkMap{
-  --net-peer:#7640be;--net-light:#31c69c;--net-dark:#034c48;
+  --net-peer:#80563d;--net-light:#93a99e;--net-dark:#293d38;
   --net-paper:color-mix(in srgb,var(--surface) 69%,var(--bg));
   --net-ink:color-mix(in srgb,var(--accent) 74%,var(--text));
   display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:hidden;
@@ -7,7 +7,7 @@
   container:map / inline-size;
   animation:rise .18s var(--rise);box-shadow:var(--rel-shadow)
 }
-:root[data-theme=dark] .networkMap{--net-peer:#ffc36a;--net-light:#f0eaff;--net-dark:#6252cd}
+:root[data-theme=dark] .networkMap{--net-peer:#e8c189;--net-light:#d8dfed;--net-dark:#495771}
 .netStrip,.netPages,.netCitations,.netReadout,.netDetails>div,.netZoom{display:flex;align-items:center}
 .netStrip{gap:22px;padding:8px 18px;min-height:46px;border-bottom:1px solid var(--line);color:var(--sub);font-size:13px;white-space:nowrap}
 .netCount{font-weight:650;color:var(--text)}

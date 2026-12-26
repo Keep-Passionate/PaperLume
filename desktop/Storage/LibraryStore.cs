@@ -183,7 +183,7 @@ public sealed partial class LibraryStore : IDisposable
     public object Handle(string op, JsonElement args) => op switch
     {
         "library" => Read(Library),
-        "drafts" or "draft" or "draftVersions" or "draftVersion" => Read(s=>Writing(s,op,args)),
+        "resumeDraft" or "drafts" or "draft" or "draftVersions" or "draftVersion" => Read(s=>Writing(s,op,args)),
         "saveDraft" or "archiveDraft" => Write(s=>Writing(s,op,args)),
         "update" => Write(sql => Update(sql, Id(args), Required(args, "patch"))),
         "addEntry" => Write(sql => AddEntry(sql, Required(args, "entry"))),

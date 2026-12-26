@@ -54,13 +54,13 @@ public sealed partial class LibraryStore
 }
 
 /// <summary>
-/// Public proceedings data comes from the ACL Anthology maintainers. Search
+/// Official sources include ACL Anthology, PMLR and NeurIPS. Search
 /// words, excerpts, draft contents and keys never appear in a request URL.
 /// </summary>
-internal sealed class Conference(string dataRoot,HttpClient? client=null)
+internal sealed partial class Conference(string dataRoot,HttpClient? client=null)
 {
-    internal record Article(string Key,string Title,string Venue,string Authors,string Abstract);
-    internal record Example(string Key,string Title,string Venue,string Authors,string Excerpt,int Page,string LocalId,string Move,int Score);
+    internal record Article(string Key,string Title,string Venue,string Authors,string Abstract,string? Url=null,string? Pdf=null);
+    internal record Example(string Key,string Title,string Venue,string Authors,string Excerpt,int Page,string LocalId,string Move,int Score,string? Url=null,string? Pdf=null);
     static readonly HttpClient Http=new(new SocketsHttpHandler{AllowAutoRedirect=false,UseCookies=false,
         AutomaticDecompression=DecompressionMethods.All,ConnectTimeout=TimeSpan.FromSeconds(10)})
         {Timeout=Timeout.InfiniteTimeSpan};
@@ -71,11 +71,11 @@ internal sealed class Conference(string dataRoot,HttpClient? client=null)
     static readonly HashSet<string> Tracks=["acl-long","acl-short","acl-main","emnlp-main","naacl-long","naacl-short","naacl-main"];
     static readonly Regex Words=new(@"[a-zA-Z][a-zA-Z0-9]{2,}");
     static readonly Regex Space=new(@"\s+");
-    static readonly Regex Boundary=new(@"(?<=[.!?])\s+(?=[A-Z])");
+    static readonly Regex Boundary=new(@"(?<=[.!?])\s+(?=[A-Z]|\d+\b|w/o\b|[•▪])");
     static readonly Regex SplitHeading=new(@"(?:^| )(?:(?:\d{1,2}(?:\.\d{1,2})?)\s+)?(?:Abstract|Introduction|Background|Related Work|Methodology|Experiments|Conclusion|Conclusions|Limitations)\s+");
-    static readonly Regex ReferencesStart=new(@"(?:^|\s)(?:REFERENCES|References|Bibliography)\s+(?=[A-Z])");
+    static readonly Regex ReferencesStart=new(@"(?:^|\s)(?:REFERENCES|References|BIBLIOGRAPHY|Bibliography)(?:\s|$|(?=\[\d))");
     static readonly Regex HeadingPrefix=new(@"^(?:\d+(?:\.\d+)? )?(?:[A-Z][A-Za-z0-9\-]+ ){1,5}(?=(?:We|Here|Let|Our|In this|The proposed|To (?:evaluate|address|test|train|assess|solve))\b)");
-    static readonly Regex InvalidSentence=new(@"(?:@|\b(?:19|20)\d\d\.\s+[A-Z]|https?:|www\.|\.com\b|\b(?:Proceedings of the|arXiv|et al\.|Copyright|Appendix [A-Z]|Table \d+|Figure \d+)\b|[{}=<>∑∫]|(?:\S{34,}))");
+    static readonly Regex InvalidSentence=new(@"(?:@|(?:^| )w/o\b|^Removes? (?:the|a|an) |\b(?:19|20)\d\d\.\s+[A-Z]|https?:|www\.|\.com\b|\b(?:Proceedings of the|arXiv|et al\.|Copyright|Appendix [A-Z]|Table \d+|Figure \d+)\b|[{}=<>∑∫]|(?:\S{34,}))");
     static readonly HashSet<string> Stop=["the","for","with","from","and","this","that","use","using","can","our","are","has","its","into","results","how","show","these","paper","study","have","which","that","based","method","approach","where","new","their","been","not","also","propose","used","will","when","model","models"];
     static readonly Dictionary<string,string> Chinese=new(){
         ["检索"]="retrieval",["生成"]="generation",["重排"]="reranking",["推理"]="reasoning",["问答"]="answering",
@@ -141,11 +141,12 @@ internal sealed class Conference(string dataRoot,HttpClient? client=null)
                    line.Count(c=>c==' ') is <6 or >32 || line.Count(char.IsLetter)<line.Length*.6 ||
                    SensitiveText.Detected(line))continue;
                 if(!sentence.EndsWith('.') || !text.Contains(line+'.',StringComparison.Ordinal))continue;
+                if(line.Count(c=>c=='(')!=line.Count(c=>c==')')||line.Count(c=>c=='[')!=line.Count(c=>c==']'))continue;
                 var (move,strength)=Move(line,section);
                 var hits=terms.Count(t=>line.Contains(t,StringComparison.OrdinalIgnoreCase));
                 int score=hits*11+titleHits*4+strength+(page==1 && section is "abstract" or "intro"?6:0)+(line.Length<=170?2:0);
                 if(line.StartsWith("We "))score+=2;
-                pool.Add(new Example(article.Key,article.Title,article.Venue,article.Authors,line+".",page,localId,move,score));
+                pool.Add(new Example(article.Key,article.Title,article.Venue,article.Authors,line+".",page,localId,move,score,article.Url,article.Pdf));
             }
             if(last.Success || pool.Count>600)break;
         }
@@ -191,7 +192,7 @@ internal sealed class Conference(string dataRoot,HttpClient? client=null)
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(45));
         using HttpRequestMessage request=new(HttpMethod.Get,url);
-        request.Headers.UserAgent.ParseAdd("PaperLume/0.3 (local scholarly reference reader)");
+        request.Headers.UserAgent.ParseAdd("PaperLume/0.4 (local scholarly reference reader)");
         try{
             using var res=await (client??Http).SendAsync(request,HttpCompletionOption.ResponseHeadersRead,timeout.Token);
             if(!res.IsSuccessStatusCode)
@@ -212,19 +213,22 @@ internal sealed class Conference(string dataRoot,HttpClient? client=null)
 
     async Task<Article[]> Get(string edition,CancellationToken ct)
     {
-        if(!VolumeId.IsMatch(edition))throw new ArgumentException("请选择支持的会议和年份。");
+        var catalog=CatalogUrl(edition);
+        if(catalog==null&&!VolumeId.IsMatch(edition))throw new ArgumentException("请选择支持的会议和年份。");
+        int limit=catalog!=null?16_000_000:24_000_000;
+        Article[] ParseVolume(byte[] data)=>catalog!=null?ParseMl(edition,data):Parse(edition,data);
         if(volumes.TryGetValue(edition,out var existing))return existing;
         await fetch.WaitAsync(ct);
         try {
             if(volumes.TryGetValue(edition,out existing))return existing;
             var parent=Directory.CreateDirectory(Path.Combine(dataRoot,"proceedings")).FullName;
-            var path=Path.Combine(parent,edition+".xml");
-            if(File.Exists(path) && new FileInfo(path).Length<=24_000_000) {
-                try{return Store(edition,Parse(edition,await File.ReadAllBytesAsync(path,ct)));}
+            var path=Path.Combine(parent,edition+(catalog!=null?".html":".xml"));
+            if(File.Exists(path) && new FileInfo(path).Length<=limit) {
+                try{return Store(edition,ParseVolume(await File.ReadAllBytesAsync(path,ct)));}
                 catch(Exception e)when(e is InvalidDataException or XmlException){}
             }
-            var bytes=await Download("https://raw.githubusercontent.com/acl-org/acl-anthology/master/data/xml/"+edition+".xml",24_000_000,ct);
-            var articles=Parse(edition,bytes);
+            var bytes=await Download(catalog??"https://raw.githubusercontent.com/acl-org/acl-anthology/master/data/xml/"+edition+".xml",limit,ct);
+            var articles=ParseVolume(bytes);
             var temp=path+".part";
             await File.WriteAllBytesAsync(temp,bytes,ct);
             File.Move(temp,path,true);
@@ -248,6 +252,10 @@ internal sealed class Conference(string dataRoot,HttpClient? client=null)
         var hits=rows.Select(a=>new {article=a,score=terms.Sum(v=>
             (a.Title.Contains(v,StringComparison.OrdinalIgnoreCase)?6:0)+(a.Abstract.Contains(v,StringComparison.OrdinalIgnoreCase)?1:0))})
             .Where(h=>h.score>0).OrderByDescending(h=>h.score).ToArray();
+        if(CatalogUrl(edition)!=null){
+            var titles=hits.Take(20).Select(h=>h.article).ToArray();
+            return new {terms,indexed=rows.Length,matched=hits.Length,titles,examples=Array.Empty<Example>()};
+        }
         var found=new List<Example>();
         foreach(var hit in hits.Take(45)){
             var sample=Pick(hit.article,[(1,hit.article.Abstract)],section,terms,"",ct).FirstOrDefault();
@@ -259,13 +267,47 @@ internal sealed class Conference(string dataRoot,HttpClient? client=null)
 
     internal async Task<List<Example>> Paper(string key,string query,string section,CancellationToken ct)
     {
-        if(!PaperId.IsMatch(key))throw new ArgumentException("请选择主会论文。");
-        var articles=await Get(key[..key.IndexOf('-')],ct);
+        var match=MlKey.Match(key);
+        string edition;
+        if(PaperId.IsMatch(key))edition=key[..key.IndexOf('-')];
+        else if(match.Success&&CatalogUrl(match.Groups["edition"].Value)!=null)edition=match.Groups["edition"].Value;
+        else throw new ArgumentException("请选择主会论文。");
+        var terms=Terms(query);
+        var articles=await Get(edition,ct);
         var article=articles.FirstOrDefault(x=>x.Key==key)??throw new InvalidOperationException("未找到该主会论文。");
-        var bytes=await Download("https://aclanthology.org/"+key+".pdf",24_000_000,ct);
+        var pages=await ReadPages(article,ct);
+        return Pick(article,pages,section,terms,"",ct);
+    }
+
+    // Keep only the text of a few verified documents in process. Never persist
+    // the downloaded PDFs or the user's keywords to disk.
+    readonly LinkedList<(string key,string title,List<(int,string)> pages,int count)> recent=new();
+    int characters;
+    async Task<List<(int,string)>> ReadPages(Article article,CancellationToken ct)
+    {
+        lock(recent){
+            for(var item=recent.First;item!=null;item=item.Next){
+                if(item.Value.key!=article.Key||item.Value.title!=article.Title)continue;
+                recent.Remove(item);
+                recent.AddFirst(item);
+                return item.Value.pages;
+            }
+        }
+        var url=article.Pdf??"https://aclanthology.org/"+article.Key+".pdf";
+        var bytes=await Download(url,24_000_000,ct);
         if(!bytes.AsSpan().StartsWith("%PDF-"u8))throw new InvalidDataException("未收到正式版 PDF。");
         var pages=LibraryStore.ExtractProceedingsPages(bytes,ct);
-        if(pages.Count==0 || !Matches(article.Title,pages[0].Item2))throw new InvalidDataException("PDF 首页题名无法核对，请直接查看原文。");
-        return Pick(article,pages,section,Terms(query),"",ct);
+        if(pages.Count==0||!Matches(article.Title,pages[0].Item2))throw new InvalidDataException("PDF 首页题名无法核对，请直接查看原文。");
+        ct.ThrowIfCancellationRequested();
+        lock(recent){
+            int count=pages.Sum(p=>p.Item2.Length);
+            recent.AddFirst((article.Key,article.Title,pages,count));
+            characters+=count;
+            while(recent.Count>5||characters>1_600_000){
+                characters-=recent.Last!.Value.count;
+                recent.RemoveLast();
+            }
+        }
+        return pages;
     }
 }
