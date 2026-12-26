@@ -1,4 +1,4 @@
-import {Component,type ReactNode,memo,useLayoutEffect,Suspense,useMemo,useEffect,useRef,useState} from 'react'
+import {Component,type ReactNode,memo,useLayoutEffect,useMemo,useEffect,useRef,useState} from 'react'
 import {AppearanceProvider,type Mode} from './Appearance'
 import {createRoot} from 'react-dom/client'
 import {CheckCircle2,FileUp,Loader2,X} from 'lucide-react'
@@ -31,8 +31,8 @@ const Reader=memo(readerScreen.View),LabPanels=panelScreen.View
 
 export type ImportOp='sample'|'externalPdf'|'externalBib'|'importPdf'|'importFolder'|'openBib'|'drop'|'addBatch'
 type Opening={scene:{library:Library;focus:Overview[];catalog:string;edges:string};info:Info}
-interface Activation {kind:'resource'|'resumePaper'|'resumeDraft'|'trail'|'project'|'home'|'record'|'draft'|'library'|'writing'|'graph'|'paper'|'collection'|'pdf'|'bib'|'zotero'|'tex';idValue:string;page:number;section?:string;tex?:boolean;project?:string}
-export interface OpenPaper {id:string;project?:string;resume?:number;study?:Study;restore?:ReviewPanel;page?:number;query?:string;note?:string}
+interface Activation {other?:string;otherPage?:number;kind:'compare'|'resource'|'resumePaper'|'resumeDraft'|'trail'|'project'|'home'|'record'|'draft'|'library'|'writing'|'graph'|'paper'|'collection'|'pdf'|'bib'|'zotero'|'tex';idValue:string;page:number;section?:string;tex?:boolean;project?:string}
+export interface OpenPaper {id:string;highlight?:string;project?:string;resume?:number;study?:Study;restore?:ReviewPanel;page?:number;query?:string;note?:string}
 type ImportReport={results:ImportResult[];errors:string[];stopped:boolean}
 
 // Keep a failed PDF, graph or dialog from stranding the user in a blank window.
@@ -132,7 +132,7 @@ function App(){
    setLib(prev=>({...prev,settings:{...prev.settings,[key]:value}}))
    await call('setting',{key,value})
  })
- const open=useStable((p:Paper,page?:number,query?:string,note?:string,study?:Study,restore?:ReviewPanel,workspace:boolean|string=false)=>{
+ const open=useStable((p:Paper,page?:number,query?:string,note?:string,study?:Study,restore?:ReviewPanel,workspace:boolean|string=false,highlight?:string)=>{
     if(p.deletedAt)return
     if(!p.hasPdf){setOverlay({kind:'edit',paper:p});return}
     const scoped=workspace||section==='home'||section==='relations'||section==='writing'
@@ -141,7 +141,7 @@ function App(){
     const resume=local?.page||p.page||1
     const start=Math.min(p.pages||page||resume,page||resume)
     if(reader?.id!==p.id)beginReading(p.id,start)
-    enter({id:p.id,page,query,note,study,restore,project,resume})
+    enter({id:p.id,page,query,note,highlight,study,restore,project,resume})
     void patch(p.id,{openedAt:new Date().toISOString(),page:start,status:p.status==='unread'?'reading':p.status},project)
       .catch(()=>notify('已打开论文，最近阅读位置暂时未保存。'))
  })
@@ -154,7 +154,7 @@ function App(){
     if(reader)void import('./useNoteDrafts').then(m=>m.flushDrafts())
     enter(null);choose(target)
  })
- const {desk,panel,prime}=useWorkspace({library:lib,open:(p,page,study,restore)=>{if(reader)jump(v=>v+1);open(p,page,undefined,undefined,study,restore,true)},reload,choose:switchScene,carry,setPref,onSync:sync,settings:()=>setOverlay({kind:'settings'})})
+ const {desk,panel,prime}=useWorkspace({library:lib,open:(p,page,study,restore,hit)=>{if(reader)jump(v=>v+1);open(p,page,undefined,hit?.note,study,restore,true,hit?.highlight)},reload,choose:switchScene,carry,setPref,onSync:sync,settings:()=>setOverlay({kind:'settings'})})
  const runImport=useStable(async(op:ImportOp,extra:Record<string,unknown>={},files?:File[])=>{
     if(task.current)return
     const job=start<any>(op,{collection:op.startsWith('external')?undefined:collection?.name,...extra},files)
@@ -200,6 +200,11 @@ function App(){
    }
    if(kind==='resource'){
      const paper=await lab<string>('resourcePaper',{id})
+     if(item.project){
+       const scopes=await lab<string[]>('membership',{paper})
+       if(!scopes.includes(item.project)){notify('此资料已不在对应项目里。');return}
+       await desk.activate(item.project)
+     }
      desk.show({view:'resources',paper,id})
      return
    }
@@ -236,6 +241,14 @@ function App(){
      else desk.show()
      return
    }
+   if(kind==='compare'&&item.project&&item.other){
+     const pair={left:id,right:item.other,leftPage:page,rightPage:item.otherPage}
+     await lab('compare',{project:item.project,...pair})
+     await desk.activate(item.project)
+     enter(null);choose('home')
+     desk.show({view:'compare',...pair})
+     return
+   }
    if(kind==='paper'){
      const p=lib.papers.find(p=>p.id===id&&!p.deletedAt)
      if(!p){notify('本机书库中找不到这篇文献。');return}
@@ -267,7 +280,14 @@ function App(){
  const key=useStable((e:KeyboardEvent)=>{
    if(document.querySelector('dialog[open]'))return
    if(overlay||panel)return
-   if(e.ctrlKey&&e.key.toLowerCase()==='k'&&section==='home'&&!reader){e.preventDefault();desk.show({view:'search'})}
+   if(e.isComposing||e.defaultPrevented)return
+   if(e.ctrlKey&&e.key.toLowerCase()==='k'&&(e.shiftKey||reader||['home','relations','writing'].includes(section))){
+      e.preventDefault()
+      const field=document.activeElement
+      const selected=(field instanceof HTMLTextAreaElement?field.value.slice(field.selectionStart,field.selectionEnd):window.getSelection()?.toString()||'').trim()
+      const term=selected.length<=140?selected.replace(/\s+/g,' '):''
+      desk.show({view:'search',term})
+   }
    if(e.altKey&&(e.key==='Home'||e.key.toLowerCase()==='h')&&!reader){e.preventDefault();choose('home')}
    if(e.ctrlKey&&e.key.toLowerCase()==='j'&&!reader){e.preventDefault();choose('writing')}
    if(e.ctrlKey&&e.key.toLowerCase()==='o'&&!reader){e.preventDefault();void runImport('importPdf')}
@@ -293,12 +313,9 @@ function App(){
  }}>
    <div style={{display:paper?'none':'contents'}}><Shelves clip={clip} tookClip={clearClip} graphId={graphId} showGraph={showGraph} library={lib} info={info} section={section} choose={choose} open={open} patch={patch} show={setOverlay}
      runImport={runImport} refresh={reload} hidden={!!paper||!!overlay} prefs={prefs} setPref={setPref} revision={revision}/></div>
-   {paper&&reader&&<Suspense fallback={<div className="boot"><Loader2 className="spin"/>正在打开论文</div>}>
-     <Reader origin={reader.restore?'协作记录':section==='home'?'科研工作台':section==='writing'?'写作台':section==='relations'?'文献关系':undefined} key={paper.id+'-'+routeVersion} paper={paper} extract={sendSelection} route={reader} info={info} prefs={prefs} patch={patch} show={setOverlay} setPref={setPref}
-       back={returnFromPaper}/>
-   </Suspense>}
-   {panel&&<Suspense fallback={<div className="toast"><Loader2 className="spin"/>正在打开</div>}>
-      <LabPanels panel={panel} papers={lib.papers} info={info}/></Suspense>}
+   {paper&&reader&&<Reader origin={reader.restore?'协作记录':section==='home'?'科研工作台':section==='writing'?'写作台':section==='relations'?'文献关系':undefined} key={paper.id+'-'+routeVersion} paper={paper} extract={sendSelection} route={reader} info={info} prefs={prefs} patch={patch} show={setOverlay} setPref={setPref}
+       back={returnFromPaper}/>}
+   {panel&&<LabPanels panel={panel} papers={lib.papers} info={info} prefs={prefs}/>}
    {overlay&&<Dialogs key={overlay.kind} data={overlay} info={info} prefs={prefs} setPref={setPref} collections={lib.collections} patch={patch}
      close={()=>setOverlay(null)} choose={choose} refresh={reload} recheck={recheck} runImport={runImport}/>}
    {drag&&<div className="drop"><FileUp size={42}/>松开鼠标，导入论文或 LaTeX 手稿</div>}

@@ -17,12 +17,15 @@ export function drawFrame(page:PDFPageProxy,frame:ReturnType<typeof frameFor>,fo
   canvas.width=width
   canvas.height=height
   const task=page.render({viewport,canvas,transform:[width/viewport.width,0,0,height/viewport.height,0,0]})
-  let stamp=performance.now(),animation=0,stopped=false
+  let animation=0,stopped=false
   task.onContinue=(resume:()=>void)=>{
     if(stopped)return
-    if(foreground()&&performance.now()-stamp<9)resume()
+    // PDF.js display rendering already schedules resume() on the next
+    // animation frame. A second wait here halves visible-page throughput.
+    // Only yield the extra frame to deprioritize offscreen work.
+    if(foreground())resume()
     else animation=requestAnimationFrame(()=>{
-      if(!stopped){stamp=performance.now();resume()}
+      if(!stopped)resume()
     })
   }
   function cancel(){

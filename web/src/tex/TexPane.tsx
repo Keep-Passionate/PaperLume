@@ -21,7 +21,7 @@ import './tex.css'
 
 type Status={spots?:Spot[];issues?:{line:number;label:string}[];ok:boolean;token:string;passes:number;ms:number;line:number;error:string;detail:string;warnings:string[];cached:boolean}
 type Snapshot={result:Status;source:ArticleText}
-type Props={d:Draft;editor:Editor;papers:Paper[];active?:Section;hidden:boolean
+type Props={d:Draft;editor:Editor;papers:Paper[];read:(id:string)=>void;active?:Section;hidden:boolean
  source:RefObject<HTMLTextAreaElement|null>;apply:(p:Prefix,it:Completion)=>void
  insert:(s:string,ref?:LocalRef)=>void;jump:(id:string,line:number)=>void;close:()=>void
 }
@@ -83,12 +83,13 @@ const Proof=memo(function Proof({snapshot,here,locate,stale}:{snapshot:Snapshot;
  </div>
 })
 
-function ReferenceList({refs,focus,pick,active,bib}:{bib:()=>void;refs:ReturnType<typeof references>;focus:string|null;pick:(r:LocalRef)=>void;active:boolean}){
+function ReferenceList({refs,focus,pick,active,bib,papers,read}:{papers:Paper[];read:Props['read'];bib:()=>void;refs:ReturnType<typeof references>;focus:string|null;pick:(r:LocalRef)=>void;active:boolean}){
  const workspace=useDesk()
  const [q,filter]=useState(focus||'')
  const [mode,used]=useState<'project'|'all'|'used'>(workspace.active&&focus===''?'project':'all')
  const [limit,more]=useState(40)
  const ids=useMemo(()=>new Set(workspace.projectPapers.map(p=>p.id)),[workspace.projectPapers])
+ const local=useMemo(()=>new Set(papers.filter(p=>p.hasPdf).map(p=>p.id)),[papers])
  const list=mode==='used'?refs.order:Array.from(refs.slots.values()).filter(r=>mode==='all'||ids.has(r.paperId))
  const term=q.trim().toLowerCase()
  const shown=term?list.filter(r=>[r.key,r.title,r.authors,r.doi,r.year].join(' ').toLowerCase().includes(term)):list
@@ -107,6 +108,7 @@ function ReferenceList({refs,focus,pick,active,bib}:{bib:()=>void;refs:ReturnTyp
     <header><code>{r.key}</code><div className="space"/><small>{[r.venue,r.year].filter(Boolean).join(' ')}</small></header>
     <h4>{r.title}</h4><small>{r.authors}</small>
     <footer>
+     {local.has(r.paperId)&&<button onClick={()=>read(r.paperId)} title="保存稿件并打开库中原文"><BookOpen/>原文</button>}
      {r.url&&<button onClick={()=>call('link',{url:r.url})} title={r.url}><ExternalLink/>来源</button>}
      <button onClick={()=>copy('\\cite{'+r.key+'}')}><Copy/>复制键</button>
      <div className="space"/>
@@ -124,7 +126,7 @@ const templates=[
  ['小节','\n\\subsection{小节标题}\n'],['项目列表','\n\\begin{itemize}\n  \\item 第一项\n  \\item 第二项\n\\end{itemize}\n']
 ] as const
 
-export default function TexPane({d,editor,papers,active,hidden,insert,jump,close,source,apply}:Props){
+export default function TexPane({d,editor,papers,active,hidden,insert,jump,close,source,apply,read}:Props){
  const {catalog}=useContext(Reading)
  const workspace=useDesk()
  const [mode,switchTo]=useState<'quick'|'proof'|'refs'|'checks'>('quick'),[help,guide]=useState(false)
@@ -301,7 +303,7 @@ export default function TexPane({d,editor,papers,active,hidden,insert,jump,close
     </button><Button label="收起诊断" onClick={()=>fail(undefined)}><X/></Button></div>}
   {mode==='quick'?<Live source={source} key={active?.id||'brief'} title={d.title} author={d.byline||''} order={refs.order} numbers={refs.numbers}
     active={active} jump={scroll} lookup={lookup}/>:
-   mode==='refs'?<ReferenceList key={focus} focus={focus} bib={openBib} active={!!active} refs={refs} pick={pick}/>:
+   mode==='refs'?<ReferenceList papers={papers} read={read} key={focus} focus={focus} bib={openBib} active={!!active} refs={refs} pick={pick}/>:
    mode==='checks'?<Checks sections={deferred.sections} missing={refs.missing} jump={scroll} lookup={lookup} stale={stale}
       proof={proof?{origins:proof.source.origins,issues:proof.result.issues}:undefined} choose={()=>switchTo('proof')}/>:
    proof?<>{stale&&<p className="typeWarning">上次的 PDF 与当前正文或版式不同，请重新编译。</p>}

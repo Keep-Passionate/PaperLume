@@ -27,7 +27,7 @@ internal sealed partial class ReaderWindow
                 id=Guid.NewGuid().ToString("N");
                 openingFiles.Add(id,target.Value);
             }
-            Send(new {evt="activation",kind=target.Kind,idValue=id,page=target.Page,section=target.Section,tex=target.Tex,project=target.Project});
+            Send(new {evt="activation",kind=target.Kind,idValue=id,page=target.Page,section=target.Section,tex=target.Tex,project=target.Project,other=target.Other,otherPage=target.OtherPage});
         }
     }
 }

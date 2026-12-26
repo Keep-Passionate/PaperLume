@@ -1,0 +1,32 @@
+dialog.labSheet.expanded:has(.sourceAudit){width:min(690px,91vw)}
+.sourceAudit,.proofItem,.proofHits{display:flex;flex-direction:column;gap:16px}
+.sourceHeading,.proofTop,.proofForm{display:flex;align-items:center;gap:10px}
+.sourceHeading span,.proofTop span,.proofHits b,.proofForm .select>span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sourceHeading span{font:580 19px/1.65 var(--editorial);flex:1;letter-spacing:.015em}
+.sourceHeading small,.proofMeta,.proofTop,.proofForm small{color:var(--muted);font-size:12px}
+.proofItem{--cue:var(--cyan);gap:10px;border:1px solid var(--line);background:var(--well);border-radius:15px;padding:18px;transition:border-color var(--fast)}
+.proofItem.issue{--cue:var(--warn)}
+.proofItem:hover{border-color:color-mix(in srgb,var(--cue) 34%,var(--line))}
+.proofTop b,.proofTop em,.repeatLine{color:var(--cue);font-size:12px;font-style:normal;font-weight:520;flex:none}
+.proofTop b{background:color-mix(in srgb,var(--cue) 10%,transparent);padding:4px 9px;border-radius:7px}
+.proofTop span{flex:1}
+.proofTop svg,.proofText svg{width:16px;height:16px;flex:none}
+.proofText{display:flex;align-items:flex-start;gap:12px;text-align:left;padding:10px 9px;border-radius:9px;color:var(--text);line-height:1.65}
+.proofText:hover:not(:disabled),.proofHits button:hover{background:var(--hover)}
+.proofText span{flex:1;font:500 17px/1.7 var(--editorial);overflow-wrap:anywhere;white-space:pre-wrap;max-height:19vh;overflow:auto}
+.proofText svg{color:var(--muted);margin-top:5px}
+.proofText:hover svg{color:var(--cyan)}
+.proofText.paper{background:var(--mild)}
+.proofText.paper span{font:400 14px/1.7 var(--face,sans-serif);color:var(--sub)}
+.proofText.paper strong,.proofHits b{display:block;color:var(--text);margin-bottom:4px;font-size:13px;font-weight:620}
+.proofItem p{font-size:14px;color:var(--sub);line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.sourceAudit .labQuote{max-height:19vh}
+.sourceAudit .labFind{position:relative;box-shadow:none}
+.proofForm .select{min-width:0;flex:1}
+.proofForm .labField{width:78px}
+.proofForm .secondary,.proofForm small{flex:none}
+.proofHits{max-height:32vh;overflow:auto;border:1px solid var(--line);border-radius:12px;gap:0}
+.proofHits button{display:block;border-radius:0;text-align:left;padding:10px 14px;flex:none;line-height:1.6;font-size:13px;color:var(--sub)}
+.proofHits button+button{border-top:1px solid var(--hair)}
+.proofHits span{overflow-wrap:anywhere}
+@media(max-width:660px){.proofForm{flex-wrap:wrap}.proofForm .select{flex-basis:100%}.proofTop{gap:6px}.proofItem{padding:12px}}

@@ -1,17 +1,18 @@
-import {lazy,Suspense,memo,useContext,useDeferredValue,useEffect,useMemo,useRef,useState} from 'react'
+import {memo,useContext,useDeferredValue,useEffect,useMemo,useRef,useState} from 'react'
 import {Archive,ArrowDown,ArrowLeft,ArrowRight,ArrowUp,BookOpen,BookOpenCheck,Check,ChevronDown,ChevronRight,Clock3,CloudOff,Copy,Download,Eye,Feather,FilePenLine,FilePlus2,FileText,Focus,GitBranch,GitCommitHorizontal,History,LayoutList,ListTree,Loader2,Maximize,Minimize,PanelLeft,PanelRight,PenLine,Plus,Quote,Save,ScrollText,ShieldCheck,Sparkles,Stamp,Trash2,Undo2,X} from 'lucide-react'
 import {call,copy,explain,notify,start,useEvent,useStable,type Info} from '../bridge'
 import type {Paper} from '../types'
 import {Button,Menu,Modal,Select,WindowControls} from '../ui'
 import {Coach,PreviewDialog,type Proposal,type Submission,type Running} from './Coach'
 import {SourcePanel} from './Sources'
+import {SelectionShelf} from './SelectionShelf'
 import {References} from './References'
 import {appliesTo,efforts,gist,newId,newSection,targetFor,uniqueId,withOutline,wordCount,type Article,type Draft,type Material,type ReadingResult,type Section,type Suggestion,type Task} from './document'
 import {Reading} from '../catalog'
 import {references,citeInText} from '../tex/article'
 import {DraftDialog} from './DraftDialog'
 import {useManuscript} from './useManuscript'
-import {useDesk,lab} from '../lab/types'
+import {useDesk,lab,type DraftTarget} from '../lab/types'
 import {House,MessagesSquare,SquareTerminal} from 'lucide-react'
 import type {LocalRef} from './document'
 import './writing.css'
@@ -72,8 +73,10 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
  const textarea=useRef<HTMLTextAreaElement>(null),pane=useRef<HTMLDivElement>(null),lastId=useRef(''),draftArea=useRef<HTMLDivElement>(null)
  const [small,narrow]=useState(false)
  const host=useRef<HTMLDivElement>(null)
+ const seeking=useRef<DraftTarget|undefined>(undefined)
  useEffect(()=>{
    if(!workspace.pending)return
+   seeking.current=workspace.pending.snippet?workspace.pending:undefined
    const value=!!workspace.pending.latex
    setTex(value);focus(false)
    if(value){toggleToc(false);toggleTools(true)}
@@ -103,6 +106,25 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
    if(small)outlineHide(true)
  },[d?.active,d?.id])
  useEffect(()=>{
+   const target=seeking.current
+   if(!target?.snippet||loading||workspace.pending||hidden)return
+   if(!d||!active||d.id!==target.id||target.section!==active.id){seeking.current=undefined;return}
+   const {query,revision,offset}=target.snippet
+   const frame=requestAnimationFrame(()=>{
+     if(seeking.current!==target)return
+     seeking.current=undefined
+     const el=textarea.current
+     if(!el||current.current?.active!==target.section||current.current?.id!==target.id)return
+     if(editor.revision.current!==revision||el.value.slice(offset,offset+query.length).toLowerCase()!==query.toLowerCase()){
+       notify('稿件已更新，已打开章节。请重新检索后再选取原句。')
+       return
+     }
+     el.focus({preventScroll:true});el.setSelectionRange(offset,offset+query.length)
+     select([offset,offset+query.length]);restoreLine(el,offset)
+   })
+   return ()=>cancelAnimationFrame(frame)
+ },[workspace.pending,loading,d?.id,active?.id,hidden,editor.revision])
+ useEffect(()=>{
    if(previousPaneView.current)pane.current?.scrollTo(0,0)
    previousPaneView.current=!!d
  },[tab,previous,d?.id])
@@ -128,6 +150,7 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
  const keyboard=useStable((e:KeyboardEvent)=>{
    if(hidden||loading||!d||e.defaultPrevented||e.isComposing||document.querySelector('dialog[open]'))return
    const k=e.key.toLowerCase()
+   if(e.ctrlKey&&e.shiftKey&&k==='e'){e.preventDefault();void viewEvidence()}
    if(e.ctrlKey&&e.shiftKey&&k==='l'){e.preventDefault();toggleTex()}
    if(e.ctrlKey&&k==='s'){e.preventDefault();void flush().then(()=>notify('稿件已保存在本机')).catch(e=>notify(explain(e)))}
    if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();request()}
@@ -290,6 +313,21 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
       ...(kind==='note'?{title:active?.name||d.title,body:quote}:{}),
       project:owner||workspace.active?.id}})
  })
+ const viewEvidence=useStable(async(add=false)=>{
+   if(!d)return
+   try{
+     const field=textarea.current
+     const text=active?targetFor(active,field?.selectionStart??0,field?.selectionEnd??0,mode).passage.trim():''
+     if(add&&(text.length<4||text.length>6000)){notify('请选择 4 至 6000 个字符，以便在稿件中唯一定位。');return}
+     await flush()
+     const owner=await lab<string>('locate',{type:'draft',id:d.id})
+     if(!owner){notify('请先在项目稿件中关联这篇独立手稿。');return}
+     if(current.current?.id!==d.id)return
+     await workspace.activate(owner)
+     workspace.show({view:'sources',draft:d.id,section:active?.id,version:editor.revision.current,
+       quote:text.length>=4&&text.length<=6000?text:'',add,latex:tex})
+   }catch(e){notify(explain(e))}
+ })
  const sectionDiscussion=useStable(async()=>{
    if(!d)return
    await flush()
@@ -320,10 +358,12 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
     <Button label="新建稿件" disabled={!!job||loading} onClick={()=>editor.load()}><FilePlus2/></Button>
     <span className={'wsSaved '+(error?'warn':'')} title={error||'Ctrl S 保存'}>{error?<CloudOff/>:state==='已存本机'?<Check/>:<Save/>}{state}</span>
     <div className="space"/>
+    {workspace.active&&<button className="deskProof" aria-label="稿件依据" title="稿件依据 · Ctrl Shift E" onClick={()=>viewEvidence()}><BookOpenCheck/><span>稿件依据</span></button>}
     {workspace.active&&<Menu label="与 Codex 协作" trigger={<MessagesSquare/>}>{()=> <>
        <button onClick={()=>capture('question')}><MessagesSquare/>请 Codex 改写选中段落</button>
        <button onClick={()=>capture('note')}><Quote/>保留为项目素材</button>
        <button onClick={()=>copy('paperlume://draft/'+d.id+(active?'?section='+active.id+(tex?'&tex=1':''):tex?'?tex=1':''))}><Copy/>复制当前章节链接</button>
+       <button onClick={()=>viewEvidence(true)}><BookOpenCheck/>为原句关联依据</button>
        <button onClick={sectionDiscussion}><MessagesSquare/>{active?'本节讨论':'本稿讨论'}</button>
        <button onClick={()=>workspace.show({view:'records',filter:'proposal'})}><FilePenLine/>查看修改建议</button>
        <button onClick={()=>workspace.show({view:'records'})}><SquareTerminal/>协作与素材</button>
@@ -397,6 +437,7 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
        value={active.text} placeholder="写下第一句，或者粘贴已有草稿。选中一句或一段，按 Ctrl + Enter 比较三种写法。"
        onSelect={e=>select([e.currentTarget.selectionStart,e.currentTarget.selectionEnd])} onChange={e=>change(active,{text:e.target.value})}/>
     </div>}
+    {!hidden&&!!chosenLength&&active&&workspace.active&&<SelectionShelf key={active.id} field={textarea} source={()=>viewEvidence(true)} capture={capture}/>}
     <div className="deskFoot">
       {brief?<button className="wsLink" onClick={()=>navigate(d.sections[0].id)}>直接写正文<ArrowRight/></button>:<>
         <span className="wsFine">{chosenLength?'已选 '+chosenLength+' 字符':countWords(active).toLocaleString()+' 字词'}</span>
@@ -407,10 +448,8 @@ export default function WritingDesk({clip,tookClip,info,papers,open,hidden,rail,
     </div>
    </section>
    <div className="deskSizer" hidden={!showPane||tex} onPointerDown={resize} onDoubleClick={()=>size(390)} title="拖动调整宽度"/>
-   {typesetting&&<Suspense fallback={<aside className="texWaiting"><Loader2 className="spin"/>载入排版工具</aside>}>
-      <Typesetter key={d.id} d={d} active={active} hidden={hidden} editor={editor} papers={papers}
-        source={textarea} apply={applyTex} insert={insertTex} jump={jumpTex} close={()=>setTex(false)}/>
-    </Suspense>}
+   {typesetting&&<Typesetter read={locate} key={d.id} d={d} active={active} hidden={hidden} editor={editor} papers={papers}
+        source={textarea} apply={applyTex} insert={insertTex} jump={jumpTex} close={()=>setTex(false)}/>}
    <aside className="deskInspector" hidden={!showPane||tex}>
      <div className="deskTabs">
        <button aria-pressed={tab==='coach'} onClick={()=>switchTo('coach')}><Sparkles/>建议{job&&<i/>}</button>

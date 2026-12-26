@@ -103,3 +103,31 @@ it('folds dense short labels for reading without offsetting the paragraph mappin
  expect(readingBands(Array.from({length:7},()=>({source:'本段是完整的句子。',output:''}))).some(t=>t.fold)).toBe(false)
  expect(readingBands([])).toEqual([])
 })
+
+import {closestPaper,comparisonLink,localLinks} from '../web/src/lab/pair'
+import type {Edge} from '../web/src/catalog'
+const aa='a'.repeat(32),bb='b'.repeat(32),cc='c'.repeat(32)
+const shelf=[aa,bb,cc].map(id=>({id,pages:6,hasPdf:true} as Paper))
+const entries=new Map(shelf.map(t=>[t.id,t]))
+it('makes one local round trip for a pair and keeps both physical pages',()=>{
+ const url=comparisonLink('atlas',aa,3,bb,4)
+ const output=localLinks('前 '+url+'。','atlas',entries)
+ expect(output).toEqual(['前 ',{item:shelf[0],page:3,other:shelf[1],otherPage:4},'。'])
+ const scoped='paperlume://project/atlas/paper/'+aa+'?page=4'
+ expect(localLinks(scoped,'atlas',entries)[1]).toMatchObject({item:shelf[0],page:4})
+ expect(localLinks(scoped,'other',entries)).toEqual([scoped])
+})
+it('keeps malformed, missing and out-of-project comparison links inert',()=>{
+ const url=comparisonLink('atlas',aa,3,bb,4)
+ for(const s of [url.replace('atlas','other'),url.replace(bb,aa),url.replace(bb,'0'.repeat(32)),url+'?go',url+'5',url.replace('/3/','/0/'),url.replace('project/atlas/','')])
+   expect(localLinks(s,'atlas',entries)).toEqual([s])
+ const unavailable=new Map(entries)
+ unavailable.set(aa,{...shelf[0],hasPdf:false})
+ expect(localLinks(url,'atlas',unavailable)).toEqual([url])
+})
+it('prefers checked citations and excludes unconfirmed candidates and foreign papers',()=>{
+ const edge=(to:string,origin:string)=>({kind:'cite',from:aa,to,origin} as Edge)
+ expect(closestPaper(aa,shelf,[edge(bb,'candidate'),edge('other','verified'),edge(cc,'verified')])?.id).toBe(cc)
+ expect(closestPaper(aa,shelf.filter(t=>t.id!==cc),[edge(cc,'verified')])?.id).toBe(bb)
+ expect(closestPaper(aa,shelf.slice(0,1),[])).toBeUndefined()
+})

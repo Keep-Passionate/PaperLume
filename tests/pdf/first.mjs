@@ -29,6 +29,7 @@ await withFixture(async({page,origin,run,wait,browserErrors})=>{
     await page.waitForTimeout(220)
   }
   await run(()=>window.releaseFixture())
+  assert.ok(await run(()=>window.verifyPaintTransfer()))
   await page.waitForTimeout(700)
   const workers=page.workers()
   assert.equal(workers.length,1)

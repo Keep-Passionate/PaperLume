@@ -2,6 +2,7 @@ import {useContext,useDeferredValue,useEffect,useMemo,useRef,useState} from 'rea
 import {Archive,ArchiveRestore,ArrowRight,ArrowUpRight,BookOpen,Check,ChevronRight,Circle,CircleCheck,ClipboardCheck,ClipboardCopy,Copy,ExternalLink,Feather,FilePenLine,FileText,GitCommitHorizontal,Inbox,Lightbulb,LockKeyhole,MessageCircle,MessagesSquare,PenLine,Pin,PinOff,Plus,Quote,Send,SquareTerminal,StickyNote,Unplug,Waypoints} from 'lucide-react'
 import {call,copy,explain,notify,useStable} from '../bridge'
 import {Reading,short,citation} from '../catalog'
+import {roles} from './types'
 import {Briefs} from './Briefs'
 import {RevisionPanel,letter} from './RevisionPanel'
 import {pairedPapers,Paired,LinkedText} from './LinkedPapers'
@@ -254,8 +255,16 @@ export function RecordView({id,papers,scope,restore}:{id:string;papers:Paper[];s
    </div>
    {proposal?<RevisionPanel record={r} target={r.state==='open'?condition:undefined} choice={choice} choose={pick}
       diff={diff} showDiff={compare} restore={review}/>:<>
-     {compared?<Paired items={compared}/>:r.quote&&<blockquote className="labQuote">{r.quote}</blockquote>}
-     <p className="labProse"><LinkedText value={r.body} papers={papers}/></p>
+     {r.grounding?<section className="linkedExcerpt">
+      <small>稿件原句 · 保存于版本 {r.grounding.revision}</small><blockquote className="labQuote">{r.quote}</blockquote>
+      <small>{roles[r.grounding.role]} · 论文摘录</small><blockquote className="labQuote">{r.grounding.excerpt}</blockquote>
+      {!!r.grounding.otherPages.length&&<p className="labHint">相同文字还见于第 {r.grounding.otherPages.join('、')} 页，请核对语境。</p>}
+      <div className="labInline">
+       {paper&&<button className="labOption" onClick={()=>open(paper,r.page,undefined,review,{highlight:r.grounding!.indexed})}><BookOpen/>核对第 {r.page} 页</button>}
+       <button className="labOption" onClick={()=>show({view:'sources',draft:r.draft,section:r.section})}><ClipboardCheck/>稿件依据</button>
+      </div>
+     </section>:compared?<Paired items={compared} body={r.body} restore={review}/>:r.quote&&<blockquote className="labQuote">{r.quote}</blockquote>}
+     <p className="labProse"><LinkedText value={r.body} papers={papers} restore={review}/></p>
    </>}
    {proposal&&r.state==='open'&&revisionChanged&&condition?.match&&<div className="labMessage">
      稿件已更新，请核对原文上下文。<button className="secondary" onClick={()=>expect(condition.revision)}>已核对第 {condition.revision} 版</button>

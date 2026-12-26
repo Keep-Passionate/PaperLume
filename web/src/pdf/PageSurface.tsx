@@ -1,10 +1,10 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { memo, useCallback, useMemo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { TextLayer, type PDFPageProxy } from 'pdfjs-dist'
 import type { Note, Rect } from '../types'
 import { collectRects, rectStyle, type Box, type Size } from './layout'
 import {drawFrame,frameFor} from './frame'
 import { linksFor, type PageLink, type PdfSession } from './session'
-import type { Match, PageText } from './text'
+import {findMatches,normalizeQuery,type Match,type PageText} from './text'
 
 interface SurfaceProps {
   session:PdfSession
@@ -14,12 +14,15 @@ interface SurfaceProps {
   dpr:number
   hasExternal:boolean
   notes:Note[]
+  highlight?:string
   selected?:Rect[]
   cue?:Rect[]
   matches:Match[]
   current?:Match
   onSize:(page:number,size:Size)=>void
   onText:(page:number,scan:boolean)=>void
+  onPaint:()=>void
+  onTarget:(page:number,rect:Rect)=>void
   onLink:(link:PageLink)=>void
 }
 
@@ -112,7 +115,8 @@ function Sheet({session,page,scale,dpr,visible,report}:{session:PdfSession;page:
     }
     const cached=session.takeFrame(key)
     if (cached) { display(cached); return }
-    const {canvas,done,cancel}=drawFrame(page,frame,()=>foreground.current)
+    const hot=()=>foreground.current
+    const {canvas,done,cancel}=session.claimFrame(key,hot)??drawFrame(page,frame,hot)
     let stopped=false
     done.then(()=>{
       if (!stopped) display(canvas)
@@ -127,12 +131,13 @@ function Sheet({session,page,scale,dpr,visible,report}:{session:PdfSession;page:
 }
 
 export const PageSurface=memo(function PageSurface({
-  session, number, box, visible, dpr, notes, matches, current, selected, cue,
-  onSize, onText, onLink, hasExternal,
+  session, number, box, visible, dpr, notes, matches, current, selected, cue, highlight,
+  onSize, onText, onPaint, onLink, hasExternal, onTarget,
 }:SurfaceProps) {
   const [page,setPage]=useState(()=>visible?session.ready(number)?.page:undefined)
   const [index,setIndex]=useState(()=>visible?session.ready(number)?.index:undefined)
   const [failed,setFailed]=useState(false)
+  const report=useCallback((value:boolean)=>{setFailed(value);onPaint()},[onPaint])
   const [links,setLinks]=useState<PageLink[]>([])
   const [loading,setLoading]=useState(false)
   useEffect(()=>{
@@ -161,17 +166,24 @@ export const PageSurface=memo(function PageSurface({
     }).catch(()=>{ if (!stopped) setFailed(true) })
     return ()=>{ stopped=true; pdf?.cleanup() }
   },[session,number,onSize,onText,needed])
+  // Highlight only the requested physical page. A project search result
+  // must not jump to an earlier occurrence or trigger a whole-document scan.
+  const local=useMemo(()=>highlight&&index&&!matches.length
+    ?findMatches(number,index,normalizeQuery(highlight)).slice(0,80):matches,[highlight,index,number,matches])
+  useEffect(()=>{
+    if(highlight&&local[0]&&!matches.length)onTarget(number,local[0].rect)
+  },[highlight,local,matches.length,number,onTarget])
   const {left,top,width,height,scale}=box
   return <section className="pl-sheet" data-page={number} aria-label={'第 '+number+' 页'}
     style={{left,top,width,height,'--total-scale-factor':scale*(page?.userUnit||1)} as CSSProperties}>
-    {page && <Sheet session={session} page={page} scale={scale} dpr={dpr} visible={visible} report={setFailed} />}
+    {page && <Sheet session={session} page={page} scale={scale} dpr={dpr} visible={visible} report={report} />}
     {failed && <div className="pl-page-error" role="alert">第 {number} 页无法显示</div>}
     {notes.flatMap(note=>note.rects.map((rect,i)=>
       <i key={note.id+'-'+i} className="pl-note" data-note={note.id}
         style={{...rectStyle(rect),backgroundColor:note.color || '#facc15'}} />))}
     {cue?.map((rect,i)=><i key={'cue-'+i} className="pl-cue" aria-hidden="true" style={rectStyle(rect)}/>)}
     {selected?.map((rect,i)=><i key={i} className="pl-chosen" style={rectStyle(rect)} />)}
-    {index && page && <Text page={page} index={index} matches={matches} current={current} />}
+    {index && page && <Text page={page} index={index} matches={local} current={current} />}
     {links.map((link,i)=>{
       if (link.url && !hasExternal) return null
       const title=link.url||'跳转到文内引用'

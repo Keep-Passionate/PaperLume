@@ -11,6 +11,7 @@ public sealed partial class LibraryStore
     // loaded only when the user or a scoped client opens the individual record.
     static DeskItem WithOptions(Session s,DeskItem item)
     {
+        if(item.Kind=="evidence")return item with{Grounding=SourceOf(s,item)};
         if(item.Kind!="proposal")return item;
         var result=s.List("SELECT choices,chosen FROM lab_rewrites WHERE record=@0",
             r=>(options:r.GetString(0),chosen:r.GetInt32(1)),item.Id).SingleOrDefault();

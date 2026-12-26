@@ -1,11 +1,11 @@
-import {useContext,useEffect,useRef,useState} from 'react'
-import {ArrowRight,BookOpen,Check,CircleCheck,ClipboardCopy,Copy,CornerDownLeft,Feather,FileText,Filter,FolderInput,Github,Layers,Library,Loader2,MessagesSquare,Network,Plus,Search,SquareTerminal,Star,StickyNote,WifiOff} from 'lucide-react'
+import {SearchPanel} from './Spotlight'
+import {screen} from '../screens'
+import {useEffect,useState} from 'react'
+import {CircleCheck,Copy,Plus,WifiOff} from 'lucide-react'
 import type {Paper} from '../types'
-import {call,copy,explain,notify,type Info} from '../bridge'
-import {Reading,short} from '../catalog'
-import {Button} from '../ui'
-import {useDesk,lab,labels,type Panel,type RecordItem} from './types'
-import {Blank,Busy,Finder,Sheet} from './Sheet'
+import {call,copy,type Info,type Preferences} from '../bridge'
+import {useDesk,type Panel} from './types'
+import {Busy,Sheet} from './Sheet'
 import {ImportManuscript} from '../tex/ImportManuscript'
 import {ProjectForm,Projects,Membership,Papers,Drafts,NewDraft} from './Projects'
 import {Capture,RecordList,RecordView,ToDraft,commandFor} from './Records'
@@ -16,64 +16,8 @@ import {Plan,Trails,TrailView} from './Trails'
 import {ProjectResources,ResourcePanel} from './ResourcePanel'
 import './panels.css'
 
-type Row={label:string;meta:string;icon:typeof Search;action:()=>void}
-function SearchPanel({papers}:{papers:Paper[]}){
- const {active,overview,show,write,open,navigate,projects,activate}=useDesk()
- const {catalog}=useContext(Reading)
- const [value,find]=useState(''),[index,point]=useState(0),[records,results]=useState<RecordItem[]>([])
- const term=value.trim().toLowerCase(),rows:Row[]=[]
- const box=useRef<HTMLDivElement>(null)
- useEffect(()=>{
-   if(!active||!term)return
-   let live=true
-   void lab<RecordItem[]>('records',{project:active.id,query:term.slice(0,250),limit:10}).then(r=>{if(live)results(r)})
-   return ()=>{live=false}
- },[term,active?.id])
- const places:Row[]=[
-   {label:'打开论文库',meta:'全部论文',icon:Library,action:()=>navigate('all')},
-   {label:'文献关系',meta:'纵向引用与横向对照',icon:Network,action:()=>navigate('relations')},
-   {label:'写作台',meta:'Ctrl J',icon:Feather,action:()=>write(overview?.drafts[0]?.id)},
-   {label:'新建科研项目',meta:'项目',icon:Plus,action:()=>show({view:'project',create:true})},
-   {label:'Codex 联动',meta:'本机 MCP',icon:SquareTerminal,action:()=>show({view:'codex'})},
- ]
- if(active)places.unshift(
-   {label:'继续研究',meta:'Codex · 当前项目交接',icon:ArrowRight,action:()=>show({view:'handoff'})},
-   {label:'交给 Codex',meta:'新增研究任务',icon:MessagesSquare,action:()=>show({view:'capture',seed:{kind:'question'}})},
-   {label:'Codex 回传',meta:overview?.unseen?'有新回传':'查看本项目联动记录',icon:MessagesSquare,action:()=>show({view:'arrivals'})},
-   {label:'保存素材',meta:active.title,icon:StickyNote,action:()=>show({view:'capture'})},
-   {label:'GitHub 资料',meta:active.repo||'连接仓库',icon:Github,action:()=>show({view:'git'})}
- )
- if(!term)rows.push(...places)
- for(const p of projects)if(p.id!==active?.id&&[p.title,p.id].join(' ').toLowerCase().includes(term))
-   rows.push({label:p.title,meta:'切换项目',icon:Layers,action:()=>{void activate(p.id);show()}})
- if(term){
-   const membership=new Set(overview?.papers||[])
-   const local=papers.filter(p=>!p.deletedAt&&[p.title,p.venue,p.authors,p.doi,p.arxiv,...p.tags,short(p,catalog),p.abstract].join(' ').toLowerCase().includes(term))
-   local.sort((a,b)=>Number(membership.has(b.id))-Number(membership.has(a.id)))
-   for(const d of overview?.drafts||[])if(d.title.toLowerCase().includes(term))
-    rows.push({label:d.title||'未命名稿件',meta:'第 '+d.revision+' 版',icon:FileText,action:()=>write(d.id)})
-   for(const r of records)rows.push({label:r.title,meta:labels[r.kind],icon:StickyNote,action:()=>show({view:'record',id:r.id})})
-   for(const p of local.slice(0,40))rows.push({label:(catalog[p.id]?.code?catalog[p.id].code+' · ':'')+p.title,meta:p.hasPdf?p.pages+' 页':'题录',icon:BookOpen,action:()=>open(p)})
-   rows.push(...places.filter(r=>(r.label+' '+r.meta).toLowerCase().includes(term)))
- }
- const current=Math.min(rows.length-1,index)
- useEffect(()=>{box.current?.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest'})},[current])
- return <Sheet title="快速前往" center>
-   <Finder value={value} label="搜索论文、稿件、素材和操作" onChange={s=>{find(s);point(0);results([])}}
-    onKeyDown={e=>{
-      if(e.nativeEvent.isComposing||!rows.length)return
-      if(e.key==='Enter'){e.preventDefault();rows[current]?.action()}
-      if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();point((current+rows.length+(e.key==='ArrowDown'?1:-1))%rows.length)}
-    }}/>
-   <div ref={box} className="labRows commandRows" role="listbox">
-    {rows.map(({label,meta,icon:I,action},i)=><button role="option" aria-selected={current===i} onClick={action} key={i} className="labRow">
-      <I/><span><b>{label}</b></span><small>{meta}</small>{current===i&&<CornerDownLeft/>}</button>)}
-    {!rows.length&&<Blank>没有找到。正文检索请到论文库按 Ctrl K。</Blank>}
-   </div>
-   <small className="labKeys">↑ ↓ 选择　　 Enter 打开　　 Esc 关闭</small>
- </Sheet>
-}
-
+const Parallel=screen(()=>import('./Parallel'),<Sheet title="论文对读"><Busy/></Sheet>).View
+const Sources=screen(()=>import('./Passages'),<Sheet title="稿件依据"><Busy/></Sheet>).View
 type Status={last:string;listening:boolean;installed:boolean;adapter:string;inbox:string}
 function Connector(){
  const {active,show}=useDesk()
@@ -109,20 +53,22 @@ function Connector(){
    </>}
  </Sheet>
 }
-export type PanelProps={panel:Panel;papers:Paper[];info:Info}
-export default function Panels({panel,papers}:PanelProps){
+export type PanelProps={panel:Panel;papers:Paper[];info:Info;prefs:Preferences}
+export default function Panels({panel,papers,prefs}:PanelProps){
  const {active}=useDesk()
  switch(panel.view){
    case 'importTex':return <ImportManuscript source={panel.source}/>
    case 'project':return <ProjectForm create={panel.create}/>
    case 'projects':return <Projects/>
-   case 'search':return <SearchPanel papers={papers}/>
+   case 'search':return <SearchPanel papers={papers} initial={panel.term}/>
    case 'resources':return <ResourcePanel key={panel.paper+(panel.id||'')+String(!!panel.create)} paper={papers.find(p=>p.id===panel.paper)} focus={panel.id} create={panel.create}/>
    case 'membership':return <Membership papers={panel.papers}/>
    case 'codex':return <Connector/>
  }
  if(!active)return <ProjectForm create/>
  switch(panel.view){
+   case 'sources':return <Sources key={active.id+panel.draft} initial={panel}/>
+   case 'compare':return <Parallel key={active.id} initial={panel} prefs={prefs}/>
    case 'supplements':return <ProjectResources key={active.id}/>
    case 'handoff':return <Handoff key={active.id}/>
    case 'arrivals':return <Arrivals key={active.id}/>

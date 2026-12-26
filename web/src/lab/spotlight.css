@@ -1,0 +1,47 @@
+dialog.labSheet.spotlight:has(.findProject){
+ --spotWidth:min(780px,91vw);--gap:20px;
+ width:var(--spotWidth);inset:7.8vh auto auto calc((100vw - var(--spotWidth))/2);max-height:84.4vh;
+ background:var(--surface);box-shadow:0 26px 85px #0004,0 4px 14px #0001,var(--inner)
+}
+.labSheet.spotlight:has(.findProject)>.labSheetBar{padding-block:11px;min-height:54px;border:0}
+.labSheet.spotlight:has(.findProject)>.labSheetBar>div:first-of-type{display:flex;align-items:center;gap:12px}
+.labSheet.spotlight:has(.findProject)>.labSheetBar small{font-weight:550;margin:0;padding-right:12px;border-right:1px solid var(--line)}
+.labSheet.spotlight:has(.findProject)>.labSheetBar h2{font-size:18px;white-space:nowrap}
+.labSheet.spotlight:has(.findProject)>.labSheetBody{padding-block:0 14px;gap:10px;scrollbar-gutter:auto}
+.labSheet.spotlight:has(.findProject) .labFind{flex:none;margin-top:2px;min-height:49px;background:var(--well)}
+.labSheet.spotlight:has(.findProject) .labFind input{font-size:16px}
+.spotScope{font-size:12px;color:var(--muted);white-space:nowrap}
+.spotFilters,.spotKeys,.spotItem,.spotPair{display:flex;align-items:center;gap:6px;min-width:0;flex:none}
+.spotFilters button,.spotPin{border-radius:8px;font-size:13px;padding:7px 10px;color:var(--sub)}
+.spotFilters button:hover,.spotPair button:hover{background:var(--hover)}
+.spotFilters button[aria-pressed=true]{color:var(--text);background:var(--soft);font-weight:610}
+.spotFilters .spin{width:14px;height:14px;margin-right:9px}
+.spotPair{border-radius:10px;gap:9px;color:var(--cyan);padding:6px 10px;background:color-mix(in srgb,var(--cyan) 9%,var(--surface));animation:pop .13s var(--rise)}
+.spotPair b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.spotPair span{font-size:12px;color:var(--sub);white-space:nowrap}
+.spotPair button{padding:5px}
+.spotPair svg,.spotPin svg{width:15px;height:15px;flex:none}
+.labRows.findProject{margin:0 -6px;padding-right:2px;min-height:52px;scrollbar-gutter:stable}
+.labRows.findProject .labBlank{margin:6px}
+.spotItem{gap:1px;border-radius:11px;transition:background .1s}
+.spotItem[data-active=true],.spotItem:hover{background:var(--hover)}
+.findProject .spotItem>.labRow{background:none;padding:10px 13px;min-width:0;gap:13px;flex:1;min-height:46px}
+.findProject .spotItem>.labRow i{width:17px;height:17px;flex:none}
+.findProject .labRow b{line-height:1.5;font-size:14px}
+.findProject .labRow span small{font-size:12.8px;line-height:1.5;color:var(--sub);margin-top:3px}
+.findProject .labRow>small{max-width:23%;font-size:12px;color:var(--sub)}
+.findProject mark{color:var(--text);background:color-mix(in srgb,var(--warn) 24%,transparent);border-radius:3px}
+.findProject .spotPin{padding:9px;margin-right:5px;flex:none;color:var(--muted)}
+.spotItem:hover .spotPin,.spotItem[data-active=true] .spotPin{color:var(--accent)}
+.findProject .spotPin:hover{color:var(--text);background:var(--lift)}
+.spotKeys{border-top:1px solid var(--hair);padding-top:12px;font-size:12px}
+.spotKeys kbd{margin-left:9px;font:11.5px var(--numeric);border-radius:4px;border:1px solid var(--line);color:var(--sub);padding:2px 6px}
+.spotKeys kbd:first-child{margin-left:0}
+@media(max-width:786px){
+ .spotFilters{gap:2px;flex-wrap:wrap}
+ .spotFilters button{font-size:12px;padding:6px 7px}
+}
+@media(max-height:670px){
+ dialog.labSheet.spotlight:has(.findProject){top:4.5vh;max-height:91vh}
+ .labSheet.spotlight:has(.findProject)>.labSheetBody{gap:6px}
+}

@@ -2,6 +2,7 @@ import {useDeferredValue,useEffect,useRef,useState} from 'react'
 import {ArrowLeft,Check,ChevronLeft,ChevronRight,ExternalLink,FileCode2,FileText,FolderGit2,GitBranch,GitCommitHorizontal,Github,Loader2,LockKeyhole,Minus,Plus,Search,ShieldCheck,Square,Trash2,X} from 'lucide-react'
 import {call,explain,notify,start} from '../bridge'
 import {Button,Modal} from '../ui'
+import {lab,useDesk} from '../lab/types'
 import {gist,newId,type Material} from './document'
 
 export type Tree={repo:string;branch:string;commit:string;paths:string[];local:boolean;truncated:boolean}
@@ -72,6 +73,15 @@ export function ExtractDialog({tree,file,add,ask,close,workspace=false,initial=1
 }
 
 export function SourcePanel({items,add,remove,locate}:{items:Material[];add:Pick;remove:(id:string)=>void;locate:(p:Material)=>void}){
+ const desk=useDesk()
+ async function origin(id:string){
+   try{
+     const project=await lab<string>('locate',{type:'record',id})
+     if(!project){notify('未找到对应的项目记录。');return}
+     await desk.activate(project)
+     desk.show({view:'record',id})
+   }catch(e){notify(explain(e))}
+ }
  const [repo,change]=useState(''),[branch,setBranch]=useState(''),[saved,remember]=useState(false)
  const [tree,connect]=useState<Tree>(),[file,view]=useState<Preview>(),[page,show]=useState<'files'|'saved'>('saved')
  const [input,set]=useState(''),[count,limit]=useState(65),[busy,working]=useState(''),[error,fail]=useState('')
@@ -115,7 +125,8 @@ export function SourcePanel({items,add,remove,locate}:{items:Material[];add:Pick
         <div className="wsBetween"><span className="wsCommit">{m.kind==='git'?<><GitCommitHorizontal/>{m.commit?.slice(0,8)} · {m.range}</>:m.kind==='paper'?'本地论文 · p.'+m.page:'手动记录'}</span>
           <Button label="移除摘录" onClick={()=>remove(m.id)}><Trash2 size={14}/></Button></div>
         <strong className="wsPath">{m.name}</strong><pre className="wsExcerpt">{m.text}</pre>
-        {m.link&&<button className="wsLink" onClick={()=>call('link',{url:m.link})}><ExternalLink/>查看对应提交</button>}
+        {m.link&&<button className="wsLink" onClick={()=>call('link',{url:m.link})}><ExternalLink/>{m.kind==='git'?'查看对应提交':'查看来源'}</button>}
+        {m.recordId&&<button className="wsLink" onClick={()=>origin(m.recordId!)}>查看项目记录</button>}
         {m.paperId&&<button className="wsLink" onClick={()=>locate(m)}>定位原文</button>}
       </article>)}
       {!!items.length&&<button className="secondary wsFull" onClick={()=>show('files')}><FolderGit2/>继续从仓库摘录</button>}

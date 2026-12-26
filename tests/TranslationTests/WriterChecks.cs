@@ -157,6 +157,10 @@ internal static class WriterChecks
 
     public static Task FileAssociations()
     {
+        var pairUri="paperlume://project/atlas/compare/"+Draft+"/3/"+new string('9',32)+"/17";
+        Check(LaunchTarget.Parse(pairUri) is {Kind:"compare",Project:"atlas",Page:3,OtherPage:17},"Comparison link");
+        Check(LaunchTarget.Parse(pairUri+"/extra")==null&&LaunchTarget.Parse(pairUri.Replace("/3/","/0/"))==null,"Invalid comparison page");
+        Check(LaunchTarget.Parse(pairUri.Replace(new string('9',32),Draft))==null,"Same document refused");
         Check(LaunchTarget.Parse("paperlume://project/atlas/paper/"+Draft+"?page=3") is {Kind:"paper",Project:"atlas",Page:3},"Project reading link");
         Check(LaunchTarget.Parse("paperlume://project/../paper/"+Draft+"?page=3")==null,"Unsafe project");
         Check(LaunchTarget.Parse("paperlume://project/atlas/paper/"+Draft+"?page=0")==null,"Invalid scoped page");

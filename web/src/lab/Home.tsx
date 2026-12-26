@@ -1,5 +1,5 @@
 import {useContext,useEffect,useMemo,useRef,useState} from 'react'
-import {Paperclip,Route as RouteIcon,ArrowDownRight,ArrowRight,ArrowUpRight,BookOpen,BookOpenText,Check,ChevronRight,ChevronDown,ChevronLeft,Circle,Command,Copy,Ellipsis,Feather,FileText,FolderGit2,FolderPlus,GitBranch,Github,Highlighter,Inbox,Layers,LibraryBig,MessagesSquare,Network,NotebookPen,PanelRightOpen,PenLine,Plus,PlusCircle,Search,Settings2,SquareTerminal,StickyNote,Waypoints} from 'lucide-react'
+import {Columns2,Paperclip,Route as RouteIcon,ArrowDownRight,ArrowRight,ArrowUpRight,BookOpen,BookOpenText,Check,ChevronRight,ChevronDown,ChevronLeft,Circle,Command,Copy,Ellipsis,Feather,FileText,FolderGit2,FolderPlus,GitBranch,Github,Highlighter,Inbox,Layers,LibraryBig,MessagesSquare,Network,NotebookPen,PanelRightOpen,PenLine,Plus,PlusCircle,Search,Settings2,SquareTerminal,StickyNote,Waypoints} from 'lucide-react'
 import {Button,Menu,WindowControls} from '../ui'
 import {copy,type Info,type Preferences} from '../bridge'
 import {Reading,short,citation} from '../catalog'
@@ -182,6 +182,7 @@ export default function ResearchHome({prefs,light,info,hidden,inspect,graph,impo
         </div>
         <div className="labFoot">
           <button onClick={()=>show({view:'papers'})}><Plus/>管理文献</button>
+          {pending&&papers.some(p=>p.hasPdf&&p.id!==pending.id)&&<button className="suppOpen dualStart" onPointerEnter={()=>{panelScreen.prepare();void import('./Parallel')}} onClick={()=>show({view:'compare',left:pending.id})} aria-label="论文对读" title="并排阅读两篇项目论文"><Columns2/><span>对读</span></button>}
           <button className="suppOpen" onPointerEnter={prepareFiles} onFocus={prepareFiles} onClick={()=>{prepareFiles();show({view:'supplements'})}} aria-label="项目资料" title="查找本项目的代码、数据与附录"><Paperclip/>项目资料{!!files&&<code>{files}</code>}</button>
           <span className="space"/>
           {size>1&&<><Button label="上一组文献" disabled={page===0} onClick={()=>select(page-1)}><ChevronLeft/></Button>

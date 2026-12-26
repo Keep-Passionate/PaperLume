@@ -68,7 +68,7 @@
 .citeRow h4{color:var(--text);font:550 16px/1.45 var(--editorial);margin:8px 0;letter-spacing:0}
 .citeRow>small{display:block;color:var(--sub);font-size:12.5px;line-height:1.6}
 .citeRow header code{font:12px/1.45 var(--numeric);color:var(--link)}
-.citeRow footer{margin-top:11px}
+.citeRow footer{margin-top:11px;flex-wrap:wrap;gap:4px}
 .citeRow footer button{padding:6px 8px;font-size:12px;color:var(--muted)}
 .citeRow footer button:hover{color:var(--text);background:var(--hover)}
 .citeRow footer .insertCite{background:var(--surface);border:1px solid var(--line);color:var(--text)}

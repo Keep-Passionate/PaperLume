@@ -53,6 +53,11 @@ public sealed partial class LibraryStore
           quote TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0,local_only INTEGER NOT NULL DEFAULT 0,prior TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS lab_records_recent ON lab_records(project,updated DESC);
+        CREATE TABLE IF NOT EXISTS lab_sources (
+          record TEXT PRIMARY KEY REFERENCES lab_records(id) ON DELETE CASCADE,
+          revision INTEGER NOT NULL, role TEXT NOT NULL, excerpt TEXT NOT NULL, source_text TEXT NOT NULL, other_pages TEXT NOT NULL DEFAULT '[]'
+        );
+        CREATE INDEX IF NOT EXISTS lab_records_by_draft ON lab_records(project,draft,section);
         CREATE TABLE IF NOT EXISTS lab_rewrites (
           record TEXT PRIMARY KEY REFERENCES lab_records(id) ON DELETE CASCADE,
           choices TEXT NOT NULL, chosen INTEGER NOT NULL DEFAULT 0

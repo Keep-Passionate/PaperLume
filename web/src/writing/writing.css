@@ -317,3 +317,16 @@ button.refName:hover{color:var(--link);text-decoration:underline;text-underline-
 .studio.texLayout textarea.deskText.small{font-size:13px}
 .studio.texLayout textarea.deskText.large{font-size:17px}
 @container(max-width:1050px){.studio .deskBar .wsSaved{display:none}.deskBar .deskName{max-width:22cqw}.deskBar .deskExport span{display:none}}
+
+.deskBar .deskProof,.selectionShelf:not([hidden]),.selectionShelf button{display:flex;align-items:center;gap:6px}
+.deskBar .deskProof{font-weight:500;font-size:13px;color:var(--sub);padding:7px;flex:none;border-radius:9px}
+.deskBar .deskProof:hover,.selectionShelf button:hover{color:var(--text);background:var(--hover)}
+.selectionShelf{position:fixed;z-index:31;background:var(--surface);border-radius:13px;border:1px solid var(--line);box-shadow:var(--inner),0 7px 24px #0002;padding:4px;animation:pop .14s var(--rise)}
+.selectionShelf[hidden]{display:none}
+.selectionShelf button{border-radius:8px;padding:7px 9px;color:var(--sub);font-size:13px;font-weight:520}
+.selectionShelf button:first-child{color:var(--cyan);background:color-mix(in srgb,var(--cyan) 9%,transparent)}
+.selectionShelf button:first-child:hover{background:color-mix(in srgb,var(--cyan) 16%,transparent)}
+.selectionShelf button:last-child{padding:7px}
+.deskProof svg,.selectionShelf svg{width:16px;height:16px;stroke-width:1.7}
+@container(max-width:1170px){.deskBar .deskProof span{display:none}}
+@container(max-width:800px){.studio .topbar.deskBar{gap:4px;padding-left:8px}.deskBar .deskProof{display:none}.deskBar .deskName{min-width:54px}}

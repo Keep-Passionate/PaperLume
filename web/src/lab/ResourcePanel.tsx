@@ -1,4 +1,5 @@
-import {lazy,Suspense,useContext,useMemo,useEffect,useRef,useState} from 'react'
+import {screen} from '../screens'
+import {useContext,useMemo,useEffect,useRef,useState} from 'react'
 import {MessagesSquare,Search,Archive,ArrowUpRight,BookMarked,BookOpen,Boxes,Check,Clipboard,Code2,Database,FilePlus2,FileText,Image,Link2,Loader2,Plus,Presentation,Undo2} from 'lucide-react'
 import {Reading,short} from '../catalog'
 import {Button,Select} from '../ui'
@@ -8,8 +9,8 @@ import {lab,useDesk} from './types'
 import {Sheet,Busy,Blank,useAction} from './Sheet'
 import './resources.css'
 
-const View=lazy(()=>import('./ResourceReader'))
-const Code=lazy(()=>import('./ResourceCode'))
+const View=screen(()=>import('./ResourceReader'),<Sheet title="补充资料"><Busy/></Sheet>).View
+const Code=screen(()=>import('./ResourceCode'),<Sheet title="代码资料"><Busy/></Sheet>).View
 const pinned=/^https:\/\/github\.com\/[a-zA-Z0-9-]{1,39}\/[a-zA-Z0-9_.-]{1,100}\/tree\/([a-f0-9]{40})\/?$/
 const kinds={slides:'报告幻灯片',poster:'会议海报',appendix:'附录',code:'代码',data:'数据',other:'其他'}
 const icons={slides:Presentation,poster:Image,appendix:FileText,code:Code2,data:Database,other:Boxes}
@@ -45,10 +46,8 @@ export function ResourcePanel({paper,focus,create=false}:{paper?:Paper;focus?:st
  },[pulse,view,editing,rows])
  if(!paper||paper.deletedAt)return <Sheet title="补充资料"><Blank>请先恢复对应的论文。</Blank></Sheet>
  const selected=rows?.find(r=>r.id===view&&!r.archived)
- if(selected)return <Suspense fallback={<Sheet title="补充资料"><Busy/></Sheet>}>
-     {selected.kind==='code'?<Code paper={paper} row={selected} back={()=>{focusOn(view);read('')}}/>:
-      <View paper={paper} row={selected} back={()=>{focusOn(view);read('')}}/>}
- </Suspense>
+ if(selected)return (selected.kind==='code'?<Code paper={paper} row={selected} back={()=>{focusOn(view);read('')}}/>:
+      <View paper={paper} row={selected} back={()=>{focusOn(view);read('')}}/>)
 
  const disabled=busy||!title.trim()||!url.trim()||!summary.trim()
  const count=rows?.filter(t=>t.archived).length
@@ -158,9 +157,7 @@ export function ProjectResources(){
  },[reading,rows])
  const paper=reading?index.get(reading.paper):undefined
  const back=()=>{restore.current=reading!.id;choose(undefined)}
- if(reading&&paper&&rows?.some(r=>r.id===reading.id))return <Suspense fallback={<Sheet title="项目资料"><Busy/></Sheet>}>
-    {reading.kind==='code'?<Code paper={paper} row={reading} back={back}/>:<View paper={paper} row={reading} back={back}/>}
- </Suspense>
+ if(reading&&paper&&rows?.some(r=>r.id===reading.id))return (reading.kind==='code'?<Code paper={paper} row={reading} back={back}/>:<View paper={paper} row={reading} back={back}/>)
  const more=!end&&rows?.length===limit
  return <Sheet title="项目资料" wide actions={<button className="secondary" onClick={()=>show({view:'capture',seed:{kind:'task',title:'查找项目论文的公开资料',body:'请先核对论文标题和作者，再找官方代码、数据集或补充材料。标注版本、来源链接和能核对的结论。查重后把新资料放入对应论文。'}})}><MessagesSquare/>交给 Codex</button>}>
    <div className="suppFilter">

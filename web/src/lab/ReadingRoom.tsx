@@ -1,5 +1,5 @@
 import {useContext,useEffect,useMemo,useState} from 'react'
-import {ArrowRight,ArrowUpRight,BookMarked,BookOpen,ChevronDown,ChevronRight,ExternalLink,FileText,Layers,MessageCircle,MessagesSquare,Plus,Quote,SquareTerminal,Waypoints} from 'lucide-react'
+import {Columns2,ArrowRight,ArrowUpRight,BookMarked,BookOpen,ChevronDown,ChevronRight,ExternalLink,FileText,Layers,MessageCircle,MessagesSquare,Plus,Quote,SquareTerminal,Waypoints} from 'lucide-react'
 import {Reading,citation,short,sourceLink} from '../catalog'
 import {call,explain,notify} from '../bridge'
 import type {Paper} from '../types'
@@ -10,7 +10,7 @@ import './reading.css'
 
 type Props={paper:Paper;page:number;selection:PdfSelection|null;go:(n:number)=>void}
 export default function ReadingRoom({paper,page,selection,go}:Props){
- const {active,projects,activate,overview,show,revision}=useDesk()
+ const {active,projects,activate,overview,projectPapers,show,revision}=useDesk()
  const {catalog,graph}=useContext(Reading)
  const name=short(paper,catalog)
  const guide=catalog[paper.id]
@@ -62,6 +62,8 @@ export default function ReadingRoom({paper,page,selection,go}:Props){
      <div><button className="primary" onClick={()=>capture('question')}><MessagesSquare/>{selection?'追问选段':'问 Codex'}</button>
        <button className="secondary" onClick={()=>capture('evidence')}><Quote/>{selection?'收录选段':'记录证据'}</button></div>
     </div>
+    {linked&&projectPapers.some(t=>t.id!==paper.id&&t.hasPdf)&&<button className="roomJoin" onClick={()=>show({view:'compare',left:paper.id,leftPage:page})}>
+      <Columns2/>与项目内另一篇原文对读<ChevronRight/></button>}
     {linked&&<section className="roomItems">
       <button className="roomHeading" onClick={()=>show({view:'records',scope})}>本文讨论与素材 <ArrowUpRight/></button>
       {!rows.length&&!issue&&<p>提问和证据会跟随这篇论文，保留原始页码。</p>}

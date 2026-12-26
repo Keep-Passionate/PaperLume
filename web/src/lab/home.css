@@ -264,5 +264,7 @@ html:not([data-tabbed]) .labLogo:focus-visible{outline:none}
 @media(max-width:990px){.labFrame .labHandoff .labSwitch button{padding-inline:5px}}
 
 .labFoot>.suppOpen{font-size:13px;gap:6px;padding:6px 8px}
+.labReading:has(.dualStart){container-type:inline-size}
+@container (max-width:399px){.labFoot>.dualStart span{display:none}.labFoot{gap:3px}.labFoot>.suppOpen,.labFoot>button:first-child{padding-inline:5px}}
 .labFoot>.suppOpen svg{width:15px;height:15px}
 .labFoot>.suppOpen code{color:var(--sub);font-size:11.5px}

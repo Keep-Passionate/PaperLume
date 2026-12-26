@@ -12,7 +12,7 @@ import './pdf.css'
 export type { OutlineItem, Paragraph }
 export interface PdfSelection { page:number; text:string; rects:Rect[]; x:number; y:number }
 export interface PdfViewProps {
-  url:string; initialPage:number; zoom:Zoom; notes:Note[]; cue?:{page:number;rects:Rect[]}
+  url:string; initialPage:number; zoom:Zoom; notes:Note[]; preview?:boolean; highlight?:string; cue?:{page:number;rects:Rect[]}
   onPage:(page:number)=>void
   onReady:(info:{pages:number;outline:OutlineItem[]})=>void
   onSelect:(s:PdfSelection|null)=>void
@@ -79,6 +79,11 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
   const [area,setArea]=useState<WindowRange>({first:1,last:1,page:1})
   const [scan,setScan]=useState(false)
   const [prefetch,setPrefetch]=useState(false)
+  const painted=useCallback(()=>{
+    // Only speculate on neighbours after a real page has reached the reader.
+    // Scroll events always update the visible range, even during a slow draw.
+    if(!latest.current.preview)setPrefetch(true)
+  },[])
   const [chosen,setChosen]=useState<PdfSelection|null>(null)
   const [cursor,setCursor]=useState<Cursor>(EMPTY)
   const [query,setQuery]=useState('')
@@ -111,7 +116,7 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
   },[])
 
   useEffect(()=>{
-    let stopped=false
+    let stopped=false,delay=0
     const open=async()=>{
       const warm=!!session.current
       const file=session.current||resumePdf(props.url)
@@ -133,7 +138,13 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
       // contents or adjacent pages concurrently can starve initial text access.
       await file.text(n).catch(()=>undefined)
       if (stopped) return
-      setPrefetch(true)
+      if(latest.current.preview){
+        // Parallel reading already has a second foreground PDF to decode.
+        // Background neighbours can wait and this view has no chapter tree.
+        delay=window.setTimeout(()=>setPrefetch(true),480)
+        latest.current.onReady({pages:count,outline:[]})
+        return
+      }
       const outline=await file.outline().catch(()=>[])
       if (!stopped) latest.current.onReady({pages:count,outline})
     }
@@ -145,6 +156,7 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
     })
     return ()=>{
       stopped=true
+      clearTimeout(delay)
       const file=session.current
       session.current=null
       if(file)parkPdf(props.url,file,lastPage.current||firstPage.current)
@@ -218,6 +230,16 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
     } else if (b.width<host.clientWidth) host.scrollLeft=(grid.width-host.clientWidth)/2
     refresh()
   },[clearSelection,refresh])
+
+  const initialHit=useRef(!!props.highlight)
+  const onTarget=useCallback((page:number,rect:Rect)=>{
+    if(!initialHit.current||page!==firstPage.current)return
+    initialHit.current=false
+    // Never pull a reader back after a deliberate navigation or selection.
+    const pin=pinned.current,host=root.current
+    if(!pin||pin.page!==page||selected.current||!host||Math.abs(pin.top-host.scrollTop)>1)return
+    goTo(page,rect)
+  },[goTo])
 
   const onLink=useCallback((link:PageLink)=>{
     if (link.url) { latest.current.onExternalLink?.(link.url); return }
@@ -406,9 +428,10 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
        <div className="pl-scroll" style={{width:layout.width,height:layout.height}}>
          {visiblePages.map(n=><PageSurface key={n} number={n} session={loaded.session} box={layout.boxes[n-1]}
            dpr={bounds.dpr} visible={n>=area.first && n<=area.last}
+           highlight={firstPage.current===n?props.highlight:undefined}
            cue={props.cue?.page===n?props.cue.rects:undefined} notes={groups.get(n)??NO_NOTES} selected={chosen?.page===n ? chosen.rects:undefined}
            matches={found.get(n)??NO_HITS} current={active?.page===n ? active:undefined}
-           hasExternal={!!props.onExternalLink} onLink={onLink} onSize={onSize} onText={onText} />)}
+           hasExternal={!!props.onExternalLink} onLink={onLink} onSize={onSize} onText={onText} onPaint={painted} onTarget={onTarget} />)}
        </div>
      </> : <div className="pl-status pl-loading" role="status">正在打开 PDF…</div>}
   </div>

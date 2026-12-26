@@ -1,0 +1,71 @@
+.pathView{flex:1;display:grid;grid-template-columns:clamp(217px,25%,340px) minmax(0,1fr);min-height:0;border:1px solid var(--line);box-shadow:var(--rel-shadow);border-radius:17px;overflow:hidden;background:var(--surface);animation:rise .2s var(--rise);container:path / inline-size}
+.pathView>aside,.pathPanel,.pathListing{min-width:0;min-height:0;display:flex;flex-direction:column}
+.pathView>aside{border-right:1px solid var(--hair);padding:22px 16px 0}
+.pathKicker,.pathSearch,.pathPanel>header,.pathModes,.pathActions,.pathNode,.pathListing button{display:flex;align-items:center;gap:9px}
+.pathKicker{font:600 12px/1.5 var(--titleFace);color:var(--rel-blue);letter-spacing:.08em}
+.pathKicker svg,.pathView button svg,.pathSearch svg,.pathStep svg{width:16px;height:16px;flex:none;stroke-width:1.7}
+.pathView>aside>.pathKicker,.pathView>aside>strong{margin-inline:6px}
+.pathView>aside>strong{font:600 23px/1.38 var(--editorial);margin-block:6px 16px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:none}
+.pathSearch{color:var(--muted);background:var(--well);border-radius:10px;padding:0 9px 0 12px;border:1px solid var(--line);height:40px;flex:none}
+.pathSearch input{flex:1;min-width:0;font-size:13px;outline:0;color:var(--text)}
+.pathSearch:focus-within{border-color:var(--muted)}
+.pathListing{margin:12px -10px 0 0;padding:0 8px 14px 0;gap:3px;overflow-y:auto;overscroll-behavior:contain}
+.pathListing button{padding:11px 12px;text-align:left;border-radius:11px;flex:none}
+.pathListing button:hover,.pathAsk:hover,.pathModes button:hover,.pathActions button:hover{background:var(--hover)}
+.pathListing button[aria-pressed=true]{background:var(--rel-light);box-shadow:inset 0 0 0 1px var(--rel-line)}
+.pathListing button span{flex:1;min-width:0}
+.pathListing :is(small,b),.pathNode small,.pathName strong,.pathActions button{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pathListing b{font-weight:610;font-size:14px}
+.pathListing small{font-size:12px;color:var(--muted);margin-top:4px}
+.pathListing em{font-size:12px;font-style:normal;color:var(--sub)}
+.pathListing button[aria-pressed=true] em{color:var(--rel-blue)}
+.pathPanel>header{padding:12px 20px;border-bottom:1px solid var(--hair);flex-wrap:wrap}
+.pathModes{gap:3px}
+.pathModes button,.pathAsk,.pathActions button{color:var(--sub);padding:7px 11px;font-size:13px;border-radius:8px}
+.pathView .pathModes [aria-pressed=true]{color:var(--text);background:var(--soft);font-weight:580}
+.pathAsk,.pathActions button{display:inline-flex;align-items:center;gap:6px}
+.pathScroll{min-height:0;overflow:auto;flex:1;background:radial-gradient(70% 45% at 88% -8%,color-mix(in srgb,var(--rel-blue) 10%,transparent),transparent),var(--well);padding:30px clamp(18px,4.5cqw,64px) 45px;scrollbar-gutter:stable;overscroll-behavior:contain}
+.pathSteps,.pathIntro,.pathBlank{max-width:780px;margin-inline:auto}
+.pathIntro{padding-bottom:20px}
+.pathIntro h2,.pathBlank h3{font:620 29px/1.5 var(--editorial);margin:5px 0;letter-spacing:.015em}
+.pathIntro p,.pathBlank p,.pathStep p{font-size:13px;color:var(--sub);line-height:1.85;overflow-wrap:anywhere}
+.pathSteps section{animation:rise .24s var(--rise) var(--delay) backwards}
+.pathNode{gap:14px;padding:15px 18px;border-radius:14px;border:1px solid var(--rel-line);background:var(--surface);box-shadow:var(--rel-shadow)}
+.pathNode code{border-radius:50%;background:var(--rel-light);font:550 13px/36px ui-monospace,monospace;width:36px;height:36px;text-align:center;color:var(--rel-blue);flex:none}
+.pathSteps section:first-child code,.pathSteps section:last-child code{color:white;background:var(--rel-solid)}
+.pathName{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,auto) minmax(50px,1fr);gap:4px 12px;align-items:center;justify-content:flex-start;text-align:left}
+.pathName strong{font-size:17px;font-weight:650}
+.pathName span{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pathName small{grid-column:1/-1;font-size:13px;color:var(--sub)}
+.pathName:hover strong{color:var(--rel-blue)}
+.pathStep{--hue:var(--rel-blue);position:relative;margin-left:36px;border-left:1.5px solid color-mix(in srgb,var(--hue) 60%,transparent);padding:13px 0 14px 33px}
+.pathStep.compare{--hue:var(--rel-peer);border-left-style:dashed}
+.pathStep i{position:absolute;top:13px;left:-14px;width:27px;height:27px;display:grid;place-items:center;color:var(--hue);border-radius:50%;background:var(--surface);box-shadow:0 0 0 1px var(--line)}
+.pathStep b{display:block;line-height:27px;color:var(--hue);font-size:13px;font-weight:610}
+.pathStep p{user-select:text;font-size:14px;white-space:pre-line}
+.pathActions{gap:5px;margin-top:5px;flex-wrap:wrap}
+.pathActions:empty{display:none}
+.pathActions button{font-size:12px;background:var(--soft);padding:5px 8px;color:var(--hue);white-space:normal;overflow-wrap:anywhere}
+.pathActions svg{width:13px;height:13px}
+.pathBlank{margin-top:12%;text-align:center}
+.pathBlank>svg{width:36px;height:36px;color:var(--rel-blue)}
+.pathBlank h3{font-size:21px}
+.pathBlank button{margin-top:19px}
+@container map (max-width:810px){.netRoute{display:none}}
+@container path (max-width:855px){
+ .pathView>aside{padding:15px 9px 0}
+ .pathAsk span{display:none}
+ .pathPanel>header{padding:10px 9px;gap:4px}
+ .pathScroll{padding:20px 14px 32px}
+ .pathModes button,.pathAsk{font-size:12px;padding:6px 7px}
+ .pathNode{gap:9px;padding:11px 12px}
+ .pathStep{margin-left:30px;padding-left:24px}
+ .pathIntro h2{font-size:23px}
+ .pathStep p{font-size:13px}
+ .pathListing{margin-right:-6px}
+}
+@media(max-width:990px){
+ .relationNav .seg button{font-size:12px;gap:4px;padding-inline:7px}
+ .relationNav .seg button svg{display:none}
+ .relationNav .pickFocus{max-width:29%}
+}

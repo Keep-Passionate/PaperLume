@@ -55,6 +55,7 @@ export class PdfSession {
   private readyPages=new Map<number,{page:PDFPageProxy;index:PageText;count:number}>()
   private frames=new Map<string,HTMLCanvasElement>()
   private pixels=0
+  private pendingRaster?:{key:string;job:ReturnType<typeof drawFrame>;visible:()=>boolean}
   private searchToken=0
   stopped=false
   private reusable=false
@@ -129,6 +130,39 @@ export class PdfSession {
     while (this.pixels>8_000_000 || this.frames.size>5) {
       this.takeFrame(this.frames.keys().next().value!)!.width=0
     }
+  }
+
+  // When a hover becomes an open, the same page can already be halfway
+  // through painting. Transfer ownership instead of cancelling and restarting.
+  stageFrame(page:PDFPageProxy,frame:NonNullable<ReturnType<typeof nextFrame>>){
+    if(this.pendingRaster||this.stopped)return
+    const state={visible:()=>false,key:frame.key}
+    const job=drawFrame(page,frame,()=>state.visible())
+    const pending=this.pendingRaster=Object.assign(state,{job})
+    void job.done.then(()=>{
+      if(this.pendingRaster!==pending)return
+      this.pendingRaster=undefined
+      this.storeFrame(frame.key,job.canvas)
+    },()=>{
+      if(this.pendingRaster===pending)this.pendingRaster=undefined
+      job.canvas.width=0
+    })
+  }
+  private cancelStaging(){
+    const task=this.pendingRaster
+    this.pendingRaster=undefined
+    task?.job.cancel()
+  }
+  claimFrame(key:string,visible:()=>boolean){
+    const pending=this.pendingRaster
+    if(!pending)return
+    if(pending.key!==key){
+      if(visible())this.cancelStaging()
+      return
+    }
+    this.pendingRaster=undefined
+    pending.visible=visible
+    return pending.job
   }
 
   private async resolve(dest:Destination) {
@@ -207,6 +241,7 @@ export class PdfSession {
   }
 
   park(page:number) {
+    this.cancelStaging()
     this.searchToken++
     if (!this.reusable || this.stopped) return false
     // Retain the requested raster only. Its page number, scale and actual pixel
@@ -226,6 +261,7 @@ export class PdfSession {
   dispose() {
     if (this.stopped) return
     this.stopped=true
+    this.cancelStaging()
     this.textCache.clear()
     this.readyPages.clear()
     for (const canvas of this.frames.values()) canvas.width=0
@@ -256,14 +292,13 @@ function removeRecent(url:string){
   recentFiles.delete(url)
   return entry.file
 }
-type Opening={url:string;file:PdfSession;timer:number;planned?:boolean;cancel?:()=>void}
+type Opening={url:string;file:PdfSession;timer:number;planned?:boolean}
 let opening:Opening|undefined
 function clearOpening(){
   if(!opening)return
   const entry=opening
   opening=undefined
   window.clearTimeout(entry.timer)
-  entry.cancel?.()
   entry.file.dispose()
 }
 
@@ -293,14 +328,7 @@ export function stageStop(id:string,page:number,width:number) {
     if(!active()||!width)return
     const frame=nextFrame(p,width,window.devicePixelRatio||1)
     if(!frame)return
-    const {canvas,done,cancel}=drawFrame(p,frame,()=>false)
-    entry.cancel=cancel
-    try{
-      await done
-      if(active())file.storeFrame(frame.key,canvas)
-      else canvas.width=0
-    }catch{canvas.width=0}
-    finally{entry.cancel=undefined}
+    file.stageFrame(p,frame)
   }
   void prepare().catch(()=>{if(active())clearOpening()})
   function retire(){if(entry===opening&&entry.planned)clearOpening()}
@@ -326,8 +354,7 @@ export function resumeReady(url:string,page:number){
 }
 export function resumePdf(url:string){
   if(opening?.url===url){
-    const {file,timer,cancel}=opening
-    cancel?.()
+    const {file,timer}=opening
     window.clearTimeout(timer)
     opening=undefined
     return file

@@ -223,3 +223,16 @@
 .evidence .indexFragment{margin:8px 0 10px;font-size:12px;color:var(--sub)}
 .evidence .indexFragment summary{cursor:pointer;line-height:1.55}
 .evidence .indexFragment summary:hover{color:var(--text)}
+
+.evidence>.refTrace{display:block;margin-top:7px;padding-top:5px;border-top:1px solid var(--hair)}
+.evidence .traceTrigger,.evidence .tracePoint{display:flex;align-items:center;gap:7px;font-weight:480;width:100%;text-align:left;justify-content:flex-start;border-radius:7px}
+.traceTrigger{padding:5px 3px;color:var(--sub)}
+.traceTrigger[aria-expanded=true] svg:last-child{transform:rotate(90deg)}
+.traceTrigger:hover,.tracePoint:hover{color:var(--text);background:var(--hover)}
+.traceBody{display:flex;flex-direction:column;gap:7px;padding:7px 0}
+.traceBody>small{line-height:1.7;color:var(--muted);overflow-wrap:anywhere}
+.evidence .tracePoint{color:var(--text);padding:8px;background:var(--well)}
+.evidence .tracePoint:hover{background:color-mix(in srgb,var(--direction) 10%,var(--well))}
+.tracePoint b{color:var(--direction);font:600 11px var(--mono,monospace)}
+.tracePoint span{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.tracePoint svg{flex:none;color:var(--sub)}

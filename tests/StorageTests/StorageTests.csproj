@@ -10,6 +10,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
+    <Compile Include="../../desktop/Launch.cs" Link="Launch.cs" />
     <Compile Include="../../desktop/ZoteroBridge.cs" Link="ZoteroBridge.cs" />
     <Compile Include="../../desktop/ZoteroTransport.cs" Link="ZoteroTransport.cs" />
     <Compile Include="../../desktop/Storage/**/*.cs" LinkBase="Storage" />

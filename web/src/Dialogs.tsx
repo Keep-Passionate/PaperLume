@@ -1,13 +1,14 @@
+import {screen} from './screens'
 import {ModeOptions} from './Appearance'
 import {Reading,sourceLink} from './catalog'
-import {lazy,Suspense,useState,useContext,useEffect,type ReactNode} from 'react'
+import {useState,useContext,useEffect,type ReactNode} from 'react'
 import {Archive,Check,ChevronRight,CircleAlert,CircleCheck,Database,FilePlus2,FolderOpen,Loader2,RefreshCw,Trash2} from 'lucide-react'
 import type {Collection,ImportEntry,ImportResult,Library,Paper} from './types'
 import type {ImportOp} from './main'
 import {call,defaults,explain,exportPapers,notify,targets,type Info,type Preferences,type Patch} from './bridge'
 import {Modal,Palette,Select} from './ui'
 
-const Zotero=lazy(()=>import('./Zotero'))
+const Zotero=screen(()=>import('./Zotero')).View
 export type Overlay={kind:'zotero';papers:Paper[]}|{kind:'settings'}|{kind:'edit';paper?:Paper}|{kind:'collection';group?:Collection}|{kind:'export';papers:Paper[]}
  |{kind:'preview';ticket:string;filename:string;entries:ImportEntry[]}|{kind:'report';summary:string;errors:string[]}
  |{kind:'batch';papers:Paper[];done:()=>void}|{kind:'confirm';title:string;detail:string;apply:()=>Promise<void>}
@@ -55,7 +56,7 @@ export function Dialogs({data:d,info,prefs,setPref,close,collections,patch,choos
        </div>
      </form>
    </Modal>
- if(d.kind==='zotero')return <Suspense fallback={null}><Zotero papers={d.papers} refresh={refresh} close={close}/></Suspense>
+ if(d.kind==='zotero')return <Zotero papers={d.papers} refresh={refresh} close={close}/>
  if(d.kind==='report')return wrap(d.summary,<><p className="muted">以下 {d.errors.length} 项需要注意</p>{d.errors.slice(0,100).map((s,i)=><p key={i} className="report">{s}</p>)}</>)
  if(d.kind==='confirm')return wrap(d.title,<p>{d.detail}</p>,d.apply,'确认删除',false,true)
  if(d.kind==='preview'){
@@ -158,7 +159,7 @@ export function Dialogs({data:d,info,prefs,setPref,close,collections,patch,choos
       <button type="button" className="link" onClick={()=>act(async()=>{await call('reindex',{id:item.id});await inspect();tell('已加入后台索引队列。')},false)}>重建索引</button></div>)}
      <button type="button" className="danger line" onClick={()=>confirm?act(async()=>{await call('clearTranslations');tell('译文缓存已清空');setStats(await call<Stats>('stats'));ask(false)},false):ask(true)}><Trash2/>{confirm?'再次点击确认清空缓存':'清空译文缓存'}</button>
      <p className="hint">研光 PaperLume {info.version} · Windows x64</p>
-   </>:<div className="shortcuts">{[['Ctrl J','前往写作台'],['Ctrl S','保存稿件'],['Ctrl Enter','预览写作请求'],['Ctrl Shift F','专注写作'],['Ctrl K','检索文献库'],['Ctrl O','导入 PDF'],['Ctrl ,','打开设置'],['Ctrl A','在书库选择所有结果'],['Ctrl F','查找论文中的文字'],['双击段落','选中段落并显示翻译工具'],['Alt T','翻译当前选文'],['Alt H','高亮当前选文'],['F11','切换专注阅读'],['Esc','关闭浮层或返回文献库']].map(([key,label])=><div key={key}><span>{label}</span><kbd>{key}</kbd></div>)}</div>}
+   </>:<div className="shortcuts">{[['Ctrl J','前往写作台'],['Ctrl S','保存稿件'],['Ctrl Enter','预览写作请求'],['Ctrl Shift F','专注写作'],['Ctrl K','项目搜索或当前文献库'],['Ctrl Shift K','在任意页面搜索科研项目'],['Ctrl O','导入 PDF'],['Ctrl ,','打开设置'],['Ctrl A','在书库选择所有结果'],['Ctrl F','查找论文中的文字'],['双击段落','选中段落并显示翻译工具'],['Alt T','翻译当前选文'],['Alt H','高亮当前选文'],['F11','切换专注阅读'],['Esc','关闭浮层或返回文献库']].map(([key,label])=><div key={key}><span>{label}</span><kbd>{key}</kbd></div>)}</div>}
    {status&&<p className="hint">{status}</p>}
   </>,async()=>{
     if(!/^[a-zA-Z0-9._:-]{1,120}$/.test(config.model.trim()))throw Error('请填写有效模型名称。')

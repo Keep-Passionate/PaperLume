@@ -237,6 +237,17 @@ internal sealed partial class ReaderWindow : Form
             db = await opening;
             _=Task.Run(()=>DeskCommands.Listen(root,db,()=>{
                 try{BeginInvoke(WorkspaceChanged);}catch(InvalidOperationException){}
+            },link=>{
+                if(closed||closing||IsDisposed)throw new InvalidOperationException("研光正在关闭，请稍后再打开。");
+                BeginInvoke(()=>{
+                    if(closed||closing||IsDisposed)return;
+                    ReceiveArguments([link]);
+#if DEBUG
+                    if(testWindow)return;
+#endif
+                    if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;
+                    Activate();
+                });
             },stopping.Token));
 #if DEBUG
             libraryAt = startup.ElapsedMilliseconds;

@@ -221,7 +221,7 @@ async function serve(target,session){
       initialized=true
       await send({
         protocolVersion:versions.includes(params?.protocolVersion)?params.protocolVersion:versions[0],
-        serverInfo:{name:'paperlume',title:'研光 · 本地科研工作台',version:'0.9.0'},
+        serverInfo:{name:'paperlume',title:'研光 · 本地科研工作台',version:'1.0.0'},
         instructions,capabilities:{tools:{listChanged:false}}
       })
     }else if(method==='ping')await send({})

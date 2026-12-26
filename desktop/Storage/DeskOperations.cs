@@ -7,7 +7,7 @@ namespace PaperLume;
 
 public sealed partial class LibraryStore
 {
-    internal static bool IsDeskRead(string op) => op is "projects" or "handoff" or "overview" or "search" or "page" or "records"
+    internal static bool IsDeskRead(string op) => op is "projects" or "path" or "citation" or "compare" or "sources" or "find" or "handoff" or "overview" or "search" or "page" or "records"
         or "draft" or "drafts" or "papers" or "record" or "trails" or "resources";
 
     // The external process has no access to general settings, the credential store,
@@ -41,6 +41,11 @@ public sealed partial class LibraryStore
             };
         });
         if(!external&&op=="reference")return Read(s=>new{project=Reference(s,MainProject(s,CheckProject(s,a)))});
+        if(!external&&op=="path")return Read(s=>{
+            var scope=Str(a,"scope",48);
+            return RelationshipPath(s,a,scope is "*" or "&"?scope:CheckProject(s,a),false);
+        });
+        if(!external&&op=="citation")return Read(s=>TraceCitation(s,a,""));
         if(!external&&op=="arrivals")return Read(s=>Arrivals(s,a,CheckProject(s,a)));
         if(!external&&op=="seen")return Write(s=>SeeArrival(s,a,CheckProject(s,a)));
         if(!external&&op=="review")return Read(s=>TargetContext(s,CheckProject(s,a),Id(a)));
@@ -54,6 +59,11 @@ public sealed partial class LibraryStore
             if(op=="projects")return new{projects=Projects(s,external),inbox=Inbox,active=s.Text("SELECT value FROM settings WHERE key='lab.active'")??""};
             var project=CheckProject(s,a);
             return op switch {
+                "sources" => PassageSources(s,a,project,external),
+                "find" => FindResearch(s,a,project,external),
+                "path" => RelationshipPath(s,a,project,true),
+                "citation" => TraceCitation(s,a,project),
+                "compare" => ComparePages(s,a,project),
                 "handoff" => Handoff(s,a,project),
                 "overview" => Overview(s,a,Projects(s,external).Single(p=>p.Id==project),external),
                 "papers" or "search" => WorkspaceSearch(s,a,project),
@@ -167,13 +177,10 @@ public sealed partial class LibraryStore
             }).Take(60).ToArray():null
         }).ToArray();
         // Full text is opt-in and page limited. Do not return unrelated papers.
-        var hits=Flag(a,"fullText") && q.Length>1
-          ?s.List<object>("""
-                SELECT b.paperId,b.page,substr(b.text,max(1,instr(lower(b.text),lower(@1))-70),260)
-                FROM body b JOIN lab_papers l ON l.paper=b.paperId JOIN papers p ON p.id=b.paperId
-                WHERE l.project=@0 AND p.deletedAt='' AND (@2='' OR p.id=@2)
-                    AND instr(lower(b.text),lower(@1))>0 ORDER BY b.paperId,b.page LIMIT @3
-                """,r=>new{paper=r.GetString(0),page=r.GetInt32(1),snippet=r.GetString(2)},project,q,specific,limit):[];
+        var term=NormalizePage(q);
+        var hits=Flag(a,"fullText")&&term.Length>1
+          ?ProjectPageMatches(s,project,term,limit,specific)
+              .Select(t=>new{paper=t.Paper,page=t.Page,snippet=t.Excerpt,projectLink=t.Link}).ToArray():[];
         return new{project,items=result,hits};
     }
     static object ReadPage(Session s,JsonElement a,string project)
@@ -230,6 +237,8 @@ public sealed partial class LibraryStore
     {
         [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public Wording[]? Variants{get;init;}
+        [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public SourcePassage? Grounding{get;init;}
         [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
         public int Chosen{get;init;}
     }
@@ -322,6 +331,7 @@ public sealed partial class LibraryStore
             VALUES(@0,@1,@2,@3,@4,@5,@6,@7,@7,@8,@9,@10,@11,@12,@13,@14,@15,@16)
             """,id,project,kind,external?"codex":"user",title,content,state,now,parent,paper,page,draft,section,PublicLink(a),quote,Flag(a,"pinned"),localOnly);
         SaveOptions(s,id,a,project,kind,quote);
+        SaveSource(s,a,project,id,kind,draft,section,quote,paper,page);
         if(kind=="answer")s.Run("UPDATE lab_records SET state='done',updated=@2 WHERE project=@0 AND id=@1 AND state='open' AND kind IN ('question','task')",project,parent,now);
         return new{id,project,kind,state,updated=now,link="paperlume://record/"+id};
     }

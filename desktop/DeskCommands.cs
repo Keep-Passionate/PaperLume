@@ -65,11 +65,12 @@ internal static class DeskCommands
             using var db=new LibraryStore(root,maintenance:false);
             object data=op switch {
                 // Local setup actions. They are deliberately absent from the MCP tool list.
+                "open" => Present(db,args,null),
                 "project" or "shelf" => db.Workspace(args,external:false),
                 "connect" => Repository(db,new RepositoryReader(root),args,false,CancellationToken.None).GetAwaiter().GetResult(),
                 _ => db.Workspace(args,external:true)
             };
-            if(!LibraryStore.IsDeskRead(op))Signal(name);
+            if(op!="open"&&!LibraryStore.IsDeskRead(op))Signal(name);
             Output(new{ok=true,data});
             return 0;
         }catch(Exception ex){
@@ -82,13 +83,34 @@ internal static class DeskCommands
         catch(UnauthorizedAccessException){}catch(WaitHandleCannotBeOpenedException){}
     }
 
-    static byte[] Respond(LibraryStore db,byte[] request,Action committed){
+    static object Present(LibraryStore db,JsonElement args,Action<string>? show){
+        var link=db.OpenAddress(args);
+        if(show!=null){
+            show(link);
+            return new{link,status="queued"};
+        }
+        // The only launchable executable is the desktop client installed beside
+        // this worker. Opening it is an explicit MCP command, never a side effect
+        // of reading, importing, attaching a document or writing a draft.
+        var start=new System.Diagnostics.ProcessStartInfo {
+            FileName=Path.Combine(AppContext.BaseDirectory,"PaperLume.exe"),
+            WorkingDirectory=AppContext.BaseDirectory,UseShellExecute=false
+        };
+        start.ArgumentList.Add(link);
+#if DEBUG
+        start.Environment["PAPERLUME_TEST_HIDDEN"]="1";
+#endif
+        using var proc=System.Diagnostics.Process.Start(start)??throw new InvalidOperationException("无法启动研光。");
+        return new{link,status="launching"};
+    }
+
+    static byte[] Respond(LibraryStore db,byte[] request,Action committed,Action<string>? show=null){
         object result;
         try{
             var args=Parse(request);
             var op=Field(args,"action");
-            var response=db.Workspace(args,external:true);
-            if(!LibraryStore.IsDeskRead(op))committed();
+            var response=op=="open"?Present(db,args,show):db.Workspace(args,external:true);
+            if(op!="open"&&!LibraryStore.IsDeskRead(op))committed();
             result=new{ok=true,data=response};
         }catch(Exception ex){result=Failure(ex);}
         var payload=JsonSerializer.SerializeToUtf8Bytes(result,Json);
@@ -142,7 +164,7 @@ internal static class DeskCommands
     }
     // With the app open, reuse its warmed runtime. The pipe is scoped to
     // this Windows user. A different random name is used for every launch.
-    internal static async Task Listen(string root,LibraryStore db,Action committed,CancellationToken ct)
+    internal static async Task Listen(string root,LibraryStore db,Action committed,Action<string> show,CancellationToken ct)
     {
         var dir=Directory.CreateDirectory(Path.Combine(root,"private")).FullName;
         var channel="PaperLume-Desk-"+Guid.NewGuid().ToString("N");
@@ -164,7 +186,7 @@ internal static class DeskCommands
                     var data=new byte[size];
                     await client.ReadExactlyAsync(data,limit.Token);
                     limit.CancelAfter(Timeout.Infinite);
-                    byte[] payload=Respond(db,data,committed);
+                    byte[] payload=Respond(db,data,committed,show);
                     BinaryPrimitives.WriteInt32LittleEndian(header,payload.Length);
                     limit.CancelAfter(TimeSpan.FromSeconds(10));
                     await client.WriteAsync(header,limit.Token);

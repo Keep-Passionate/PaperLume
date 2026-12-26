@@ -1,5 +1,5 @@
 import {useState,useEffect,useLayoutEffect,useContext,useRef,useMemo} from 'react'
-import {SquareTerminal,Layers2,ArrowLeft,ArrowLeftRight,ArrowRight,ArrowUp,ArrowUpRight,BookOpen,BookMarked,ChartColumn,Check,ChevronDown,ChevronLeft,ChevronRight,Compass,ExternalLink,FileText,FlaskConical,GitFork,Link2,ListChecks,Loader2,LocateFixed,Network,NotebookPen,Plus,Scale,Search,ScanSearch,Table2,Timer,X} from 'lucide-react'
+import {Columns2,SquareTerminal,Layers2,ArrowLeft,ArrowLeftRight,ArrowRight,ArrowUp,ArrowUpRight,BookOpen,BookMarked,ChartColumn,Check,ChevronDown,ChevronLeft,ChevronRight,Compass,ExternalLink,FileText,FlaskConical,GitFork,Link2,ListChecks,Loader2,LocateFixed,Network,NotebookPen,Plus,Scale,Search,ScanSearch,Table2,Timer,X} from 'lucide-react'
 import type {Paper} from './types'
 import {Reading,readData,short,sourceLink,citation,type Edge} from './catalog'
 import {Button,Modal,Select,Menu} from './ui'
@@ -7,6 +7,8 @@ import {lab,useDesk} from './lab/types'
 import {saveCurrent,mergeFields,groupPapers,type FieldSet,type FieldConflict,type ShelfEntry} from './graphScope'
 import {call,notify,explain} from './bridge'
 import NetworkMap from './NetworkMap'
+import PathView from './PathView'
+import {Route} from 'lucide-react'
 import './graph.css'
 
 interface Props {papers:Paper[];focus:string;set:(s:string)=>void;open:(p:Paper,page?:number)=>void;startIds?:string[]}
@@ -29,6 +31,40 @@ function firstPage(note:string,paper:Paper){
 }
 const edgeId=(e:Edge)=>e.kind==='compare'?[e.from,e.to].sort().join('.'):[e.from,e.to].join('>')
 const opposite=(e:Edge,id:string)=>e.from===id?e.to:e.from
+type RefFound={page:number;text:string;match:'title'|'doi'|'excerpt'}
+const noteFor={located:'文后题名已定位',notIndexed:'暂无可检索文字',partial:'已核对前 500 页，暂未定位',noHeading:'未识别文后参考文献标题',notLocated:'文后未匹配到完整题名或 DOI'}
+type PairTrace={state:keyof typeof noteFor;mention?:RefFound;reference?:RefFound;checkedPages:number}
+function ReferenceCheck({edge,source,target}:{edge:Edge;source:Paper;target:Paper}){
+ const desk=useDesk()
+ const {catalog}=useContext(Reading)
+ const [data,update]=useState<PairTrace>(),[busy,wait]=useState(false),[visible,expand]=useState(false)
+ async function inspect(){
+   if(busy)return
+   if(data){expand(v=>!v);return}
+   wait(true)
+   try{
+     const value=await lab<PairTrace>('citation',{from:edge.from,to:edge.to})
+     update(value);expand(true)
+   }catch(e){notify(explain(e))}finally{wait(false)}
+ }
+ const reveal=(v:RefFound)=>desk.open(source,v.page,undefined,undefined,{highlight:v.text})
+ return <div className="refTrace">
+   <button className="traceTrigger" onClick={inspect} aria-expanded={visible} disabled={busy}>
+     {busy?<Loader2 className="spin"/>:<ScanSearch/>}
+     {busy?'正在核对…':!visible?'核对文后出处':'收起核对'}<span className="space"/>
+     {data?.reference&&<small>p.{data.reference.page}</small>}<ChevronRight/>
+   </button>
+   {visible&&data&&<div className="traceBody">
+    <small>{short(source,catalog)} · 引用位置</small>
+    {data.mention?<button className="tracePoint" title="在引用方 PDF 中定位原句" onClick={()=>reveal(data.mention!)}><b>P{data.mention.page}</b><span>{data.mention.text}</span><ArrowUpRight/></button>:
+     <p>没有可定位的引句。请核对版本与页码。</p>}
+    <small>{short(target,catalog)} · 在上文参考文献中的条目</small>
+    {data.reference?<button className="tracePoint" title="跳至引用方的文后参考文献" onClick={()=>reveal(data.reference!)}><b>P{data.reference.page}</b><span>{data.reference.text}</span><ArrowUpRight/></button>:
+      <p>{noteFor[data.state]}。断词、扫描页或版本差异可能影响定位。</p>}
+    <small>{data.reference?'请确认作者、年份或编号对应。':'可打开原文人工核对。'}仅查本地索引，不改变关系。</small>
+   </div>}
+ </div>
+}
 function readOrigin(e:Edge){return {verified:'已核对原文',curated:'阅读建议',manual:'手动关联',candidate:'待核实'}[e.origin]}
 
 // The host stores a whole graph value per key. Serialize edits across screen remounts
@@ -59,7 +95,7 @@ export default function Relations({papers:library,focus,set,open,startIds}:Props
  const editor=useRef<HTMLFormElement>(null)
  const {catalog}=useContext(Reading)
  const [links,setLinks]=useState<Edge[]>([]),[criteria,changeCriteria]=useState<Criteria>({})
- const [mode,change]=useState<'cite'|'compare'|'network'>(startIds?.length?'compare':'cite')
+ const [mode,change]=useState<'cite'|'compare'|'network'|'path'>(startIds?.length?'compare':'cite')
  const [choose,toggle]=useState(false),[add,creating]=useState(false),[discover,browse]=useState(false),[pending,start]=useState(false)
  const [editing,edit]=useState<Paper|null>(null),[other,pick]=useState(''),[basis,write]=useState(''),[page,locate]=useState('')
  const [kind,define]=useState('cite'),[q,search]=useState(''),[candidates,show]=useState<Edge[]>([]),[error,warn]=useState('')
@@ -83,6 +119,9 @@ export default function Relations({papers:library,focus,set,open,startIds}:Props
  const inScope=(slug?:string)=>!!slug&&selected.every(p=>groups.get(slug)?.some(t=>t.id===p.id))
  const assignment=selected.length<2?undefined:projects?.find(r=>r.id===current?.id&&inScope(r.id))
     ||(inScope(desk?.active?.id)?desk?.active:projects?.find(r=>inScope(r.id)))
+ function canRead(a:Paper,b:Paper){
+   return a.hasPdf&&b.hasPdf&&desk?.overview?.papers.includes(a.id)&&desk.overview.papers.includes(b.id)
+ }
  function compareTask(){
    if(!assignment)return
    desk.show({view:'capture',seed:{kind:'question',project:assignment.id,paper:id,
@@ -94,7 +133,9 @@ export default function Relations({papers:library,focus,set,open,startIds}:Props
    if(!choose&&!add&&!draft)return []
    const term=q.trim().toLowerCase()
    if(!term)return papers
+   const exact=(t:Paper)=>Number(short(t,catalog).toLowerCase()===term||t.title.toLowerCase()===term)
    return papers.filter(it=>[it.title,it.authors,...it.tags,short(it,catalog)].join(' ').toLowerCase().includes(term))
+    .sort((a,b)=>exact(b)-exact(a))
  },[papers,catalog,q,choose,add,draft])
  const catalogEntry=catalog[id]
  const peers=(id:string,all:Edge[])=>all.filter(e=>e.kind==='compare'&&(e.from===id||e.to===id)).map(e=>opposite(e,id)).filter(i=>byId.has(i))
@@ -256,8 +297,10 @@ export default function Relations({papers:library,focus,set,open,startIds}:Props
     <p>{e.basis}</p>{e.quote&&<blockquote>{e.quote}</blockquote>}
     {e.indexedQuote&&<details className="indexFragment"><summary>此处补齐了单词间距，查看索引原文</summary><blockquote>{e.indexedQuote}</blockquote></details>}
     <div className="proofActions"><small>{readOrigin(e)}</small>
-    {!!e.page&&from.hasPdf&&<button className="pageProof" title={'返回 '+name(from)+' 的 PDF 核对'} onClick={()=>open(from,e.page)}>第 {e.page} 页<ArrowUpRight/></button>}
+    {!!e.page&&from.hasPdf&&<button className="pageProof" title={'返回 '+name(from)+' 的 PDF 核对'} onClick={()=>desk.open(from,e.page,undefined,undefined,{highlight:e.indexedQuote||e.quote})}>第 {e.page} 页<ArrowUpRight/></button>}
+    {canRead(from,to)&&<button className="pageProof" onClick={()=>desk.show({view:'compare',left:from.id,right:to.id,leftPage:e.page})}><Columns2/>对读</button>}
     <div className="space"/><button className="link" onClick={()=>step(other.id)}>转到此文<ChevronRight/></button></div>
+    {e.kind==='cite'&&from.hasPdf&&<ReferenceCheck key={edgeId(e)+'-'+e.page} edge={e} source={from} target={to}/>}
   </div>
  }
  function editCriterion(t:Paper){
@@ -305,11 +348,12 @@ export default function Relations({papers:library,focus,set,open,startIds}:Props
    <div className="seg" role="group" aria-label="关系视图">
     <button className={mode==='cite'?'selected':''} aria-pressed={mode==='cite'} onClick={()=>change('cite')}><GitFork/>纵向引用</button>
     <button className={mode==='compare'?'selected':''} aria-pressed={mode==='compare'} onClick={()=>change('compare')}><Table2/>横向对照</button>
+    <button className={mode==='path'?'selected':''} aria-pressed={mode==='path'} onClick={()=>change('path')}><Route/>找路径</button>
     <button className={mode==='network'?'selected':''} aria-pressed={mode==='network'} onClick={()=>change('network')}><Network/>{current.id==='*'?'全库图谱':current.id==='&'?'共读图谱':'项目图谱'}</button>
    </div>
   </div>
-  {mode==='network'?<NetworkMap key={current.id} scope={current.id==='*'?'全库图谱':current.title+'图谱'} papers={papers} edges={links} current={p} select={step}
-    follow={()=>change('cite')} read={()=>open(p)}/>:mode==='cite'?<div className="flowView">
+  {mode==='path'?<PathView key={current.id+':'+p.id} papers={papers} source={p} scope={current.id} groups={groups} version={links} focus={v=>{step(v);change('cite')}}/>:mode==='network'?<NetworkMap key={current.id} scope={current.id==='*'?'全库图谱':current.title+'图谱'} papers={papers} edges={links} current={p} select={step}
+    connect={()=>change('path')} follow={()=>change('cite')} read={()=>open(p)}/>:mode==='cite'?<div className="flowView">
     <div className="graphCanvas" ref={cards}>
      <div key={id} className="diagram">
       {lane(cited,true)}{connector(cited,true)}
@@ -340,6 +384,7 @@ export default function Relations({papers:library,focus,set,open,startIds}:Props
     <span className="compareCount">对照组 <b>{selected.length} / 4</b></span>
     {selected.slice(1).map(t=><button className="compareTag" key={t.id} title={'移出对照组 · '+t.title} onClick={()=>select(partners.filter(k=>k!==t.id))}><span>{name(t)}</span><X/></button>)}
     <div className="space"/>
+    {selected.length===2&&canRead(p,selected[1])&&<button className="askCompare" onClick={()=>desk.show({view:'compare',left:p.id,right:selected[1].id})}><Columns2/>并排读</button>}
     {assignment&&<button className="askCompare" title={'交给 Codex 比较 · '+assignment.title} onClick={compareTask}><SquareTerminal/>请 Codex 比较</button>}
     <button className="choosePeers" onClick={()=>{pair(partners);search('')}}><Plus/>选择论文</button>
    </div>

@@ -1,3 +1,4 @@
+import {screen} from './screens'
 import type {Material} from './writing/document'
 import {Reading} from './catalog'
 import {panelWidth} from './lab/usePageIntent'
@@ -5,8 +6,8 @@ import {TrailBar} from './lab/TrailBar'
 import {PageTrail} from './PageTrail'
 import {NotesPane} from './NotesPane'
 import {useNoteDrafts} from './useNoteDrafts'
-import {lazy,useContext,Suspense,useEffect,useRef,useState} from 'react'
-import {ArrowLeft,ArrowUpRight,BookCheck,BookOpenText,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,Copy,Feather,FileText,FolderTree,Link2,Layers3,Languages,ListTree,Loader2,Maximize2,Minimize2,Minus,Network,NotebookPen,PanelRight,PenLine,Plus,Search,Settings2,Star,Waypoints,X} from 'lucide-react'
+import {useContext,useEffect,useRef,useState} from 'react'
+import {Columns2,ArrowLeft,ArrowUpRight,BookCheck,BookOpenText,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,Copy,Feather,FileText,FolderTree,Link2,Layers3,Languages,ListTree,Loader2,Maximize2,Minimize2,Minus,Network,NotebookPen,PanelRight,PenLine,Plus,Search,Settings2,Star,Waypoints,X} from 'lucide-react'
 import {PdfView,type PdfHandle,type PdfSelection,type OutlineItem} from './pdf/PdfView'
 import type {Note,Paper,Rect} from './types'
 import type {OpenPaper} from './main'
@@ -15,8 +16,8 @@ import {TranslatePanel,type TranslationRequest,type Source} from './TranslatePan
 import {Button,Menu,Palette,Select,WindowControls} from './ui'
 import {call,colors,copy,notify,useStable,type Info,type Patch,type Preferences} from './bridge'
 import './reader.css'
-const ReadingRoom=lazy(()=>import('./lab/ReadingRoom'))
-const MindMap=lazy(()=>import('./mind/MindMap'))
+const ReadingRoom=screen(()=>import('./lab/ReadingRoom'),<div className="boot"><Loader2 className="spin"/>打开本篇资料</div>).View
+const MindMap=screen(()=>import('./mind/MindMap'),<div className="boot"><Loader2 className="spin"/>整理阅读结构</div>).View
 interface Props {extract:(item:Material)=>void;origin?:string;paper:Paper;route:OpenPaper;info:Info;prefs:Preferences;patch:Patch;show:(v:Overlay)=>void;back:()=>void;setPref:(k:string,v:string)=>Promise<void>}
 type Tool='译文'|'批注'|'目录'|'研读'
 const emptyNote=(paperId:string,s:Source,color:string,comment=''):Note=>({id:'',paperId,...s,color,comment,createdAt:''})
@@ -173,6 +174,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
     <i className="divider reader-pref-divider"/>
     <Menu label="联动与链接" trigger={<Link2/>}>{()=> <>
         <button onClick={()=>workspace.show({view:'resources',paper:p.id})}><Paperclip/>补充资料 {p.resourceCount||''}</button>
+        {workspace.projectPapers.some(t=>t.id===p.id)&&workspace.projectPapers.some(t=>t.hasPdf&&t.id!==p.id)&&<button onClick={()=>workspace.show({view:'compare',left:p.id,leftPage:page})}><Columns2/>与另一篇对读</button>}
         {workspace.overview?.papers.includes(p.id)&&<button onClick={()=>workspace.show({view:'plan',first:{paper:p.id,page}})}><Waypoints/>从本页规划精读路线</button>}
         <button onClick={()=>workspace.show({view:'membership',papers:[p]})}><ProjectFolder/>所属科研项目</button>
         {workspace.active&&<button onClick={()=>workspace.show({view:'capture',seed:{kind:'question',paper:p.id,page}})}><MessagesSquare/>就本页向 Codex 提问</button>}
@@ -209,7 +211,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
   <div className="readerBody">
    <div className="canvasArea">
     {pages>0&&<PageTrail pdf={pdf} pages={pages} page={page} guide={guide} outline={outline} notes={notes} go={go}/>}
-    <PdfView ref={pdf} cue={cue} url={'https://papers.paperlume.invalid/'+p.id+'.pdf'} initialPage={initial.current} zoom={zoom} notes={notes}
+    <PdfView ref={pdf} cue={cue} highlight={find?undefined:route.highlight} url={'https://papers.paperlume.invalid/'+p.id+'.pdf'} initialPage={initial.current} zoom={zoom} notes={notes}
       onPage={onPage} onReady={r=>{setPages(r.pages);toc(r.outline);if(r.pages!==p.pages)void patch(p.id,{pages:r.pages})}}
       onSelect={select} onNote={id=>{const n=notes.find(t=>t.id===id);if(n)chooseNote(n)}}
       onError={notify} onZoom={setZoom} onSearch={found} onZoomLevel={scale} onExternalLink={url=>call('link',{url})}/>
@@ -227,9 +229,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
      <TranslatePanel trace={trace} shown={side&&tab==='译文'&&!focus&&!mind} paperId={p.id} page={page} pages={pages} available={info.keyAvailable} prefs={prefs} selection={selection} request={request}
        guide={guide} abstract={p.abstract} getText={getText} setPref={setPref} settings={()=>show({kind:'settings'})} goTo={n=>go(n)} save={(s,text)=>{if(loaded)void book.quickSave(emptyNote(p.id,s,color,text));else notify('请等待批注加载完成。')}}/>
     </div>
-    {tab==='研读'&&<Suspense fallback={<div className="boot"><Loader2 className="spin"/>打开本篇资料</div>}>
-      <ReadingRoom paper={p} page={page} selection={selection} go={n=>go(n)}/>
-    </Suspense>}
+    {tab==='研读'&&<ReadingRoom paper={p} page={page} selection={selection} go={n=>go(n)}/>}
     {tab==='批注'&&<NotesPane shelf={shelf} paper={p} onAdd={addNote} onSelect={chooseNote}
       onLocate={note=>go(note.page,note.rects[0])} input={noteInput}/>}
     {tab==='目录'&&<div className="bodyPane toc">
@@ -244,9 +244,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
        <p className="hint">这份 PDF 没有内置目录，按页跳转。</p><div className="pageGrid">{Array.from({length:Math.min(pages,1500)},(_,i)=><button key={i} className={page===i+1?'on':''} onClick={()=>go(i+1)}>{i+1}</button>)}</div></>}
     </div>}
    </aside>
-   {mind&&<div className="mindWrap"><Suspense fallback={<div className="boot"><Loader2 className="spin"/>整理阅读结构</div>}>
-    <MindMap paper={p} pages={pages} currentPage={page} notes={notes} outline={outline} getText={getText} close={()=>map(false)} goTo={(n,note)=>{map(false);if(note)chooseNote(note);else go(n)}}/>
-   </Suspense></div>}
+   {mind&&<div className="mindWrap"><MindMap paper={p} pages={pages} currentPage={page} notes={notes} outline={outline} getText={getText} close={()=>map(false)} goTo={(n,note)=>{map(false);if(note)chooseNote(note);else go(n)}}/></div>}
   </div>
  </div>
 }

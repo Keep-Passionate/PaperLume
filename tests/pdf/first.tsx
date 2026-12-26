@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { PdfView } from './pdf/PdfView'
 import { PdfSession, warmPdf } from './pdf/session'
+import { nextFrame } from './pdf/frame'
 
 const host=document.getElementById('root')!
 const app=createRoot(host)
@@ -42,4 +43,23 @@ function open(){
       onError={reject}/>)
   })
 }
-Object.assign(window,{openFixture:open,releaseFixture:()=>app.render(null),warmPdf})
+async function verifyPaintTransfer(){
+ const file=new PdfSession('/fixture.pdf')
+ try {
+   const page=await file.page(1)
+   const small=nextFrame(page,740,1)!
+   const large=nextFrame(page,950,1.25)!
+   file.stageFrame(page,small)
+   if(file.claimFrame(large.key,()=>false))throw Error('Mismatched dimensions')
+   const transfer=file.claimFrame(small.key,()=>true)
+   if(!transfer||file.claimFrame(small.key,()=>true))throw Error('Paint needs exactly one owner')
+   await transfer.done
+   if(file.takeFrame(small.key))throw Error('Already handed to the viewer')
+   if(transfer.canvas.width!==small.width||transfer.canvas.height!==small.height)throw Error('Wrong raster')
+   transfer.canvas.width=0
+   file.stageFrame(page,large)
+   if(file.claimFrame(small.key,()=>true)||file.claimFrame(large.key,()=>true))throw Error('Stale size survived a resize')
+   return true
+ } finally {file.dispose()}
+}
+Object.assign(window,{openFixture:open,releaseFixture:()=>app.render(null),warmPdf,verifyPaintTransfer})

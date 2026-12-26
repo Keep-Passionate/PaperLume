@@ -135,3 +135,4 @@ button.labRow:active,button.labRecordRow:active{scale:.994}
 .labProse .inlinePaper{display:inline-flex;align-items:center;vertical-align:baseline;gap:5px;padding:2px 7px;margin:0 3px;max-width:calc(100% - 6px);border:1px solid var(--line);background:var(--hover);color:var(--accent);font-weight:500;font-size:13px;line-height:1.65;white-space:nowrap}
 .labProse .inlinePaper svg{width:13px;height:13px}
 .labProse .inlinePaper:hover{border-color:var(--accent)}
+.linkedExcerpt{display:flex;flex-direction:column;gap:11px}.linkedExcerpt>small{color:var(--muted);letter-spacing:.05em}

@@ -5,12 +5,18 @@ using System.Text.RegularExpressions;
 
 namespace PaperLume;
 
-internal record LaunchTarget(string Kind, string Value="", int Page=0, string Section="", bool Tex=false, string Project="")
+internal record LaunchTarget(string Kind, string Value="", int Page=0, string Section="", bool Tex=false, string Project="", string Other="", int OtherPage=0)
 {
     internal static LaunchTarget? Parse(string argument)
     {
         if(argument.Length is 0 or >4000 || argument.Any(char.IsControl))return null;
         if(argument.StartsWith("paperlume:",StringComparison.OrdinalIgnoreCase)){
+            var pair=Regex.Match(argument,@"^paperlume://project/([a-z][a-z0-9_-]{0,47})/compare/([a-fA-F0-9]{32})/([1-9][0-9]{0,5})/([a-fA-F0-9]{32})/([1-9][0-9]{0,5})\z",RegexOptions.CultureInvariant);
+            if(pair.Success&&!pair.Groups[2].Value.Equals(pair.Groups[4].Value,StringComparison.OrdinalIgnoreCase))
+                return new("compare",pair.Groups[2].Value.ToLowerInvariant(),int.Parse(pair.Groups[3].Value),
+                    Project:pair.Groups[1].Value,Other:pair.Groups[4].Value.ToLowerInvariant(),OtherPage:int.Parse(pair.Groups[5].Value));
+            var resource=Regex.Match(argument,@"^paperlume://project/([a-z][a-z0-9_-]{0,47})/resource/([a-fA-F0-9]{32})\z",RegexOptions.CultureInvariant);
+            if(resource.Success)return new("resource",resource.Groups[2].Value.ToLowerInvariant(),Project:resource.Groups[1].Value);
             var scoped=Regex.Match(argument,@"^paperlume://project/([a-z][a-z0-9_-]{0,47})/paper/([a-fA-F0-9]{32})\?page=([1-9][0-9]{0,5})\z",RegexOptions.CultureInvariant);
             if(scoped.Success)return new("paper",scoped.Groups[2].Value.ToLowerInvariant(),int.Parse(scoped.Groups[3].Value),Project:scoped.Groups[1].Value);
             var project=Regex.Match(argument,@"^paperlume://project/([a-z][a-z0-9_-]{0,47})/?\z",RegexOptions.CultureInvariant);

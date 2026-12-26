@@ -2,11 +2,11 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import type {Library,Paper} from '../types'
 import {explain,notify,useEvent,useStable} from '../bridge'
 import type {Material} from '../writing/document'
-import {empty,lab,type DeskState,type Project,type ReviewPanel,type Study,type Trail,type Panel,type Overview,type DraftTarget} from './types'
+import {empty,lab,type DeskState,type Project,type ReviewPanel,type Study,type Snippet,type ReadingHit,type Trail,type Panel,type Overview,type DraftTarget} from './types'
 import {forgetRecentDraft} from '../writing/recent'
 
 export function useWorkspace({library,choose,open,reload,onSync,carry,setPref,settings}:{
-  library:Library;choose:(section:string)=>void;open:(paper:Paper,page?:number,study?:Study,restore?:ReviewPanel)=>void
+  library:Library;choose:(section:string)=>void;open:(paper:Paper,page?:number,study?:Study,restore?:ReviewPanel,hit?:ReadingHit)=>void
   reload:()=>Promise<Library>;onSync:()=>Promise<void>;carry:(item:Material)=>void
   setPref:(key:string,value:string)=>Promise<void>;settings:()=>void
 }):{desk:DeskState;panel?:Panel;prime:(library:Library,focus:Overview[])=>void}{
@@ -47,13 +47,13 @@ export function useWorkspace({library,choose,open,reload,onSync,carry,setPref,se
     await setPref('lab.active',slug)
   })
   const navigate=useStable((place:string)=>{show(undefined);choose(place)})
-  const write=useStable((id?:string,section?:string,latex?:boolean)=>{
+  const write=useStable((id?:string,section?:string,latex?:boolean,snippet?:Snippet)=>{
     show(undefined)
-    if(id)request({id,section,latex})
+    if(id)request({id,section,latex,snippet})
     choose('writing')
   })
   const clip=useStable((item:Material,target:string)=>{carry({...item,destination:target});write(target)})
-  const read=useStable((paper:Paper,page?:number,study?:Study,restore?:ReviewPanel)=>{show(undefined);open(paper,page,study,restore)})
+  const read=useStable((paper:Paper,page?:number,study?:Study,restore?:ReviewPanel,hit?:ReadingHit)=>{show(undefined);open(paper,page,study,restore,hit)})
   const [stamp,pulse]=useState(0)
   const [trailChange,changed]=useState<Trail>()
   const refreshTrails=useStable((value?:Trail)=>{if(id)cache.current.delete(id);changed(value);pulse(n=>n+1)})

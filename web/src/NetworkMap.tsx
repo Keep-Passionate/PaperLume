@@ -1,5 +1,5 @@
 import {memo,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState,type PointerEvent as DragEvent,type KeyboardEvent,type ReactNode} from 'react'
-import {ArrowRight,BookOpen,ChevronLeft,ChevronRight,FileText,Focus,GitFork,Maximize,Minus,Plus} from 'lucide-react'
+import {ArrowRight,BookOpen,ChevronLeft,ChevronRight,FileText,Focus,GitFork,Maximize,Minus,Plus,Route} from 'lucide-react'
 import type {Paper} from './types'
 import {Reading,short,citation,type Catalog,type Edge} from './catalog'
 import {Button} from './ui'
@@ -7,7 +7,7 @@ import './network.css'
 
 interface Props {
   papers:Paper[]; edges:Edge[]; current:Paper; scope?:string
-  select:(id:string)=>void; follow:()=>void; read:()=>void
+  select:(id:string)=>void; follow:()=>void; read:()=>void;connect?:()=>void
 }
 type Point={x:number;y:number}
 type Camera=Point & {zoom:number}
@@ -378,7 +378,7 @@ function Viewport({items,edges,id,select,children,focused}:{items:Vertex[];edges
   </div></>
 }
 
-export default function NetworkMap({papers,edges,current,select,follow,read,scope='全库图谱'}:Props){
+export default function NetworkMap({papers,edges,current,select,follow,read,connect,scope='全库图谱'}:Props){
   const {catalog}=useContext(Reading)
   const [compare,toggle]=useState(true)
   const [focused,isolate]=useState(false)
@@ -420,6 +420,7 @@ export default function NetworkMap({papers,edges,current,select,follow,read,scop
         </div>
         <p title={current.title}>{active.name===current.title?current.authors||citation(current):current.title}</p>
       </div>
+      {connect&&<button className="secondary netRoute" onClick={connect}><Route/>找路径</button>}
       <button className="secondary" onClick={follow}><GitFork/>追踪引用</button>
       <button className="primary" onClick={read}>{current.hasPdf?<><BookOpen/>打开论文</>:<><FileText/>查看题录</>}</button>
     </div>

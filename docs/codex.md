@@ -40,6 +40,18 @@ codex mcp get paperlume
 
 `paperlume_resources` 指定论文时列出该文的补充资料。只提供项目时可以用 `kind` 和 `query` 按类型、标题、阅读提示、网址或论文短名筛选。每页默认 40 条，最多 80 条，可用 `offset` 接着读取。归档资料不会传给外部客户端。补充文件单独计页。
 
+## 从一句话查到两处原文
+
+在对话中可以说“核对引言最后两句。先找本项目已有资料，给出原文、物理页码与使用边界。如果两篇论文的结论不同，请留一个对读入口。只保存素材，保留原稿。”
+
+1. 用 `paperlume_find` 给出 `project` 与 `query`，根据需要限定 `area`。结果按稿件、材料、导读、PDF 文字等分别截取。用 `paperlume_draft` 读取所需章节的当前版本和原句。
+2. 调用 `paperlume_page` 查证短摘录。对于真实引用，先用 `paperlume_citation` 指定引用方 `from` 和被引文献 `to`。它逐页查找参考文献标题之后的完整题名或 DOI，最多查 500 页。返回的 `mention` 是库中已有引句，`reference` 是文后文字匹配。两者可能缺失。题名跨页、字体缺字、预印本改名和扫描件都可能影响结果。提交关系前要核对作者、年份、编号以及两处的实际上下文。
+3. 两篇文章都在同一项目且有全文时，使用 `paperlume_compare`，传入 `left`、`right`、`leftPage`、`rightPage`。设置 `text=true` 后每侧最多返回 6000 字符。将结果的 `link` 放入讨论正文，即可从工作台并排查看原文。
+4. 要把依据长期关联到稿件，调用 `paperlume_material`。设 `kind=evidence`，填写项目、稿件、章节、论文、物理页码、标题、中文说明、独立的 `ticket` 和 `quote`。这里的 `quote` 是本章节内唯一的稿件原句，长度 4 至 6000。另填 `grounding` 对象，包含当前稿件版本 `revision`、原文短摘 `excerpt` 和用途 `role`。摘录须是该页连续的 12 至 520 个字符。用途可选 `support`、`contrast`、`method`、`background` 或 `limit`。
+5. 用 `paperlume_sources` 传入项目和稿件，按需指定章节。只有 `status=matched` 表示稿件原句仍能唯一定位。`matched=true` 表示原文摘录能在对应页定位。`otherPages` 给出保存时发现的至多 4 个相同文字位置，可能存在重复页眉。核对范围只覆盖已经关联的句子。
+
+`paperlume_open` 仅在明确要求显示某处时调用，传入先前工具返回的本机 `link`。它只能请求打开已核对的研光位置，不能指定任意网址、命令或文件。窗口可能正等待用户处理对话框。返回 `queued` 表示已发给窗口，`launching` 表示已请求启动。普通资料同步不弹出界面。
+
 ## 查看仓库变化
 
 在项目里连接 GitHub，指定仓库、分支和常用目录。更新后点 **只看变化** 可以对比上一次和当前两次不同的提交。切换仓库或分支会重新建立比较起点。文件目录用于列出变化，打开文件时才读取相应内容。暂时无法加载旧版本时可退出变化筛选，单独打开最新文件。行号对应所选择的版本。保存的摘录带原始提交链接，默认仅保存在本机。
@@ -64,6 +76,10 @@ codex mcp get paperlume
 | `paperlume_search`、`paperlume_page` | 按题名、标识符或全文检索。`page` 使用从 1 开始的 PDF 物理页码。需要时显式请求批注。 |
 | `paperlume_records`、`paperlume_record` | 按任务状态、论文、稿件、章节或父记录查找讨论。 |
 | `paperlume_drafts`、`paperlume_draft` | 先读目录和版本号，按章节读取正文。 |
+| `paperlume_find`、`paperlume_sources` | 找到相关段落并复核稿件依据。 |
+| `paperlume_compare`、`paperlume_citation` | 并排查两页，追踪正文和文后出处。 |
+| `paperlume_path` | 在已记录的关系里找出两篇论文之间的一条最短路径。 |
+| `paperlume_open` | 按用户要求显示核对过的研光位置。 |
 | `paperlume_material` | 写入笔记、决定、证据、提问、答复或带原句的修改建议。`parent` 把答复接回原问题。 |
 | `paperlume_write` | 新建协作稿、增加章节、追加段落或匹配原文后替换。 |
 | `paperlume_import` | 附带中文导读把核实的论文加入项目。支持导读页、分类、标签和比较维度。 |
@@ -95,6 +111,12 @@ codex mcp get paperlume
 项目工具能读取项目中的文献、批注、稿件正文、共享素材与项目元数据，各项目共用同一个本机用户。项目过滤用于组织内容。请只在可信的本机账户下启用连接。交给客户端的资料可能发送给其模型服务，遵守所在组织的保密要求。GitHub 连接通过桌面端管理，私库行摘录默认仅在本机可见。主动把这些内容写入共享正文后，正文对客户端可见。凭据、私库文件读取、任意命令、删除和 Zotero 写入均未作为 MCP 工具开放。
 
 应用链接可以定位项目 `paperlume://project/atlas`，也能用回执中的链接打开记录和章节。已有章节链接后面追加 `&tex=1`，即可带着排版预览打开。
+
+## 逐步追查论文间的关系
+
+调用 `paperlume_path`，给出项目、起点 `from` 与终点 `to` 的论文编号。`mode` 取 `forward` 时顺着参考文献查，默认 `citations` 也允许反向寻找引用者，`mixed` 还允许经过横向对照。最多查八步，仅使用已收录的关系。长度相同时优先经过更少的横向对照。`found=false` 表示在这个范围内未找到路径。
+
+逐步检视 `steps`。走的方向和实际引用方向可能不同。对 `cite` 用每条边的 `edge.from` 和 `edge.to` 调用 `paperlume_citation`，核对引用处和文后条目。对 `compare` 应说明比较的条件与局限。间接路径本身不能证明直接引用或方法继承。
 
 ## 精读路线和多种写法
 

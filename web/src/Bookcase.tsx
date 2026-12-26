@@ -7,8 +7,8 @@ import {latestLookup} from './latestLookup'
 import {Cover,LibraryStatus,Spotlight} from './Shelf'
 import {Reading,citation} from './catalog'
 import {prepareReader,graphScreen,deskScreen} from './screens'
-import {Suspense,useContext,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
-import {PanelRightOpen,Network,Feather,Loader2,ArchiveRestore,ArrowDownWideNarrow,ArrowRight,ArrowUpRight,BookCheck,BookOpen,BookOpenText,Bookmark,Check,CheckSquare2,ChevronDown,ChevronRight,Clock3,Database,Download,Ellipsis,FilePlus2,Files,FileText,Folder,FolderInput,FolderPlus,Highlighter,Import,Languages,Layers3,LayoutGrid,LibraryBig,List,NotebookPen,PanelLeft,PenLine,Plus,Quote,Search,Settings2,Star,Tags,Trash2,UploadCloud,X} from 'lucide-react'
+import {useContext,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
+import {PanelRightOpen,Network,Feather,ArchiveRestore,ArrowDownWideNarrow,ArrowRight,ArrowUpRight,BookCheck,BookOpen,BookOpenText,Bookmark,Check,CheckSquare2,ChevronDown,ChevronRight,Clock3,Database,Download,Ellipsis,FilePlus2,Files,FileText,Folder,FolderInput,FolderPlus,Highlighter,Import,Languages,Layers3,LayoutGrid,LibraryBig,List,NotebookPen,PanelLeft,PenLine,Plus,Quote,Search,Settings2,Star,Tags,Trash2,UploadCloud,X} from 'lucide-react'
 import {call,copy,explain,exportPapers,notify,statusText,useEvent,useStable,type Info,type Preferences,type Patch} from './bridge'
 import type {Library,Note,Paper} from './types'
 import type {Overlay} from './Dialogs'
@@ -128,7 +128,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
  const keyboard=useStable((e:KeyboardEvent)=>{
    if(e.isComposing)return
    if(hidden||home||relations||writing||document.querySelector('dialog[open]'))return
-   if(e.ctrlKey&&['k','f'].includes(e.key.toLowerCase())){e.preventDefault();input.current?.focus();input.current?.select()}
+   if(e.ctrlKey&&!e.shiftKey&&['k','f'].includes(e.key.toLowerCase())){e.preventDefault();input.current?.focus();input.current?.select()}
    if(e.key==='Escape'){search('');mark(new Set());input.current?.blur()}
    if(e.ctrlKey&&e.key==='a'&&document.activeElement!==input.current&&!noteMode){e.preventDefault();mark(new Set(rows.map(p=>p.id)))}
  })
@@ -198,9 +198,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
     </div>
    </aside>}
    <div className="workbench">
-    {(visited||writing)&&<div className="writingMount" style={{display:writing?'contents':'none'}}><Suspense fallback={<div className="boot"><Loader2 className="spin"/>正在打开稿件</div>}>
-     <WritingDesk clip={clip} tookClip={tookClip} info={info} papers={alive} open={open} hidden={!writing||hidden} rail={showRail} toggleRail={()=>revealRail(!showRail)} settings={()=>show({kind:'settings'})}/>
-    </Suspense></div>}
+    {(visited||writing)&&<div className="writingMount" style={{display:writing?'contents':'none'}}><WritingDesk clip={clip} tookClip={tookClip} info={info} papers={alive} open={open} hidden={!writing||hidden} rail={showRail} toggleRail={()=>revealRail(!showRail)} settings={()=>show({kind:'settings'})}/></div>}
     {home&&<ResearchHome prefs={prefs} light={prefs.theme==='light'} info={info} hidden={hidden} inspect={peek} graph={p=>{compare([]);graph(p)}} importPdf={()=>runImport('importPdf')}/>}
     {!writing&&!home&&<header className="topbar drag">
      <Button label={collapsed?'展开侧栏':'收起侧栏'} onClick={()=>collapse(!collapsed)}><PanelLeft/></Button>
@@ -214,7 +212,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
         </div>}
      <WindowControls initial={info.maximized}/>
     </header>}
-     {writing||home?null:relations?<Suspense fallback={<div className="boot"><Loader2 className="spin"/></div>}><Relations papers={alive} focus={graphId} set={showGraph} open={open} startIds={compareIds}/></Suspense>:<main className="shelf" ref={main} onScroll={e=>{const el=e.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<400)more(n=>n+80)}}>
+     {writing||home?null:relations?<Relations papers={alive} focus={graphId} set={showGraph} open={open} startIds={compareIds}/>:<main className="shelf" ref={main} onScroll={e=>{const el=e.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<400)more(n=>n+80)}}>
      <div className="inner" key={section}>
        {hasBanner&&<Spotlight key={latest?.id||'fresh'} library={alive} last={latest} open={open} peek={peek} sample={()=>runImport('sample')}/>}
       <div className={'libraryTools '+(noteMode?'solo':'')+(batch.length?' selectMode':'')}>
