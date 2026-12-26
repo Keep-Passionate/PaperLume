@@ -6,6 +6,8 @@ import type {Paper} from './types'
 import {Button} from './ui'
 import {Paperclip} from 'lucide-react'
 import {useDesk} from './lab/types'
+import {ProjectBrief} from './lab/ProjectBrief'
+import {usePageIntent} from './lab/usePageIntent'
 
 interface Props{
  paper:Paper;rows:Paper[];peek:(p:Paper)=>void;dismiss:()=>void;patch:Patch
@@ -38,6 +40,7 @@ export function PaperPreview({paper:p,rows,peek,dismiss,open,patch,edit,attach,p
  const box=useRef<HTMLDialogElement>(null),body=useRef<HTMLDivElement>(null)
  const {catalog,graph}=useContext(Reading)
  const desk=useDesk()
+ const anticipate=usePageIntent(prefs,false,p.id)
  const i=rows.findIndex(item=>item.id===p.id)
  const guide=catalog[p.id],link=sourceLink(p,catalog)
  const move=(n:number)=>{if(rows[i+n])peek(rows[i+n])}
@@ -67,19 +70,20 @@ export function PaperPreview({paper:p,rows,peek,dismiss,open,patch,edit,attach,p
      {link&&<button onClick={()=>call('link',{url:link})}><ArrowUpRight/>原文</button>}
      <button onClick={()=>{dismiss();desk.show({view:'resources',paper:p.id})}}><Paperclip/>补充资料 {p.resourceCount||''}</button>
      <button onClick={()=>{dismiss();graph(p)}}><Network/>查看关系</button>
-     <button onClick={()=>copy('paperlume://paper/'+p.id)}><Copy/>复制链接</button>
-     <button onClick={()=>{dismiss();edit(p)}}><PenLine/>编辑</button>
+     <button aria-label="复制链接" title="复制链接" onClick={()=>copy('paperlume://paper/'+p.id)}><Copy/><span>复制链接</span></button>
+     <button aria-label="编辑" title="编辑" onClick={()=>{dismiss();edit(p)}}><PenLine/><span>编辑</span></button>
     </div>
+    <ProjectBrief paper={p} dismiss={dismiss} anticipate={anticipate}/>
     {guide?.jumps?.length&&p.hasPdf?<section className="peekRoute">
      <h3>精读路线</h3>
-     {guide.jumps.map((j,k)=><button key={k} onClick={()=>{dismiss();open(p,j.page)}}><b>P{j.page}</b><span>{j.comment}</span><ArrowRight/></button>)}
+     {guide.jumps.map((j,k)=><button key={k} onPointerEnter={e=>anticipate(e,p,j.page)} onClick={()=>{dismiss();open(p,j.page)}}><b>P{j.page}</b><span>{j.comment}</span><ArrowRight/></button>)}
     </section>:null}
     <Abstract p={p} prefs={prefs}/>
     {!!p.collections.length&&<div className="peekFolders">{p.collections.join('　/　')}</div>}
    </div>
   </div>
   <footer><span>{p.hasPdf?p.openedAt?'上次读到第 '+p.page+' 页':'尚未开始阅读':'仅有题录'}</span>
-   {p.hasPdf?<button className="primary" onClick={()=>{dismiss();open(p)}}>{p.openedAt?'继续阅读':'打开论文'}<ArrowRight/></button>:
+   {p.hasPdf?<button className="primary" onPointerEnter={e=>anticipate(e,p)} onClick={()=>{dismiss();open(p)}}>{p.openedAt?'继续阅读':'打开论文'}<ArrowRight/></button>:
    <button className="primary" onClick={()=>{dismiss();attach(p)}}><FilePlus2/>添加 PDF</button>}
   </footer>
  </dialog>

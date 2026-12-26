@@ -1,10 +1,10 @@
 .arrivalLog{--accent:#e7c092;--accent2:#b6d6fa;--stroke:color-mix(in srgb,var(--sub),transparent 79%)}
 [data-theme=light] .arrivalLog{--accent:#a75231;--accent2:#31574f}
 .arrivalGroup{position:relative}
-.arrivalGroup h4{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:12px;font-weight:550;letter-spacing:.055em;margin:0 0 6px;padding-top:18px}
-.arrivalGroup h4::after{content:"";flex:1;height:1px;background:var(--line)}
+.arrivalGroup>h4{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:12px;font-weight:550;letter-spacing:.055em;margin:0 0 6px;padding-top:18px}
+.arrivalGroup>h4::after{content:"";flex:1;height:1px;background:var(--line)}
 .arrivalGroup:not(:last-child)::after{content:"";position:absolute;left:24px;top:calc(100% - 14px);height:30px;width:1px;background:var(--stroke);pointer-events:none}
-.arrivalGroup:has(+.arrivalGroup h4)::after,.arrivalGroup:has(.arrivalGuide)::after{display:none}
+.arrivalGroup:has(+.arrivalGroup>h4)::after,.arrivalGroup:has(.arrivalGuide)::after{display:none}
 .arrivalRow{position:relative;display:flex;gap:13px;align-items:center;width:100%;text-align:left;justify-content:flex-start;
  padding:13px 8px;border-radius:11px;transition:background .14s}
 .arrivalRow:hover,.arrivalRow[aria-expanded=true]{background:var(--hover)}

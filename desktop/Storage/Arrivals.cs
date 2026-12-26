@@ -82,6 +82,7 @@ public sealed partial class LibraryStore
             target=Value("paper");kind="resource";related=Value("resource");
         }else if(Value("paper")!=""){
             target=Value("paper");kind="paper";
+            if(result.TryGetProperty("briefRevision",out _)){related="brief";revision=Int(result,"briefRevision",0);}
         }else if(Value("draft")!=""){
             target=Value("draft");kind="draft";related=Value("section");
             revision=Int(result,"revision",0);

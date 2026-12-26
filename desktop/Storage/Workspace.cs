@@ -35,6 +35,13 @@ public sealed partial class LibraryStore
           PRIMARY KEY(project,paper)
         );
         CREATE INDEX IF NOT EXISTS lab_paper_project ON lab_papers(paper);
+        CREATE TABLE IF NOT EXISTS lab_reading (
+          project TEXT NOT NULL REFERENCES lab_projects(slug),
+          paper TEXT NOT NULL REFERENCES papers(id) ON DELETE CASCADE,
+          revision INTEGER NOT NULL, question TEXT NOT NULL, why TEXT NOT NULL,
+          caution TEXT NOT NULL, page INTEGER NOT NULL, excerpt TEXT NOT NULL,
+          fingerprint TEXT, updated TEXT NOT NULL, PRIMARY KEY(project,paper,revision)
+        );
         CREATE TABLE IF NOT EXISTS lab_bookmarks (
           project TEXT NOT NULL, paper TEXT NOT NULL, page INTEGER NOT NULL, opened TEXT NOT NULL,
           PRIMARY KEY(project,paper), FOREIGN KEY(project,paper) REFERENCES lab_papers(project,paper) ON DELETE CASCADE

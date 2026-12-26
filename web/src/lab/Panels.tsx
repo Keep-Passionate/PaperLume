@@ -10,6 +10,7 @@ import {ImportManuscript} from '../tex/ImportManuscript'
 import {ProjectForm,Projects,Membership,Papers,Drafts,NewDraft} from './Projects'
 import {Capture,RecordList,RecordView,ToDraft,commandFor} from './Records'
 import {Arrivals} from './Arrivals'
+import {ProjectBrief} from './ProjectBrief'
 import {Handoff} from './Handoff'
 import {RepositoryConnect,RepoBrowser} from './Repository'
 import {Plan,Trails,TrailView} from './Trails'
@@ -57,6 +58,12 @@ export type PanelProps={panel:Panel;papers:Paper[];info:Info;prefs:Preferences}
 export default function Panels({panel,papers,prefs}:PanelProps){
  const {active}=useDesk()
  switch(panel.view){
+   case 'brief':{
+     const paper=papers.find(t=>t.id===panel.paper)
+     return <Sheet title="阅读问题" back={{view:'search',term:panel.term}}>
+       {paper?<><h3>{paper.title}</h3><ProjectBrief paper={paper}/></>:<p>这篇论文已不在当前书库。</p>}
+     </Sheet>
+   }
    case 'importTex':return <ImportManuscript source={panel.source}/>
    case 'project':return <ProjectForm create={panel.create}/>
    case 'projects':return <Projects/>

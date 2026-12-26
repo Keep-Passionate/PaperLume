@@ -81,10 +81,18 @@ public sealed partial class LibraryStore
             var catalog=CatalogObject(s,"graph.catalog");
             var criteria=CatalogObject(s,"graph.criteria");
             var inProject=PaperIds(s,project);
+            var briefs=ReadingPrompts(s,project);
             var jumps=new List<ResearchHit>();
             bool matches(string? value)=>value?.Contains(query,StringComparison.OrdinalIgnoreCase)==true;
             foreach(var id in inProject){
                 if(jumps.Count>=limit)break;
+                if(briefs.TryGetValue(id,out var b)){
+                    var detail=new[]{b.Question,b.Why,b.Caution}.FirstOrDefault(matches);
+                    if(detail!=null){
+                        jumps.Add(new("guide",id,b.Question,sample(detail),b.Link,id,b.Page,Kind:"brief"));
+                        continue;
+                    }
+                }
                 if(catalog[id] is not JsonObject note)continue;
                 string title=note["code"]?.ToString()??"导读";
                 if(note["jumps"] is JsonArray passages)foreach(var stop in passages.OfType<JsonObject>()){

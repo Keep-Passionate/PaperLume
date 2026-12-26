@@ -4,7 +4,7 @@ import type { Note, Rect } from '../types'
 import { collectRects, rectStyle, type Box, type Size } from './layout'
 import {drawFrame,frameFor} from './frame'
 import { linksFor, type PageLink, type PdfSession } from './session'
-import {findMatches,normalizeQuery,type Match,type PageText} from './text'
+import {findPassage,type Match,type PageText} from './text'
 
 interface SurfaceProps {
   session:PdfSession
@@ -169,7 +169,7 @@ export const PageSurface=memo(function PageSurface({
   // Highlight only the requested physical page. A project search result
   // must not jump to an earlier occurrence or trigger a whole-document scan.
   const local=useMemo(()=>highlight&&index&&!matches.length
-    ?findMatches(number,index,normalizeQuery(highlight)).slice(0,80):matches,[highlight,index,number,matches])
+    ?findPassage(number,index,highlight).slice(0,80):matches,[highlight,index,number,matches])
   useEffect(()=>{
     if(highlight&&local[0]&&!matches.length)onTarget(number,local[0].rect)
   },[highlight,local,matches.length,number,onTarget])

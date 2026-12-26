@@ -34,7 +34,7 @@ export type Checkpoint={paper:string;page:number;heading:string;question:string}
 export type Stop=Checkpoint&{position:number;available:boolean;completed:string;link:string}
 export type Trail={route:TrailHead;steps:Stop[]}
 export type Study={trail:Trail;position:number}
-export type Overview={unseen?:boolean;project:Project;papers:string[];trails?:TrailHead[];drafts:DraftCard[];records:RecordItem[];pending:RecordItem[]}
+export type Overview={questions?:Record<string,{revision:number;question:string}>;unseen?:boolean;project:Project;papers:string[];trails?:TrailHead[];drafts:DraftCard[];records:RecordItem[];pending:RecordItem[]}
 export type Snippet={query:string;offset:number;revision:number}
 export type ReadingHit={note?:string;highlight?:string}
 export type DraftTarget={id:string;section?:string;latex?:boolean;snippet?:Snippet}
@@ -44,6 +44,7 @@ export type Comparison={view:'compare';left?:string;leftPage?:number;right?:stri
 export type Panel=
   | Comparison
   | GroundPanel
+  | {view:'brief';paper:string;term?:string}
   | {view:'handoff'}
   | {view:'supplements'}
   | {view:'arrivals'}

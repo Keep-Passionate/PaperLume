@@ -13,7 +13,7 @@ import {usePageIntent} from './usePageIntent'
 import {Atlas,type GuideFocus} from './Atlas'
 import './home.css'
 
-type Props={prefs:Preferences;light:boolean;info:Info;hidden:boolean;inspect:(p:Paper)=>void;graph:(p:Paper)=>void;importPdf:()=>void}
+type Props={prefs:Preferences;light:boolean;info:Info;hidden:boolean;inspect:(p:Paper,scope:Paper[])=>void;graph:(p:Paper)=>void;importPdf:()=>void}
 export function LabMark(){
  return <svg className="labMark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
    <path d="M18 0C17.2 7.8 14.6 10.6 7 11.8C14.6 13 17.2 15.8 18 24C18.8 15.8 21.4 13 29 11.8C21.4 10.6 18.8 7.8 18 0Z" fill="currentColor"/>
@@ -48,7 +48,7 @@ function HandOff(){
        onClick={()=>show({view:'handoff'})}><Waypoints/>继续研究</button>
    </div>
    {items?.slice(0,3).map(r=>
-     <button key={r.id} className={'labNote '+r.kind} onClick={()=>show({view:'record',id:r.id})}>
+     <button key={r.id} className="labNote" data-kind={r.kind} onClick={()=>show({view:'record',id:r.id})}>
         <span className="labGlyph"><IconItem item={r}/></span>
         <span><b>{r.title}</b><small>{labels[r.kind]}<i/> {r.author==='codex'?'Codex':'我'}<i/> {age(r.updated)}</small></span>
         <ChevronRight/>
@@ -58,7 +58,7 @@ function HandOff(){
       <Plus/>{tab==='open'?'添加第一条待办':'记下研究素材'}</button>}
  </section>
 }
-export default function ResearchHome({prefs,light,info,hidden,inspect,graph,importPdf}:Props){
+export default function ResearchHome({prefs,light,info,hidden,inspect:preview,graph,importPdf}:Props){
  const {active,projects,activate,overview,projectPapers:papers,navigate,open,show,write,settings,revision}=useDesk()
  function prepareFiles(){panelScreen.prepare();if(active)void startResources(active.id,revision,papers)}
  const {catalog}=useContext(Reading)
@@ -80,6 +80,7 @@ export default function ResearchHome({prefs,light,info,hidden,inspect,graph,impo
  const guide=useMemo(()=>readingOrder(papers),[papers])
  const files=useMemo(()=>papers.reduce((n,p)=>n+(p.resourceCount??0),0),[papers])
  const queue=readingTab==='focus'?guide:readingTab==='recent'?recent:fresh
+ const inspect=(p:Paper)=>preview(p,queue.some(row=>row.id===p.id)?queue:guide)
  const pending=continueReading(papers,guide)
  const draft=overview?.drafts[0]
  const trail=overview?.trails?.[0]
@@ -96,7 +97,11 @@ export default function ResearchHome({prefs,light,info,hidden,inspect,graph,impo
  const atlas=useRef<GuideFocus>(null)
  const anticipate=usePageIntent(prefs,hidden,active?.id)
  const chooseDraft=()=>draft?write(draft.id):show({view:'newDraft'})
- const clip=(paper:Paper)=>catalog[paper.id]?.headline||catalog[paper.id]?.summary||paper.abstract||paper.title
+ const clip=(paper:Paper)=>{
+   const title=overview?.questions?.[paper.id]?.question||catalog[paper.id]?.headline
+   if(title)return title
+   return (catalog[paper.id]?.summary||paper.abstract||paper.title).match(/^.{1,66}?[？。！]/)?.[0]||(catalog[paper.id]?.summary||paper.abstract||paper.title).slice(0,80)
+ }
  return <div className="labFrame">
    <header className="labHeader drag">
      <button className="labLogo" aria-label="切换科研项目" onClick={()=>show({view:'projects'})} title="切换科研项目">

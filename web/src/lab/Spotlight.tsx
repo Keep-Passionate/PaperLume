@@ -105,11 +105,11 @@ export function SearchPanel({papers,initial}:{papers:Paper[];initial?:string}){
      rows.push({...row,meta:short(p,catalog),icon:Paperclip,action:()=>show({view:'resources',paper:p.id,id})})
    }else if(p){
      const name=short(p,catalog)
-     const label=type==='stop'?hit.title:type==='guide'?name:nameOf(p)
-     const meta=type==='guide'?'精读导读':type==='note'?'批注':type==='stop'?'精读路线':'PDF'
+     const label=kind==='brief'?name+' · '+hit.title:type==='stop'?hit.title:type==='guide'?name:nameOf(p)
+     const meta=kind==='brief'?'项目导读':type==='guide'?'精读导读':type==='note'?'批注':type==='stop'?'精读路线':'PDF'
      const icon=type==='guide'?BookText:type==='note'?Highlighter:type==='stop'?Route:FileText
      rows.push({...row,label,meta:meta+pageLabel,icon,at:eligible(p,page),
-       action:()=>open(p,page||undefined,undefined,undefined,type==='note'?{note:id}:type==='page'?{highlight:phrase}:undefined)})
+       action:()=>kind==='brief'?show({view:'brief',paper:p.id,term:value}):open(p,page||undefined,undefined,undefined,type==='note'?{note:id}:type==='page'?{highlight:phrase}:undefined)})
    }
  }
  if(command){

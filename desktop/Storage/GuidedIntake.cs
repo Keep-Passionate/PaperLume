@@ -163,7 +163,8 @@ public sealed partial class LibraryStore
                     CatalogWrite(s,"graph.criteria",values);
                 }
                 LinkPaper(s,project,id,position);
-                return Receipt(s,a,project,new{project,paper=id,duplicate=added.duplicate,attached,pages=count,
+                var brief=a.TryGetProperty("brief",out var prompt)?SaveReadingPrompt(s,project,id,prompt):null;
+                return Receipt(s,a,project,new{project,paper=id,duplicate=added.duplicate,attached,pages=count,brief,
                     hasPdf=p.hasPdf||attached,code,guidePages=guides[id]?["jumps"]?.AsArray().Count??0,link="paperlume://paper/"+id});
             });
         }catch{

@@ -1,6 +1,7 @@
 import type {Material} from './writing/document'
 import {useDesk} from './lab/types'
 import ResearchHome from './lab/Home'
+import {usePageIntent} from './lab/usePageIntent'
 import {House,Layers2} from 'lucide-react'
 import {PaperPreview} from './PaperPreview'
 import {latestLookup} from './latestLookup'
@@ -43,6 +44,12 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
  const [compareIds,compare]=useState<string[]>([])
  const relations=section==='relations',writing=section==='writing'
  const [preview,inspect]=useState(''),[held,hold]=useState(''),[over,dropTarget]=useState('')
+ const [projectOrder,rememberOrder]=useState<string[]>([])
+ const previewScope=useMemo(()=>{
+   if(!home||!preview)return []
+   const available=new Map(lab.projectPapers.map(p=>[p.id,p]))
+   return projectOrder.map(id=>available.get(id)).filter((p):p is Paper=>!!p)
+ },[home,!!preview,projectOrder,lab.projectPapers])
  const peek=(paper:Paper)=>inspect(paper.id)
  const [visited,visit]=useState(false),[showRail,revealRail]=useState(false)
  useEffect(()=>{if(writing)visit(true)},[writing])
@@ -52,8 +59,8 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
  const input=useRef<HTMLInputElement>(null), main=useRef<HTMLElement>(null)
  const alive=useMemo(()=>papers.filter(p=>!p.deletedAt),[papers])
  const byId=useMemo(()=>new Map(alive.map(p=>[p.id,p])),[alive])
- const previewPaper=byId.get(preview)
- useLayoutEffect(()=>{inspect('')},[section,hidden])
+ const previewPaper=home?previewScope.find(p=>p.id===preview):byId.get(preview)
+ useLayoutEffect(()=>{inspect('');rememberOrder(v=>v.length?[]:v)},[section,hidden,home?lab.active?.id:undefined])
  async function classify(name:string){
    const dragged=byId.get(held)
    hold('');dropTarget('')
@@ -80,6 +87,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
  const [beforeIme,holdQuery]=useState<string>()
  const q=(beforeIme??query).trim().toLocaleLowerCase()
  const noteMode=section==='notes', trash=section==='trash'
+ const anticipate=usePageIntent(prefs,hidden||trash||home||!!preview||!!marked.size,section)
  const metadata=useMemo(()=>new Map((q&&!home&&!hidden?papers:[]).map(p=>[p.id,[p.title,p.authors,p.year,p.venue,p.doi,p.arxiv,p.abstract,...p.tags,...p.collections].join(' ').toLocaleLowerCase()])),[papers,!!q,home,hidden])
  const lookup=useMemo(()=>latestLookup((query:string)=>call<Hit[]>('search',{query})),[])
  const refreshSearch=useRef<(()=>void)|null>(null)
@@ -199,7 +207,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
    </aside>}
    <div className="workbench">
     {(visited||writing)&&<div className="writingMount" style={{display:writing?'contents':'none'}}><WritingDesk clip={clip} tookClip={tookClip} info={info} papers={alive} open={open} hidden={!writing||hidden} rail={showRail} toggleRail={()=>revealRail(!showRail)} settings={()=>show({kind:'settings'})}/></div>}
-    {home&&<ResearchHome prefs={prefs} light={prefs.theme==='light'} info={info} hidden={hidden} inspect={peek} graph={p=>{compare([]);graph(p)}} importPdf={()=>runImport('importPdf')}/>}
+    {home&&<ResearchHome prefs={prefs} light={prefs.theme==='light'} info={info} hidden={hidden} inspect={(p,scope)=>{rememberOrder(scope.map(t=>t.id));peek(p)}} graph={p=>{compare([]);graph(p)}} importPdf={()=>runImport('importPdf')}/>}
     {!writing&&!home&&<header className="topbar drag">
      <Button label={collapsed?'展开侧栏':'收起侧栏'} onClick={()=>collapse(!collapsed)}><PanelLeft/></Button>
       {relations?<span className="muted">研究地图</span>:<div className="search no-drag"><Search/><input aria-label="搜索" ref={input} value={query}
@@ -254,7 +262,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
             if(e.key==='Enter')startPaper(p)
             if(!trash&&e.key===' '){e.preventDefault();peek(p)}
             if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();const adjacent=e.key==='ArrowDown'?e.currentTarget.nextElementSibling:e.currentTarget.previousElementSibling;(adjacent as HTMLElement|null)?.focus()}
-         }} onPointerEnter={()=>{if(p.hasPdf)anticipateReading()}} onFocus={()=>{if(p.hasPdf)anticipateReading()}}>
+         }} onPointerEnter={e=>{if(!trash&&!marked.size)anticipate(e,p,body.get(p.id)?.page)}} onFocus={()=>{if(p.hasPdf)anticipateReading()}}>
         <div className="check" onClick={e=>{e.stopPropagation();toggle(p.id)}}><Cover paper={p} index={coverOrder.get(p.id)??i}/><input aria-label={'选择 '+p.title} type="checkbox" checked={marked.has(p.id)} readOnly/></div>
         {cards&&<span className="cardMeta">{p.pages?p.pages+' 页':p.hasPdf?'PDF':'仅题录'}</span>}
         <div className="paperInfo">
@@ -285,7 +293,7 @@ export function Bookcase({clip,tookClip,graphId,showGraph,library,info,section,c
       </div>:!(noteMode?annotations.length:rows.length)&&<div className="empty"><BookOpenText/>{q?'没有找到相关内容':noteMode?'选中文字并高亮，批注会汇集在这里':trash?'回收站是空的':'这里还没有论文'}</div>}
      </div>
     </main>}
-    {previewPaper&&!hidden&&!writing&&!relations&&<PaperPreview paper={previewPaper} rows={rows} peek={peek} dismiss={()=>inspect('')} patch={patch} prefs={prefs} open={open}
+    {previewPaper&&!hidden&&!writing&&!relations&&<PaperPreview paper={previewPaper} rows={home?previewScope:rows} peek={peek} dismiss={()=>inspect('')} patch={patch} prefs={prefs} open={open}
        edit={paper=>show({kind:'edit',paper})} attach={paper=>void runImport('importPdf',{attachTo:paper.id})}/>}
    </div>
  </div>

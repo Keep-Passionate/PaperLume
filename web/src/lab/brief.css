@@ -1,0 +1,23 @@
+.readingPrompt{--ink:var(--accent2,var(--link));margin:16px 0 18px;position:relative;padding:4px 0 3px 17px;overflow-wrap:anywhere;user-select:text}
+.readingPrompt:before{content:"";position:absolute;inset:4px auto 3px 0;width:2px;background:linear-gradient(var(--ink),color-mix(in srgb,var(--ink) 8%,transparent));border-radius:2px}
+.readingPromptHead{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;letter-spacing:.025em;white-space:nowrap}
+.readingPromptHead span{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ink);font-weight:600}
+.readingPromptHead i{height:1px;width:15px;background:var(--stroke,var(--line));flex:none}
+.readingPrompt h4{margin:7px 0;color:var(--text);font:580 19px/1.5 var(--editorial);letter-spacing:-.018em}
+.readingPrompt>p,.arrivalGuide .readingPrompt>p{font-size:14px;line-height:1.78;color:var(--sub);margin:5px 0 8px}
+.readingCaution{font-size:13px;color:var(--muted);line-height:1.72}
+.readingCaution b{margin-right:7px;color:var(--sub);font-weight:600}
+.readingPrompt .readingLine{margin-top:8px;padding:0;font-size:13px;color:var(--muted);border:none}
+.readingLine summary{cursor:pointer}
+.readingLine q{font:15px/1.66 var(--editorial);color:var(--sub);display:block;margin-top:5px}
+.readingActions{display:flex;align-items:center;gap:5px 10px;flex-wrap:wrap;margin:13px 0 0}
+.readingActions button{gap:6px;padding:6px 8px;font-size:12.5px;background:transparent;color:var(--sub);border-radius:7px}
+.readingActions button:first-child{color:var(--text);background:var(--hover)}
+.readingActions button:hover{color:var(--link);background:var(--selected,var(--line))}
+.readingActions button svg{height:14px;width:14px}
+.readRoom .readingPrompt{padding-left:12px}
+.readRoom .readingPromptHead{display:none}
+.readRoom .readingPrompt h4{margin-top:0;font-size:18px}
+.readRoom .readingActions{gap:6px}
+.readRoom .readingActions button{font-size:12px;padding:6px}
+.readRoom .readingActions svg+svg{display:none}

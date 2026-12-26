@@ -6,6 +6,7 @@ import type {Paper} from '../types'
 import {lab,useDesk,age,labels,type RecordItem} from './types'
 import {Menu} from '../ui'
 import type {PdfSelection} from '../pdf/PdfView'
+import {ProjectBrief} from './ProjectBrief'
 import './reading.css'
 
 type Props={paper:Paper;page:number;selection:PdfSelection|null;go:(n:number)=>void}
@@ -38,7 +39,7 @@ export default function ReadingRoom({paper,page,selection,go}:Props){
    show({view:'capture',seed:{kind,paper:paper.id,page:selection?.page||page,quote,
      ...(kind==='evidence'?{title:(name+' · 第 '+(selection?.page||page)+' 页').slice(0,190),body:quote}:{}),
      ...(guideTask?{title:('为 '+name+' 补充导读').slice(0,190),
-       body:'结合项目问题说明这篇文章的用途、证据和局限。请核对原文，给出三处值得精读的页码，用现有论文条目补齐中文导读，避免重复收录。'}:{})}})
+       body:'结合项目问题说明这篇文章的用途、证据和局限。请核对原文和物理页码，为现有论文条目补齐中文导读。用 paperlume_search 查阅项目导读，仅在缺失时用 paperlume_brief 写入，避免重复收录。'}:{})}})
  }
  const summary=guide?.summary||paper.abstract
  return <div className="bodyPane readRoom">
@@ -51,8 +52,9 @@ export default function ReadingRoom({paper,page,selection,go}:Props){
   </header>
   {active&&!linked&&overview&&<button className="roomJoin" onClick={()=>show({view:'membership',papers:[paper]})}>
     <Plus/>把这篇论文加入当前项目<ChevronRight/></button>}
-  <div className="roomTitle">{guide?.headline||name}</div>
+  <div className="roomTitle">{overview?.questions?.[paper.id]?name:guide?.headline||name}</div>
   <small>{citation(paper)}{source&&<button onClick={()=>call('link',{url:source})}>原文<ExternalLink/></button>}</small>
+  {linked&&<ProjectBrief paper={paper} go={go}/>}
   {summary&&<p className="roomSummary">{summary}</p>}
   {!!guide?.focus?.length&&<div className="roomFocus">{guide.focus.slice(0,5).map((s,i)=><p key={i}><span>{i+1}</span>{s}</p>)}</div>}
   {!guide&&<button className="roomJoin" onClick={()=>capture('question',true)}><SquareTerminal/>请 Codex 补充中文导读<ArrowUpRight/></button>}

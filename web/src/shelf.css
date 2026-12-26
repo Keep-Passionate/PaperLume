@@ -262,3 +262,11 @@ dialog.peek::backdrop{background:color-mix(in srgb,var(--veil) 64%,transparent);
 .peekAbstract p[lang="zh-CN"]{font:14px/1.95 var(--titleFace);color:var(--sub)}
 .peekAbstract .peekTranslation{font:14px/1.95 var(--titleFace);margin-bottom:17px;padding-left:14px;border-left:2px solid var(--muted);color:var(--text)}
 .peekFolders{font-size:12px;margin-top:20px}
+
+.peekBody{container-type:inline-size}
+@container (max-width:430px){
+ .peekLinks{gap:2px;padding-block:12px 14px}
+ .peekLinks button{padding-inline:6px}
+ .peekLinks button[aria-label] span{display:none}
+ .peekBody .readingPrompt{margin-top:8px}
+}

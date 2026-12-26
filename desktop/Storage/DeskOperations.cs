@@ -15,6 +15,7 @@ public sealed partial class LibraryStore
     internal object Workspace(JsonElement a,bool external=true)
     {
         var op=Need(a,"action",48);
+        if(!external&&op=="readingBrief")return Read(s=>ReadingPreview(s,a));
         if(op=="resources")return Read(s=>a.TryGetProperty("paper",out _)?
             Resources(s,a,external?CheckProject(s,a):"",external):ProjectResources(s,a,CheckProject(s,a)));
         if(op=="resource")return AddResource(a,external);
@@ -108,6 +109,7 @@ public sealed partial class LibraryStore
                 "write" => WriteManuscript(s,a,project,external),
                 "route" => CreateRoute(s,a,project,external),
                 "relation" => AddRelation(s,a,project),
+                "brief" => SaveReadingPrompt(s,project,Id(a,"paper"),a),
                 _ => throw new ArgumentException("此接口没有该操作。")
             };
             return Receipt(s,a,project,result,external);
@@ -115,7 +117,7 @@ public sealed partial class LibraryStore
     }
 
     static object Overview(Session s,JsonElement a,ProjectInfo project,bool external) => new{
-        project,unseen=!external&&Unseen(s,project.Id),
+        project,unseen=!external&&Unseen(s,project.Id),questions=external?null:ReadingHeadlines(s,project.Id),
         papers=PaperIds(s,project.Id),drafts=DraftList(s,project.Id),trails=Routes(s,project.Id,false,6),
         records=Records(s,a,project.Id,external).Select(Summary).ToArray(),
         pending=Pending(s,project.Id,external).Select(Summary).ToArray()
@@ -158,7 +160,11 @@ public sealed partial class LibraryStore
             FROM papers p JOIN lab_papers l ON l.paper=p.id LEFT JOIN lab_bookmarks b ON l.project=b.project AND l.paper=b.paper
             WHERE l.project=@0 AND p.deletedAt=''
               AND (@3='' OR p.id=@3)
-              AND (@1='' OR p.id IN (SELECT value FROM json_each(@4)) OR instr(lower(title || ' ' || authors || ' ' || tags || ' ' || doi || ' ' || arxiv || ' ' || abstract),lower(@1))>0)
+              AND (@1='' OR p.id IN (SELECT value FROM json_each(@4))
+                   OR p.id IN (SELECT q.paper
+            """+" "+CurrentPrompts+"""
+                     AND instr(lower(q.question||' '||q.why||' '||q.caution),lower(@1))>0)
+                   OR instr(lower(title || ' ' || authors || ' ' || tags || ' ' || doi || ' ' || arxiv || ' ' || abstract),lower(@1))>0)
             ORDER BY b.opened DESC,l.position,l.added DESC,l.rowid DESC LIMIT @2
             """,r=>new{id=r.GetString(0),title=r.GetString(1),authors=r.GetString(2),year=r.GetString(3),
                 venue=r.GetString(4),doi=r.GetString(5),arxiv=r.GetString(6),pages=r.GetInt32(7),
@@ -168,7 +174,8 @@ public sealed partial class LibraryStore
         var criteria=specific==""?new JsonObject():CatalogObject(s,"graph.criteria");
         var edges=specific==""?new JsonArray():CatalogArray(s,"graph.edges");
         var allowed=specific==""?new HashSet<string>():PaperIds(s,project).ToHashSet();
-        var result=rows.Select(it=>new{paper=it,guide=catalog[it.id],
+        var briefs=ReadingPrompts(s,project,rows.Select(t=>t.id).ToArray());
+        var result=rows.Select(it=>new{paper=it,guide=catalog[it.id],brief=briefs.GetValueOrDefault(it.id),
             comparison=specific!=""?criteria[it.id]:null,
             relations=specific!=""?edges.OfType<JsonObject>().Where(e=>{
                 var first=e["from"]?.ToString()??"";

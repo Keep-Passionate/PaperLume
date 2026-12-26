@@ -4,6 +4,7 @@ import {Reading,short,sourceLink} from '../catalog'
 import {call,explain,notify} from '../bridge'
 import {Blank,Busy,Sheet} from './Sheet'
 import {age,lab,labels,type ItemKind,useDesk} from './types'
+import {ProjectBrief} from './ProjectBrief'
 import './arrivals.css'
 
 type Delivery={
@@ -21,7 +22,7 @@ function batches(rows:Delivery[]){
  const groups:Delivery[][]=[]
  let last:Delivery[]|undefined
  for(const row of rows){
-   if(row.kind==='resource'&&last?.[0].kind==='resource'&&date(row.created)===date(last[0].created)){
+   if((row.kind==='resource'||row.kind==='paper'&&row.related==='brief')&&last?.[0].kind===row.kind&&(row.kind!=='paper'||last[0].related==='brief')&&date(row.created)===date(last[0].created)){
      last.push(row)
    }else{
      last=[row];groups.push(last)
@@ -87,7 +88,7 @@ export function Arrivals(){
      const papers=batch?[...new Set(group.map(x=>x.target))]:[]
      const content=group.map(r=>{
      const Icon=r.item==='proposal'?FilePenLine:r.item==='answer'?MessagesSquare:icons[r.kind]
-     const label=r.item?labels[r.item]:types[r.kind]
+     const label=r.related==='brief'?'项目导读 · 第 '+r.revision+' 版':r.item?labels[r.item]:types[r.kind]
      const p=r.kind==='paper'?projectPapers.find(p=>p.id===r.target):undefined
      const summary=p&&catalog[p.id],link=p&&sourceLink(p,catalog)
      const isOpen=r.seq===expanded
@@ -100,7 +101,7 @@ export function Arrivals(){
         {isOpen?<ChevronDown/>:r.kind==='paper'?<ChevronRight/>:<ArrowRight/>}
        </button>
        {isOpen&&p&&<article className="arrivalGuide">
-          <h3>{p.title}</h3><p>{summary?.summary||p.abstract||'这篇论文还没有导读。'}</p>
+          <h3>{p.title}</h3><ProjectBrief paper={p}/><p>{summary?.summary||p.abstract||'这篇论文还没有导读。'}</p>
           {p.hasPdf&&summary?.jumps?.map((jump,j)=><button key={j} onClick={()=>open(p,jump.page)}>
              <code>P. {jump.page}</code><span>{jump.comment}</span>
           </button>)}
@@ -113,8 +114,8 @@ export function Arrivals(){
        {(!i||date(groups[i-1][0].created)!==date(head.created))&&<h4>{date(head.created)}</h4>}
        {batch?<details className="arrivalBatch">
          <summary className={'arrivalRow'+(unseen?' fresh':'')}>
-           <i><Paperclip/></i>
-           <span><small>{papers.length} 篇论文 · {group.length} 份补充资料{unseen?' · '+unseen+' 份未读':''}</small>
+           <i>{head.kind==='paper'?<BookOpen/>:<Paperclip/>}</i>
+           <span><small>{papers.length} 篇论文 · {group.length} 份{head.kind==='paper'?'项目导读':'补充资料'}{unseen?' · '+unseen+' 份未读':''}</small>
              <b>{papers.slice(0,4).map(code).join('、')}{papers.length>4?' 等':''}</b></span>
            <time dateTime={head.created}>{age(head.created)}</time><ChevronRight/>
          </summary>

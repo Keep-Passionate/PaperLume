@@ -4,7 +4,7 @@ import {prepareReader} from '../screens'
 import type {Paper} from '../types'
 
 export const panelWidth=(saved:string)=>Math.max(310,Math.min(420,Number(saved)||innerWidth*.275))
-export type PageIntent=(event:ReactPointer<HTMLButtonElement>,paper?:Paper,page?:number)=>void
+export type PageIntent=(event:ReactPointer<HTMLElement>,paper?:Paper,page?:number)=>void
 
 function expectedWidth(saved:string){
  const gutter=document.createElement('div')
@@ -28,8 +28,9 @@ export function usePageIntent(prefs:Preferences,hidden:boolean,project?:string):
    prepareReader()
    if(!enabled||event.pointerType!=='mouse'||event.buttons||paper.pages>100||document.hidden)return
    const button=event.currentTarget
+   const dialog=button.closest('dialog')
    let done=false,idle=0,release:(()=>void)|undefined
-   const valid=()=>!done&&!document.hidden&&button.isConnected&&button.matches(':hover')&&!document.querySelector('dialog[open]')
+   const valid=()=>!done&&!document.hidden&&button.isConnected&&button.matches(':hover')&&(dialog?dialog.open:!document.querySelector('dialog[open]'))
    const stage=async()=>{
      if(!valid())return
      const [allowed,engine]=await Promise.all([call<boolean>('mayStage',{paperId:paper.id}),import('../pdf/session')])
@@ -38,7 +39,7 @@ export function usePageIntent(prefs:Preferences,hidden:boolean,project?:string):
    }
    const tick=window.setTimeout(()=>{
      if(valid())idle=requestIdleCallback(()=>{void stage().catch(()=>{})},{timeout:150})
-   },185)
+   },button.tagName==='ARTICLE'?240:145)
    const stop=()=>{
      done=true
      clearTimeout(tick);cancelIdleCallback(idle)

@@ -153,8 +153,8 @@ html:not([data-tabbed]) .labLogo:focus-visible{outline:none}
 }
 @media(max-width:960px){.labComposeBox .labCompose>i{display:none}}
 .labGlyph,.draftPaper{display:grid;place-items:center;color:var(--lab-ink);background:color-mix(in srgb,currentColor 8%,transparent);border-radius:11px;width:34px;height:34px;flex:none}
-.labNote.proposal .labGlyph,.labNote.task .labGlyph{color:var(--lab-color)}
-.labNote.task .labGlyph{background:none}
+.labNote[data-kind="proposal"] .labGlyph,.labNote[data-kind="task"] .labGlyph{color:var(--lab-color)}
+.labNote[data-kind="task"] .labGlyph{background:none}
 .labNote>span:nth-child(2),.labDraft button:first-child>span:nth-child(2){flex:1;min-width:0}
 .labNote b,.labDraft b{font-size:14px;font-weight:540;line-height:1.5;letter-spacing:.012em}
 .labNote small,.labDraft small{display:flex;align-items:center;gap:7px;font-size:12px;line-height:1.45;margin-top:3px}

@@ -144,10 +144,10 @@ export function normalizeQuery(text:string) {
 
 // Build a reversible mapping only when the user searches. Retain ranges of
 // matching glyphs, not a second full-document copy of glyph positions.
-export function findMatches(page:number,index:PageText,query:string) {
+export function findMatches(page:number,index:PageText,query:string,sourceOrder=false) {
   const matches:Match[]=[]
   if (!query) return matches
-  for (const block of index.blocks) {
+  for (const block of sourceOrder?sourceRows(index):index.blocks) {
     const ids:number[]=[], offsets:number[]=[], lengths:number[]=[], rows:number[]=[]
     let haystack=''
     for (const [row,line] of block.lines.entries()) {
@@ -163,7 +163,7 @@ export function findMatches(page:number,index:PageText,query:string) {
           i+=ch.length
         }
       }
-      if (row+1<block.lines.length && haystack.endsWith('-') &&
+      if (!sourceOrder && row+1<block.lines.length && haystack.endsWith('-') &&
           !joinLines(line.text,block.lines[row+1].text).startsWith(line.text)) {
         haystack=haystack.slice(0,-1)
         ids.pop(); offsets.pop(); lengths.pop(); rows.pop()
@@ -180,4 +180,20 @@ export function findMatches(page:number,index:PageText,query:string) {
     }
   }
   return matches
+}
+
+// Small caps, split captions and mathematical runs can create a paragraph
+// boundary in the middle of a literal quote. Try the original PDF run order
+// on this one page only, retaining each run's own on-screen line rectangle.
+function sourceRows(index:PageText) {
+  const rows=index.blocks.flatMap(block=>block.lines.flatMap((line,i)=>
+    line.runs.map(run=>({run,rect:block.rects[i]})))).sort((a,b)=>a.run.id-b.run.id)
+  return [{lines:rows.map(row=>({text:row.run.text,runs:[row.run]})),rects:rows.map(row=>row.rect)}]
+}
+
+export function findPassage(page:number,index:PageText,phrase:string) {
+  const query=normalizeQuery(phrase)
+  const matches=findMatches(page,index,query)
+  if(matches.length||query.length<12||query.length>6000)return matches
+  return findMatches(page,index,query,true)
 }
