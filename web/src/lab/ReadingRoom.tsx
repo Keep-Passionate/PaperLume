@@ -9,7 +9,7 @@ import type {PdfSelection} from '../pdf/PdfView'
 import {ProjectBrief} from './ProjectBrief'
 import './reading.css'
 
-type Props={paper:Paper;page:number;selection:PdfSelection|null;go:(n:number)=>void}
+type Props={paper:Paper;page:number;selection:PdfSelection|null;go:(n:number,text?:string)=>void}
 export default function ReadingRoom({paper,page,selection,go}:Props){
  const {active,projects,activate,overview,projectPapers,show,revision}=useDesk()
  const {catalog,graph}=useContext(Reading)

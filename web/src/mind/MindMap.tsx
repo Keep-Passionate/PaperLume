@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   ArrowUpRight, BookOpen, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
@@ -11,11 +11,15 @@ import type { OutlineItem } from '../pdf/PdfView'
 import { emptyChanges, flatten, kinds, parseChanges, preview, tree, type Branch, type Changes, type Preview } from './tree'
 import { fit, layout, zoomAt, type Camera, type Frame, type NodeBox } from './layout'
 import './mind.css'
+import { Reading } from '../catalog'
+import { useDesk } from '../lab/types'
+import Inquiry from './Inquiry'
+import type {ReadingCache} from './readingCache'
 
 export interface MindMapProps {
-  paper:Paper; outline:OutlineItem[]; notes:Note[]; pages:number; currentPage?:number
+  cache?:ReadingCache; paper:Paper; outline:OutlineItem[]; notes:Note[]; pages:number; currentPage?:number
   getText:(page:number)=>Promise<string>
-  goTo:(page:number,note?:Note)=>void
+  goTo:(page:number,note?:Note,text?:string)=>void
   close:()=>void
 }
 
@@ -110,7 +114,19 @@ function Overview({frame,camera,width,height,active,focus}:OverviewProps) {
 
 interface Edit { mode:'rename'|'add'; value:string; page:string }
 
-export default function MindMap({paper,outline,notes,pages,currentPage=paper.page,getText,goTo,close}:MindMapProps) {
+export default function MindMap(props:MindMapProps){
+  const desk=useDesk()
+  const {catalog}=useContext(Reading)
+  const {paper,currentPage,goTo,close}=props
+  const [view,choose]=useState<'paper'|'project'>()
+  const linked=!!desk?.active&&desk.active.id===desk.overview?.project.id&&desk.projectPapers.some(p=>p.id===paper.id)
+  const hasGuide=!!catalog[paper.id]?.jumps?.length||!!desk?.overview?.questions?.[paper.id]
+  if(linked&&props.cache&&(view==='project'||(!view&&hasGuide)))return <Inquiry cache={props.cache} key={desk.active!.id} paper={paper}
+    current={currentPage||paper.page} goTo={(n,text)=>goTo(n,undefined,text)} close={close} structure={()=>choose('paper')}/>
+  return <Structure {...props} explore={linked&&props.cache?()=>choose('project'):undefined}/>
+}
+
+function Structure({paper,outline,notes,pages,currentPage=paper.page,getText,goTo,close,explore}:MindMapProps & {explore?:()=>void}) {
   const stage=useRef<HTMLDivElement>(null)
   const searchInput=useRef<HTMLInputElement>(null)
   const recent=useRef<{item:Branch;time:number;x:number;y:number}|null>(null)
@@ -398,6 +414,10 @@ export default function MindMap({paper,outline,notes,pages,currentPage=paper.pag
   }}>
     <div className="mm-head">
       <span className="mm-title"><Network size={18}/>思维导图</span>
+      {explore&&<div className="iqTabs">
+        <button aria-pressed="false" disabled={!!editor||saving} title={editor?'请先保存或取消节点编辑':'切换至项目研究问题'} onClick={explore}>研究脉络</button>
+        <button aria-pressed="true">原文结构</button>
+      </div>}
       <span className="mm-info">{outline.length?outline.length+' 个目录项':'按页整理'}{notes.length?' · '+notes.length+' 条批注':''}</span>
       <div className="mm-find">
         <Search size={15}/>

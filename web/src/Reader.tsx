@@ -1,12 +1,13 @@
 import {screen} from './screens'
 import type {Material} from './writing/document'
 import {Reading} from './catalog'
+import {readingCache} from './mind/readingCache'
 import {panelWidth} from './lab/usePageIntent'
 import {TrailBar} from './lab/TrailBar'
 import {PageTrail} from './PageTrail'
 import {NotesPane} from './NotesPane'
 import {useNoteDrafts} from './useNoteDrafts'
-import {useContext,useEffect,useRef,useState} from 'react'
+import {useContext,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {Columns2,ArrowLeft,ArrowUpRight,BookCheck,BookOpenText,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,Copy,Feather,FileText,FolderTree,Link2,Layers3,Languages,ListTree,Loader2,Maximize2,Minimize2,Minus,Network,NotebookPen,PanelRight,PenLine,Plus,Search,Settings2,Star,Waypoints,X} from 'lucide-react'
 import {PdfView,type PdfHandle,type PdfSelection,type OutlineItem} from './pdf/PdfView'
 import type {Note,Paper,Rect} from './types'
@@ -17,7 +18,8 @@ import {Button,Menu,Palette,Select,WindowControls} from './ui'
 import {call,colors,copy,notify,useStable,type Info,type Patch,type Preferences} from './bridge'
 import './reader.css'
 const ReadingRoom=screen(()=>import('./lab/ReadingRoom'),<div className="boot"><Loader2 className="spin"/>打开本篇资料</div>).View
-const MindMap=screen(()=>import('./mind/MindMap'),<div className="boot"><Loader2 className="spin"/>整理阅读结构</div>).View
+const mindScreen=screen(()=>import('./mind/MindMap'),<div className="boot"><Loader2 className="spin"/>整理阅读结构</div>)
+const MindMap=mindScreen.View
 interface Props {extract:(item:Material)=>void;origin?:string;paper:Paper;route:OpenPaper;info:Info;prefs:Preferences;patch:Patch;show:(v:Overlay)=>void;back:()=>void;setPref:(k:string,v:string)=>Promise<void>}
 type Tool='译文'|'批注'|'目录'|'研读'
 const emptyNote=(paperId:string,s:Source,color:string,comment=''):Note=>({id:'',paperId,...s,color,comment,createdAt:''})
@@ -27,6 +29,11 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
  const workspace=useDesk()
  const {catalog,graph}=useContext(Reading)
  const guide=catalog[p.id]
+ const research=useMemo(()=>readingCache(workspace.active?.id||''),[workspace.active?.id,workspace.revision,p.id])
+ const prepareMind=()=>{
+   mindScreen.prepare()
+   if(workspace.overview?.papers.includes(p.id))research.prepare(p.id,workspace.overview.questions?.[p.id]?.revision)
+ }
  const initial=useRef(route.page||route.resume||p.page||1)
  const pdf=useRef<PdfHandle>(null), finder=useRef<HTMLInputElement>(null)
  const [page,setPage]=useState(initial.current),[number,editNumber]=useState(String(page)),[pages,setPages]=useState(0)
@@ -36,6 +43,14 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
  const [selection,select]=useState<PdfSelection|null>(null),[color,paint]=useState(colors[0])
  const [zoom,setZoom]=useState<number|'width'|'page'>('width'),[level,scale]=useState(1)
  const [tab,choose]=useState<Tool>(route.note?'批注':'译文'),[side,toggle]=useState(true),[focus,expand]=useState(false),[mind,map]=useState(false)
+ const mapPanel=useRef<HTMLDivElement>(null)
+ const mapButton=useRef<HTMLButtonElement>(null)
+ useLayoutEffect(()=>{
+   if(!mind)return
+   mapPanel.current?.focus({preventScroll:true})
+   const trigger=mapButton.current
+   return ()=>{if(trigger?.isConnected)queueMicrotask(()=>trigger.focus({preventScroll:true}))}
+ },[mind])
  const [request,send]=useState<TranslationRequest>()
  const [composing,compose]=useState(false)
  const [find,searching]=useState(!!route.query),[query,search]=useState(route.query||''),[matches,found]=useState({current:0,total:0,done:true})
@@ -72,6 +87,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
      notify('阅读进度暂未保存。')
    })
  })
+ const [passage,locate]=useState<{page:number;text:string}>()
  const [cue,mark]=useState<{page:number;rects:Rect[]}>()
  const timer=useRef(0),tracing=useRef(0)
  useEffect(()=>()=>{clearTimeout(timer.current);tracing.current++},[])
@@ -90,6 +106,10 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
  })
  const getText=useStable((n:number)=>pdf.current?.getPageText(n)??Promise.resolve(''))
  function go(n:number,r?:Rect){pdf.current?.goTo(Math.max(1,Math.min(n,pages||n)),r)}
+ function readAt(n:number,text?:string){
+   if(text){setFind(false);locate({page:n,text})}
+   go(n)
+ }
  function showTab(t:Tool){choose(t);toggle(true);expand(false)}
  function chooseNote(n:Note){book.open(n);showTab('批注');go(n.page,n.rects[0])}
  function clear(){select(null);pdf.current?.clearSelection()}
@@ -163,7 +183,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
     <Palette value={color} options={colors} onChange={highlight}/>
    </div>
  </>
- return <div className={'reader'+(focus?' focused':'')+(mind?' show-map':'')}>
+ return <div className={'reader'+(focus?' focused':'')}>
   <div className="readerTitle drag"><button className="back" onClick={back}><ArrowLeft/>{origin||'文献库'}</button><i className="divider"/>
     <FileText className="reader-doc-icon" size={16} aria-hidden="true"/>
     <h3 title={p.title}>{p.title}</h3>
@@ -185,6 +205,8 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
     <Button label="设置" onClick={()=>show({kind:'settings'})}><Settings2/></Button>
     <WindowControls initial={info.maximized}/>
   </div>
+  <div className="readerStage">
+  <div className="readerPlane" aria-hidden={mind||undefined}>
   <div className="readerBar">
    <div className="reader-actions reader-browse" role="group" aria-label="浏览论文">
     <Button cls="reader-label" label="目录" active={side&&tab==='目录'&&!focus} onClick={()=>showTab('目录')}><ListTree/><span>目录</span></Button>
@@ -200,7 +222,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
     <Button label="放大" onClick={()=>zoomBy(.12)}><Plus/></Button>
    </div>
    <div className="reader-actions reader-modes" role="group" aria-label="阅读工具">
-    <button className="lineBtn reader-map" disabled={!pages} onClick={()=>{clear();map(true)}}><Network/>思维导图</button>
+    <button ref={mapButton} className="lineBtn reader-map" onFocus={prepareMind} onPointerEnter={prepareMind} disabled={!pages} onClick={event=>{event.currentTarget.blur();clear();map(true)}}><Network/>思维导图</button>
     <i className="divider"/>
     <Button cls="reader-label" label="标为已读" active={p.status==='read'} onClick={()=>patch(p.id,{status:p.status==='read'?'reading':'read'})}><BookCheck/><span>{p.status==='read'?'已读':'标为已读'}</span></Button>
     <Button cls="reader-label" label="专注阅读 F11" active={focus} onClick={()=>expand(!focus)}>{focus?<Minimize2/>:<Maximize2/>}<span>{focus?'退出专注':'专注'}</span></Button>
@@ -211,7 +233,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
   <div className="readerBody">
    <div className="canvasArea">
     {pages>0&&<PageTrail pdf={pdf} pages={pages} page={page} guide={guide} outline={outline} notes={notes} go={go}/>}
-    <PdfView ref={pdf} cue={cue} highlight={find?undefined:route.highlight} url={'https://papers.paperlume.invalid/'+p.id+'.pdf'} initialPage={initial.current} zoom={zoom} notes={notes}
+    <PdfView ref={pdf} covered={mind} cue={cue} passage={passage} highlight={find?undefined:passage?.text??route.highlight} url={'https://papers.paperlume.invalid/'+p.id+'.pdf'} initialPage={initial.current} zoom={zoom} notes={notes}
       onPage={onPage} onReady={r=>{setPages(r.pages);toc(r.outline);if(r.pages!==p.pages)void patch(p.id,{pages:r.pages})}}
       onSelect={select} onNote={id=>{const n=notes.find(t=>t.id===id);if(n)chooseNote(n)}}
       onError={notify} onZoom={setZoom} onSearch={found} onZoomLevel={scale} onExternalLink={url=>call('link',{url})}/>
@@ -229,7 +251,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
      <TranslatePanel trace={trace} shown={side&&tab==='译文'&&!focus&&!mind} paperId={p.id} page={page} pages={pages} available={info.keyAvailable} prefs={prefs} selection={selection} request={request}
        guide={guide} abstract={p.abstract} getText={getText} setPref={setPref} settings={()=>show({kind:'settings'})} goTo={n=>go(n)} save={(s,text)=>{if(loaded)void book.quickSave(emptyNote(p.id,s,color,text));else notify('请等待批注加载完成。')}}/>
     </div>
-    {tab==='研读'&&<ReadingRoom paper={p} page={page} selection={selection} go={n=>go(n)}/>}
+    {tab==='研读'&&<ReadingRoom paper={p} page={page} selection={selection} go={readAt}/>}
     {tab==='批注'&&<NotesPane shelf={shelf} paper={p} onAdd={addNote} onSelect={chooseNote}
       onLocate={note=>go(note.page,note.rects[0])} input={noteInput}/>}
     {tab==='目录'&&<div className="bodyPane toc">
@@ -244,7 +266,9 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
        <p className="hint">这份 PDF 没有内置目录，按页跳转。</p><div className="pageGrid">{Array.from({length:Math.min(pages,1500)},(_,i)=><button key={i} className={page===i+1?'on':''} onClick={()=>go(i+1)}>{i+1}</button>)}</div></>}
     </div>}
    </aside>
-   {mind&&<div className="mindWrap"><MindMap paper={p} pages={pages} currentPage={page} notes={notes} outline={outline} getText={getText} close={()=>map(false)} goTo={(n,note)=>{map(false);if(note)chooseNote(note);else go(n)}}/></div>}
+  </div>
+  </div>
+   {mind&&<div className="mindWrap" role="region" aria-label="导图视图" ref={mapPanel} tabIndex={-1}><MindMap cache={research} paper={p} pages={pages} currentPage={page} notes={notes} outline={outline} getText={getText} close={()=>map(false)} goTo={(n,note,text)=>{map(false);if(note)chooseNote(note);else readAt(n,text)}}/></div>}
   </div>
  </div>
 }

@@ -12,7 +12,7 @@ import './pdf.css'
 export type { OutlineItem, Paragraph }
 export interface PdfSelection { page:number; text:string; rects:Rect[]; x:number; y:number }
 export interface PdfViewProps {
-  url:string; initialPage:number; zoom:Zoom; notes:Note[]; preview?:boolean; highlight?:string; cue?:{page:number;rects:Rect[]}
+  url:string; initialPage:number; zoom:Zoom; notes:Note[]; preview?:boolean; covered?:boolean; highlight?:string; passage?:{page:number;text:string}; cue?:{page:number;rects:Rect[]}
   onPage:(page:number)=>void
   onReady:(info:{pages:number;outline:OutlineItem[]})=>void
   onSelect:(s:PdfSelection|null)=>void
@@ -231,15 +231,20 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
     refresh()
   },[clearSelection,refresh])
 
-  const initialHit=useRef(!!props.highlight)
+  // A fresh passage object represents a deliberate jump, including a
+  // second click on the same quotation after scrolling away.
+  const passage=props.passage
+  const landing=passage?.page??firstPage.current
+  const handled=useRef<typeof passage|true>(undefined)
   const onTarget=useCallback((page:number,rect:Rect)=>{
-    if(!initialHit.current||page!==firstPage.current)return
-    initialHit.current=false
+    const key=passage||true
+    if(handled.current===key||page!==landing)return
+    handled.current=key
     // Never pull a reader back after a deliberate navigation or selection.
     const pin=pinned.current,host=root.current
     if(!pin||pin.page!==page||selected.current||!host||Math.abs(pin.top-host.scrollTop)>1)return
     goTo(page,rect)
-  },[goTo])
+  },[goTo,passage,landing])
 
   const onLink=useCallback((link:PageLink)=>{
     if (link.url) { latest.current.onExternalLink?.(link.url); return }
@@ -407,7 +412,7 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
     const lo=Math.max(1,area.first-padding), hi=Math.min(layout.boxes.length,area.last+padding)
     for (let page=lo;page<=hi;page++) visiblePages.push(page)
   }
-  return <div className="pl-pdf" ref={root} role="region" aria-label="PDF 阅读区" tabIndex={0}
+  return <div className="pl-pdf" ref={root} role="region" aria-label="PDF 阅读区" tabIndex={props.covered?-1:0}
     onScroll={()=>{ if (selected.current) clearSelection(); refresh() }}
     onMouseDown={e=>{ if (e.button===0) clearSelection() }}
     onMouseUp={onMouseUp} onDoubleClick={onDoubleClick}
@@ -428,7 +433,7 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
        <div className="pl-scroll" style={{width:layout.width,height:layout.height}}>
          {visiblePages.map(n=><PageSurface key={n} number={n} session={loaded.session} box={layout.boxes[n-1]}
            dpr={bounds.dpr} visible={n>=area.first && n<=area.last}
-           highlight={firstPage.current===n?props.highlight:undefined}
+           highlight={landing===n?props.highlight:undefined}
            cue={props.cue?.page===n?props.cue.rects:undefined} notes={groups.get(n)??NO_NOTES} selected={chosen?.page===n ? chosen.rects:undefined}
            matches={found.get(n)??NO_HITS} current={active?.page===n ? active:undefined}
            hasExternal={!!props.onExternalLink} onLink={onLink} onSize={onSize} onText={onText} onPaint={painted} onTarget={onTarget} />)}

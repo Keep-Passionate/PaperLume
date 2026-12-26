@@ -31,6 +31,7 @@ export type ItemDraft=Partial<Omit<RecordItem,'id'|'state'|'author'|'updated'|'c
 export type DraftCard={id:string;title:string;updated:string;revision:number;managed:boolean}
 export type TrailHead={id:string;project:string;title:string;goal:string;author:'user'|'codex';created:string;updated:string;archived:boolean;total:number;done:number;available:number;link:string}
 export type Checkpoint={paper:string;page:number;heading:string;question:string}
+export type RouteSeed={title:string;goal:string;steps:Checkpoint[]}
 export type Stop=Checkpoint&{position:number;available:boolean;completed:string;link:string}
 export type Trail={route:TrailHead;steps:Stop[]}
 export type Study={trail:Trail;position:number}
@@ -51,7 +52,7 @@ export type Panel=
   | {view:'resources';paper:string;id?:string;create?:boolean}
   | {view:'trails';archived?:boolean}
   | {view:'trail';id:string}
-  | {view:'plan';from?:Trail;first?:Partial<Checkpoint>}
+  | {view:'plan';from?:Trail;first?:Partial<Checkpoint>;seed?:RouteSeed}
   | {view:'importTex';source:{title:string;text:string}}
   | {view:'search';term?:string}
   | {view:'papers'|'git'|'projects'|'setup'|'drafts'|'newDraft'|'connect'|'codex'}

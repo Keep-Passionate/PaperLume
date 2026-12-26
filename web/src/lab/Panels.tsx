@@ -81,7 +81,7 @@ export default function Panels({panel,papers,prefs}:PanelProps){
    case 'arrivals':return <Arrivals key={active.id}/>
    case 'trails':return <Trails key={String(panel.archived)} archived={panel.archived}/>
    case 'trail':return <TrailView key={panel.id} id={panel.id} papers={papers}/>
-   case 'plan':return <Plan from={panel.from} first={panel.first}/>
+   case 'plan':return <Plan from={panel.from} first={panel.first} seed={panel.seed}/>
    case 'capture':return <Capture papers={papers} seed={panel.seed} edit={panel.edit}/>
    case 'papers':return <Papers papers={papers}/>
    case 'drafts':return <Drafts/>

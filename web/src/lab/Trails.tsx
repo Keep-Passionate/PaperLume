@@ -5,7 +5,7 @@ import {copy,explain,notify,useStable} from '../bridge'
 import {Button,Menu,Select} from '../ui'
 import type {Paper} from '../types'
 import {prepareReader} from '../screens'
-import {lab,useDesk,age,ticket,type Checkpoint,type Trail,type TrailHead,type Stop} from './types'
+import {lab,useDesk,age,ticket,type Checkpoint,type RouteSeed,type Trail,type TrailHead,type Stop} from './types'
 import {Blank,Busy,Sheet,useAction} from './Sheet'
 import './trails.css'
 
@@ -122,13 +122,13 @@ export function TrailView({id,papers}:{id:string;papers:Paper[]}){
 
 
 type StepForm=Checkpoint&{uid:string}
-export function Plan({first,from}:{first?:Partial<Checkpoint>;from?:Trail}){
+export function Plan({first,from,seed}:{first?:Partial<Checkpoint>;from?:Trail;seed?:RouteSeed}){
  const {active,show,projectPapers,refreshTrails}=useDesk()
  const {catalog}=useContext(Reading)
  const available=projectPapers.filter(p=>p.hasPdf&&p.pages>0)
- const existing=from?.steps.filter(s=>s.available)
- const [title,name]=useState(from?(from.route.title.slice(0,100)+' · 新版'):'')
- const [goal,aim]=useState(from?.route.goal||'')
+ const existing=seed?.steps??from?.steps.filter(s=>s.available)
+ const [title,name]=useState(from?(from.route.title.slice(0,100)+' · 新版'):seed?.title||'')
+ const [goal,aim]=useState(from?.route.goal||seed?.goal||'')
  const [dirty,touch]=useState(false)
  const {busy,error,run}=useAction()
  const [operation]=useState(ticket)
@@ -171,6 +171,7 @@ export function Plan({first,from}:{first?:Partial<Checkpoint>;from?:Trail}){
     </>}>
     {!available.length?<Blank>请先把带 PDF 的论文加入当前项目。</Blank>:
      <div className="labForm trailForm" onChange={()=>touch(true)}>
+       {seed&&<p className="labHint">已按导图中的探索顺序填入可定位的页面。可调整先后与问题，保存后才会新增路线。</p>}
        {from&&<p className="labHint">原路线和进度保留。新路线从零开始，已跳过无法定位的页面。</p>}
        <label className="labField">标题<input data-focus value={title} placeholder="给这组阅读任务取个名字" maxLength={108} onChange={e=>name(e.target.value)}/></label>
        <label className="labField">阅读目标 <textarea rows={2} maxLength={900} placeholder="读完要回答什么问题？" value={goal} onChange={e=>aim(e.target.value)}/></label>

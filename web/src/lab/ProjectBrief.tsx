@@ -7,7 +7,7 @@ import type {PageIntent} from './usePageIntent'
 import './brief.css'
 
 type Note={question:string;why:string;caution:string;page:number;revision:number;excerpt:string;stale:boolean}
-type Props={paper:Paper;anticipate?:PageIntent;dismiss?:()=>void;go?:(n:number)=>void}
+type Props={paper:Paper;anticipate?:PageIntent;dismiss?:()=>void;go?:(n:number,text?:string)=>void}
 
 export function ProjectBrief({paper,dismiss,go,anticipate}:Props){
  const {active,overview,show,open}=useDesk()
@@ -28,7 +28,7 @@ export function ProjectBrief({paper,dismiss,go,anticipate}:Props){
  const data=current?.brief
  function read(){
    if(!data?.page)return
-   if(go){go(data.page);return}
+   if(go){go(data.page,data.excerpt);return}
    dismiss?.()
    open(paper,data.page,undefined,undefined,data.excerpt?{highlight:data.excerpt}:undefined)
  }

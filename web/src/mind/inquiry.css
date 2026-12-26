@@ -1,0 +1,174 @@
+.iqView {
+ --iq-amber:#e7bc82;--iq-blue:#a7c7ec;--iq-green:#97c9bc;
+ --iq-pale:color-mix(in srgb,var(--text) 12%,transparent);
+ --iq-dim:color-mix(in srgb,var(--text) 5%,transparent);
+ height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--text);isolation:isolate
+}
+[data-theme=light] .iqView{--iq-amber:#91491d;--iq-blue:#2c5776;--iq-green:#226455}
+.iqView svg:not(.iqSignature,.iqLines){width:16px;height:16px;flex:none;stroke-width:1.65}
+.iqHead,.iqTabs,.iqTrail,.iqCommand,.iqTag,.iqPages,.iqArmHead,.iqCoreTop,.iqCaption,.iqActions,.iqTools button,.iqTrail>*{
+ display:flex;align-items:center;gap:8px
+}
+.iqHead{padding:9px clamp(16px,2.15vw,40px);border-bottom:1px solid var(--line);gap:15px}
+.iqHead .mm-title{margin-right:8px}
+.iqHead .mm-return{background:var(--solid);color:var(--on-solid);height:33px}
+.iqTabs{border-radius:9px;background:var(--well);border:1px solid var(--line);gap:2px;padding:2px;white-space:nowrap}
+.iqTabs button{font-size:12px;color:var(--muted);height:26px;padding-inline:13px;border-radius:6px}
+.iqTabs button:hover,.iqCommand:hover{background:var(--hover);color:var(--text)}
+.iqTabs button[aria-pressed=true]{color:var(--text);box-shadow:0 1px 4px #0001,inset 0 0 0 1px var(--hair);background:var(--surface2);font-weight:620;cursor:default}
+[data-theme=light] .iqTabs button[aria-pressed=true]{background:white}
+.iqCommand{font-size:13px;color:var(--sub);height:32px;border-radius:8px;padding:0 9px}
+.iqBody{
+ display:grid;grid-template-rows:auto minmax(246px,1fr) auto;flex:1;min-height:0;overflow:auto;
+ padding:0 clamp(22px,4.6vw,100px);margin-inline:auto;width:min(100%,1860px);
+ background:radial-gradient(ellipse at 50% 41%,color-mix(in srgb,var(--iq-blue) 5%,transparent),transparent 56%)
+}
+.iqTrail{padding-block:clamp(13px,2vh,25px);min-width:0;gap:5px}
+.iqTrail span,.iqTrail button{gap:7px;color:var(--muted);font-size:12px;max-width:16vw;display:flex;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
+.iqTrail span:first-child{color:var(--iq-amber);font-weight:580}
+.iqTrail button{height:26px;border-radius:7px;padding-inline:5px}
+.iqTrail button:disabled{cursor:default;opacity:1;color:var(--sub)}
+.iqTrail button:not(:disabled):hover{background:var(--hover);color:var(--text)}
+.iqView .iqTrail svg{width:14px;height:14px}
+.iqTrail .iqLegend{max-width:none;font-variant-numeric:tabular-nums}
+.iqMap {
+ --peer:var(--iq-green);
+ display:grid;grid-template-columns:28% 26% 28%;justify-content:space-between;align-items:center;
+ min-height:0;position:relative;isolation:isolate;animation:iqReveal .26s var(--rise)
+}
+.iqMap[data-side=across]{--peer:var(--iq-blue)}
+.iqMap[data-side=in]{--peer:var(--purple)}
+.iqMap:before{content:"";position:absolute;inset:0 -2%;z-index:-2;pointer-events:none;
+ background:radial-gradient(circle,var(--iq-pale) .75px,transparent 1px) center / 22px 22px;
+ mask-image:radial-gradient(ellipse at center,#000 0%,#0008 54%,transparent 83%)}
+.iqArm{display:grid;grid-template-rows:35px minmax(0,1fr) 35px;height:100%;max-height:620px;min-height:0;--arm:var(--iq-amber)}
+.iqArm.right{--arm:var(--peer)}
+.iqArmHead{align-self:center;color:var(--sub);font-size:13px;font-weight:600;white-space:nowrap}
+.iqArmHead svg{color:var(--arm)}
+.iqArmHead small{font:12px var(--numeric);color:var(--muted)}
+.iqArm.right .iqArmHead{justify-content:space-between;gap:2px}
+.iqArmHead button{display:flex;gap:5px;align-items:baseline;position:relative;color:var(--muted);padding:6px 1px;font-size:13px}
+.iqArmHead button:disabled{opacity:.52}
+.iqArmHead button:not(:disabled):hover,.iqArmHead button[aria-pressed=true],.iqArmHead button[aria-pressed=true] small{color:var(--arm)}
+.iqArmHead button[aria-pressed=true]:after{content:"";position:absolute;inset:auto 0 0;background:currentColor;height:1px}
+.iqSlots{align-self:center;position:relative;display:grid;grid-auto-rows:1fr;align-items:center;height:100%;max-height:470px;min-height:0}
+.iqSlots[data-n="1"]{max-height:116px}
+.iqSlots[data-n="2"]{max-height:250px}
+.iqSlots[data-n="3"]{max-height:355px}
+.iqBlank{padding:20px 0;color:var(--muted);text-align:center;font-size:14px}
+.iqLines{position:absolute;left:100%;height:100%;width:32.143%;pointer-events:none;overflow:visible;fill:none;color:var(--arm)}
+.right .iqLines{left:auto;right:100%;transform:scaleX(-1)}
+.iqLines path{vector-effect:non-scaling-stroke;stroke:currentColor;opacity:.4;stroke-width:1.1}
+.iqLines .iqPulse{opacity:0;stroke-dasharray:3.5 9;stroke-linecap:round;stroke-width:1.5}
+.iqLines g:is(.on,.light) path{opacity:.65}
+.iqLines g:is(.on,.light) .iqPulse{opacity:1;animation:iqFlow 1.8s linear infinite}
+.iqMap[data-side=out] .right .iqLines .iqPulse{animation-direction:reverse}
+.iqMap[data-side=across] .right .iqLines .iqPulse{animation-direction:alternate}
+.iqNode {
+ position:relative;display:flex;align-items:center;text-align:left;gap:clamp(9px,1vw,18px);
+ width:100%;min-width:0;min-height:0;height:90%;max-height:88px;border:1px solid transparent;
+ border-radius:12px;padding:4px clamp(10px,1.15vw,22px);transition:background .15s,border-color .16s
+}
+.iqNode:after{content:"";position:absolute;bottom:-6%;width:96%;height:1px;left:2%;background:var(--hair)}
+.iqNode:last-child:after{display:none}
+.iqNode:hover,.iqNode[aria-pressed=true]{
+ border-color:color-mix(in srgb,var(--arm) 38%,transparent);background:color-mix(in srgb,var(--arm) 6%,var(--bg))
+}
+.iqNode i{position:absolute;right:-5px;top:calc(50% - 4px);width:9px;height:9px;border:2px solid var(--bg);border-radius:50%;background:var(--arm);box-shadow:0 0 0 1px color-mix(in srgb,var(--arm) 60%,transparent);transition:scale .16s var(--rise)}
+.iqArm.right .iqNode i{right:auto;left:-5px}
+.iqNode:hover i,.iqNode[aria-pressed=true] i{scale:1.42}
+.iqToken{font:13px var(--numeric);color:var(--arm);min-width:4ch}
+.iqCopy{display:grid;min-width:0;gap:5px;flex:1}
+.iqCopy b{font:465 clamp(13px,1.02vw,16px)/1.65 var(--titleFace);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.iqArm.right .iqCopy b{display:block;font:600 clamp(17px,1.28vw,22px)/1.2 var(--editorial);letter-spacing:-.015em}
+.iqCopy small,.iqArm.right .iqCopy b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.iqCopy small{color:var(--muted);font-size:13px}
+.iqPages{justify-content:center;color:var(--muted);font:12px var(--numeric)}
+.iqPages button{border-radius:6px;padding:4px}
+.iqPages button:hover{color:var(--text);background:var(--hover)}
+.iqHub{position:relative;min-width:0}
+.iqHub:before,.iqHub:after{content:"";position:absolute;inset:-11%;z-index:-1;border:1px solid var(--iq-dim);border-radius:50%;pointer-events:none}
+.iqHub:before{inset:-14%;outline:1px dashed var(--iq-dim);outline-offset:12px}
+.iqCore{
+ position:relative;overflow:hidden;isolation:isolate;
+ display:flex;flex-direction:column;align-items:center;justify-content:center;
+ width:100%;min-height:clamp(200px,32.5vh,345px);padding:clamp(17px,2.2vw,36px);
+ border-radius:17px;
+ background:linear-gradient(142deg,color-mix(in srgb,var(--iq-blue) 10%,var(--surface)),var(--surface) 64%);
+ border:1px solid var(--lift);box-shadow:inset 0 0 0 4px var(--surface),0 12px 62px -24px #0005;
+ gap:clamp(10px,1.55vh,20px);transition:border-color .22s,box-shadow .22s
+}
+.iqCore:hover,.iqCore[aria-pressed=true]{border-color:color-mix(in srgb,var(--iq-amber) 52%,var(--line))}
+.iqCoreTop,.iqCaption{gap:7px;font:12px/1.25 var(--numeric);color:var(--sub)}
+.iqCoreTop{background:color-mix(in srgb,var(--surface) 36%,transparent);border-radius:6px;text-shadow:0 0 4px var(--surface),0 0 8px var(--surface);margin-bottom:clamp(10px,2vh,32px);color:var(--iq-amber)}
+.iqCore b{font:bold clamp(26px,3.25vw,57px)/1.07 var(--editorial);letter-spacing:-.05em;overflow-wrap:anywhere}
+.iqCore b,.iqQuestion{max-width:100%;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;-webkit-line-clamp:2}
+.iqSignature{position:absolute;top:15%;width:100%;height:25%;z-index:-1;stroke:var(--iq-blue);opacity:.35;mask-image:linear-gradient(90deg,#000 15%,#0002 42%,#0002 58%,#000 85%);transition:scale .6s var(--rise),opacity .5s}
+.iqSignature path:nth-child(n+10){stroke:var(--iq-amber)}
+.iqCore:hover .iqSignature{opacity:.55;scale:1 1.22}
+.iqQuestion{font:540 clamp(14px,1.18vw,19px)/1.65 var(--titleFace);color:var(--text);overflow-wrap:anywhere;-webkit-line-clamp:3}
+.iqCaption{color:var(--muted);margin-top:5px}
+.iqCaption i,.iqTag i{height:2px;width:2px;border-radius:50%;background:currentColor}
+.iqDetails{
+ display:flex;align-items:center;gap:clamp(24px,6vw,130px);min-width:0;
+ border-top:1px solid var(--line);padding:clamp(15px,2.5vh,34px) 0;
+ height:clamp(165px,24vh,265px)
+}
+.iqDetailsText{min-width:0;align-self:stretch;overflow-y:auto;overflow-wrap:anywhere;flex:1;user-select:text;padding-right:10px}
+.iqTag{color:var(--iq-amber);font-size:12px;letter-spacing:.04em}
+.iqDetails h2{margin:9px 0;font:650 clamp(21px,1.66vw,31px)/1.3 var(--editorial);letter-spacing:-.02em}
+.iqDetails p,.iqDetails q{font-size:clamp(13px,1.02vw,17px);line-height:1.75;margin:4px 0;color:var(--sub)}
+.iqDetails q{font:italic 16px/1.5 var(--editorial);color:var(--muted)}
+.iqDetails .iqCaution{font-size:13px;color:var(--muted)}
+.iqCaution strong{color:var(--sub);margin-right:8px}
+.iqTools{display:grid;gap:6px;justify-items:stretch;min-width:194px}
+.iqTools button{height:36px;padding-inline:15px;white-space:nowrap;justify-content:center;font-size:13px}
+.iqTools .primary{height:39px}
+@keyframes iqReveal{from{opacity:.3;transform:translateY(6px)}}
+@keyframes iqFlow{to{stroke-dashoffset:-50}}
+@media (max-width:1190px){
+ .mm-head:has(.iqTabs) .mm-info{display:none}
+ .iqBody{padding-inline:3.3vw}
+ .iqArmHead button{font-size:12px;gap:3px}
+ .iqNode{padding-inline:11px}
+ .iqCopy small{font-size:12px}
+}
+@media (max-width:1010px){
+ .mm-head:has(.iqTabs){gap:6px;padding-inline:10px}
+ .mm-head:has(.iqTabs) .mm-head-btn{padding-inline:8px}
+ .mm-head:has(.iqTabs) .mm-find{min-width:140px}
+ .mm-head:has(.iqTabs) .mm-head-btn>svg{display:none}
+ .iqTabs button{padding-inline:9px}
+ .iqHead{gap:8px}
+ .iqTrail .iqLegend{display:none}
+ .iqCore{padding:14px}
+ .iqDetails{gap:19px}
+ .iqArmHead button{gap:3px}
+}
+@media (max-height:780px){
+ .iqBody{grid-template-rows:auto minmax(237px,1fr) auto}
+ .iqDetails{height:154px;padding-block:13px}
+ .iqDetails h2{margin:4px 0;font-size:19px}
+ .iqDetails p{font-size:13px;line-height:1.55}
+ .iqCore{padding-block:14px;min-height:192px;gap:8px}
+ .iqCore b{font-size:clamp(23px,2.95vw,36px)}
+ .iqArm{grid-template-rows:28px minmax(0,1fr) 27px}
+ .iqTrail{padding-block:5px}
+ .iqCopy{gap:3px}
+ .iqNode{max-height:65px}
+ .iqCopy b{font-size:13px;line-height:1.45}
+ .iqSlots:is([data-n="4"],[data-n="5"]) .iqCopy b{-webkit-line-clamp:1}
+ .iqSlots:is([data-n="4"],[data-n="5"]) .iqCopy small{display:none}
+ .iqTools button,.iqTools .primary{height:33px}
+}
+@media (max-height:650px){
+ .iqSlots .iqCopy b{-webkit-line-clamp:1}
+ .iqSlots .iqCopy small{display:none}
+ .iqTrail{padding-block:2px}
+ .iqHub:before{display:none}
+ .iqDetails{height:143px}
+}
+@media (prefers-reduced-motion:reduce){
+ .iqMap,.iqLines g .iqPulse{animation:none!important}
+ .iqNode,.iqNode i,.iqCore,.iqSignature{transition:none}
+}

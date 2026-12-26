@@ -31,7 +31,7 @@ export function TrailBar({study,paper,go,selection,hidden,ready,viewWidth}:Props
    return ()=>{live=false}
  },[revision,trailChange,route.id,route.project])
  const move=useStable((e:KeyboardEvent)=>{
-   if(!enabled||hidden||!e.ctrlKey||e.shiftKey||e.altKey||e.isComposing||e.defaultPrevented||document.querySelector('dialog[open]'))return
+   if(!enabled||hidden||!e.ctrlKey||e.shiftKey||e.altKey||e.isComposing||e.defaultPrevented||document.querySelector('dialog[open],.mindWrap'))return
    if(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable=true]'))return
    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
      e.preventDefault()

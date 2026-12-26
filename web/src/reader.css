@@ -69,8 +69,15 @@
 [data-theme=dark] .reader .canvasArea {background:var(--bg)}
 .focused .readerBar {height:40px}
 .focused .readerTitle {height:38px}
-.reader.show-map .readerBar {display:none}
-.reader.show-map .readerBody>:is(.canvasArea,.tools){visibility:hidden}
+/* Overlay the complete reader surface. Keep the PDF viewport geometry
+   stable so opening a map cannot invalidate its paint or scroll position. */
+.readerStage,.readerPlane {display:flex;flex-direction:column;flex:1;min-height:0}
+.readerStage {position:relative;isolation:isolate}
+.readerPlane {isolation:isolate}
+/* Remove the obscured controls from keyboard navigation without forcing
+   style recomputation across thousands of individual PDF text runs. */
+.readerPlane[aria-hidden=true] :is(.readerBar,.trailBar,.tools,.finder,.pageTrail,.pl-link,.bubble){visibility:hidden}
+.mindWrap:focus{outline:0}
 
 /* Search and selection remain anchored to the text, even with a resized side panel. */
 .finder,.bubble {
@@ -306,7 +313,6 @@
 }
 @media(max-width:735px) {
   .readerBar {display:flex;justify-content:space-between}
-  .reader.show-map .readerBar {display:none}
   .readerTitle .themeToggle,.readerTitle .reader-graph svg,.readerBar .reader-map svg {display:none}
   .readerTitle h3 {max-width:none}
 }
