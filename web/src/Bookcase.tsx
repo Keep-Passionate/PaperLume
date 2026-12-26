@@ -1,3 +1,4 @@
+import {latestLookup} from './latestLookup'
 import {ThemeSwitch} from './Scenes'
 import {Cover,LibraryStatus,PrintPlates,Spotlight} from './Shelf'
 import {Reading,citation} from './catalog'
@@ -35,7 +36,7 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
  const relations=section==='relations'
  const [query,search]=useState(''),[filter,setFilter]=useState('all'),[sort,order]=useState('added'),[limit,more]=useState(80)
  const [marked,mark]=useState<Set<string>>(new Set()),[collapsed,collapse]=useState(false)
- const [hits,match]=useState<Hit[]>([]),[notes,loadNotes]=useState<Note[]>([])
+ const [hits,match]=useState<{term:string;items:Hit[]}>(),[notes,loadNotes]=useState<Note[]>([])
  const input=useRef<HTMLInputElement>(null), main=useRef<HTMLElement>(null)
  const alive=useMemo(()=>papers.filter(p=>!p.deletedAt),[papers])
  const byId=useMemo(()=>new Map(alive.map(p=>[p.id,p])),[alive])
@@ -48,36 +49,36 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
  const group=collections.find(c=>c.id===section)
  const tag=section.startsWith('tag:')?section.slice(4):''
  const title=sections.find(s=>s[0]===section)?.[1]??group?.name??tag
- const q=query.trim().toLocaleLowerCase()
+ const [beforeIme,holdQuery]=useState<string>()
+ const q=(beforeIme??query).trim().toLocaleLowerCase()
  const noteMode=section==='notes', trash=section==='trash'
  const metadata=useMemo(()=>new Map(papers.map(p=>[p.id,[p.title,p.authors,p.year,p.venue,p.doi,p.arxiv,p.abstract,...p.tags,...p.collections].join(' ').toLocaleLowerCase()])),[papers])
+ const lookup=useMemo(()=>latestLookup((query:string)=>call<Hit[]>('search',{query})),[])
  const refreshSearch=useRef<(()=>void)|null>(null)
  useEvent('indexed',()=>refreshSearch.current?.())
- useEffect(()=>{match([])},[q,trash,noteMode])
  useEffect(()=>{
-   if(!q||trash||noteMode)return
-   // Coalesce indexing bursts without clearing existing hits or starving a long-running query.
-   let active=true,running=false,again=false,timer=0
-   function queue(delay=300){
-     if(running){again=true;return}
-     if(!timer)timer=window.setTimeout(async()=>{
-       timer=0;running=true
-       try{
-         const found=await call<Hit[]>('search',{query:q})
-         if(active)match(found)
-       }catch(e){if(active)notify(explain(e))}
-       finally{
-         running=false
-         if(active&&again){again=false;queue()}
-       }
-     },delay)
+   if(!q||trash||noteMode){match(undefined);return}
+   let timer=0,running=false,again=false,cancel:()=>void
+   function done(){
+     running=false
+     if(again){again=false;onIndex()}
    }
-   refreshSearch.current=queue
-   queue(120)
-   return ()=>{active=false;refreshSearch.current=null;window.clearTimeout(timer)}
- },[q,trash,noteMode,papers.length,revision])
+   function submit(){
+     timer=0
+     running=true
+     cancel=lookup(q,items=>{match({term:q,items});done()},err=>{notify(explain(err));done()})
+   }
+   // Only coalesce background indexing notifications, never user input.
+   function onIndex(){
+     if(running)again=true
+     else if(!timer)timer=window.setTimeout(submit,300)
+   }
+   refreshSearch.current=onIndex
+   submit()
+   return ()=>{cancel();refreshSearch.current=null;window.clearTimeout(timer)}
+ },[q,trash,noteMode,papers.length,revision,lookup])
  useEffect(()=>{if(!hidden)void call<Note[]>('notes').then(loadNotes)},[hidden,revision,papers.length])
- const body=useMemo(()=>new Map(hits.map(h=>[h.id,h])),[hits])
+ const body=useMemo(()=>new Map<string,Hit>(!trash&&!noteMode&&hits?.term===q?hits.items.map(h=>[h.id,h]):[]),[q,hits,trash,noteMode])
  const rows=useMemo(()=>{
   const list=(section==='recent'?recent:trash?papers.filter(p=>p.deletedAt):alive).filter(p=>
     (section!=='star'||p.starred)&&(!group||p.collections.includes(group.name))&&(!tag||p.tags.includes(tag))
@@ -97,6 +98,7 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
  useEffect(()=>{search('');setFilter('all');order(section==='recent'?'opened':'added')},[section])
  function toggle(id:string){mark(prev=>{const next=new Set(prev);if(next.has(id))next.delete(id);else next.add(id);return next})}
  const keyboard=useStable((e:KeyboardEvent)=>{
+   if(e.isComposing)return
    if(hidden||relations)return
    if(e.ctrlKey&&['k','f'].includes(e.key.toLowerCase())){e.preventDefault();input.current?.focus();input.current?.select()}
    if(e.key==='Escape'){search('');mark(new Set());input.current?.blur()}
@@ -155,7 +157,9 @@ export function Bookcase({graphId,showGraph,library,info,section,choose,open,pat
    <div className="workbench">
     <header className="topbar drag">
      <Button label={collapsed?'展开侧栏':'收起侧栏'} onClick={()=>collapse(!collapsed)}><PanelLeft/></Button>
-      {relations?<span className="muted">研究地图</span>:<div className="search no-drag"><Search/><input aria-label="搜索" ref={input} value={query} onChange={e=>search(e.target.value)} placeholder={noteMode?'搜索批注和论文标题':'搜索标题、作者、标签或全文…'}/>{query?<Button label="清空" onClick={()=>search('')}><X/></Button>:<kbd>Ctrl K</kbd>}</div>}
+      {relations?<span className="muted">研究地图</span>:<div className="search no-drag"><Search/><input aria-label="搜索" ref={input} value={query}
+        onCompositionStart={()=>holdQuery(query)} onCompositionEnd={e=>{search(e.currentTarget.value);holdQuery(undefined)}} onBlur={()=>holdQuery(undefined)}
+        onChange={e=>search(e.target.value)} placeholder={noteMode?'搜索批注和论文标题':'搜索标题、作者、标签或全文…'}/>{query?<Button label="清空" onClick={()=>search('')}><X/></Button>:<kbd>Ctrl K</kbd>}</div>}
      <div className="space"/>
      <ThemeSwitch theme={prefs.theme} select={v=>setPref('theme',v)}/>
      {!trash&&!relations&&!noteMode&&<div className="split">

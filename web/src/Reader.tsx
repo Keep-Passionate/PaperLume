@@ -29,6 +29,7 @@ export default function Reader({paper:p,route,info,prefs,patch,show,back,setPref
  const [zoom,setZoom]=useState<number|'width'|'page'>('width'),[level,scale]=useState(1)
  const [tab,choose]=useState<Tool>(route.note?'批注':'译文'),[side,toggle]=useState(true),[focus,expand]=useState(false),[mind,map]=useState(false)
  const [request,send]=useState<TranslationRequest>()
+ const [composing,compose]=useState(false)
  const [find,searching]=useState(!!route.query),[query,search]=useState(route.query||''),[matches,found]=useState({current:0,total:0,done:true})
  const [width,resize]=useState(Math.max(310,Math.min(420,Number(prefs.panelWidth)||innerWidth*.275)))
  const lastPageSent=useRef(p.page), noteInput=useRef<HTMLTextAreaElement>(null)
@@ -50,11 +51,10 @@ export default function Reader({paper:p,route,info,prefs,patch,show,back,setPref
    return ()=>{window.removeEventListener('blur',flush);window.removeEventListener('pagehide',flush)}
  },[book])
  useEffect(()=>{
-    if(!pages)return
-    if(!find){pdf.current?.search('');return}
-    const t=window.setTimeout(()=>pdf.current?.search(query),100)
-    return ()=>window.clearTimeout(t)
- },[query,find,pages])
+    if(!pages||composing)return
+    // PdfSession invalidates stale searches on every query change.
+    pdf.current?.search(find?query:'')
+ },[query,find,pages,composing])
  const onPage=useStable((n:number)=>{
    setPage(n);editNumber(String(n))
    if(lastPageSent.current===n)return
@@ -89,6 +89,7 @@ export default function Reader({paper:p,route,info,prefs,patch,show,back,setPref
  }
  function setFind(open:boolean){
    searching(open)
+   if(!open)compose(false)
    if(open)requestAnimationFrame(()=>{finder.current?.focus();finder.current?.select()})
  }
  function zoomBy(step:number){setZoom(Math.min(5,Math.max(.25,Math.round((level+step)*100)/100)))}
@@ -171,7 +172,8 @@ export default function Reader({paper:p,route,info,prefs,patch,show,back,setPref
       onPage={onPage} onReady={r=>{setPages(r.pages);toc(r.outline);if(r.pages!==p.pages)void patch(p.id,{pages:r.pages})}}
       onSelect={select} onNote={id=>{const n=notes.find(t=>t.id===id);if(n)chooseNote(n)}}
       onError={notify} onZoom={setZoom} onSearch={found} onZoomLevel={scale} onExternalLink={url=>call('link',{url})}/>
-    {find&&<div className="finder"><Search/><input ref={finder} value={query} placeholder="在论文中查找…" onChange={e=>search(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')pdf.current?.nextMatch(e.shiftKey)}}/>
+    {find&&<div className="finder"><Search/><input ref={finder} value={query} placeholder="在论文中查找…" onCompositionStart={()=>compose(true)} onCompositionEnd={e=>{search(e.currentTarget.value);compose(false)}} onBlur={()=>compose(false)}
+      onChange={e=>search(e.target.value)} onKeyDown={e=>{if(!e.nativeEvent.isComposing&&!composing&&e.key==='Enter')pdf.current?.nextMatch(e.shiftKey)}}/>
      <span>{matches.done?matches.current+' / '+matches.total:'查找中'}</span>
      <Button label="上一个" onClick={()=>pdf.current?.nextMatch(true)}><ChevronUp/></Button><Button label="下一个" onClick={()=>pdf.current?.nextMatch()}><ChevronDown/></Button>
      <Button label="结束查找" onClick={()=>setFind(false)}><X/></Button></div>}

@@ -59,7 +59,7 @@ PaperLume is a local-first Windows desktop reader for PDF annotation, streaming 
 .\tools\build.ps1 -Mode Debug -Restore
 dotnet run --project tests/StorageTests -c Release
 dotnet run --project tests/TranslationTests -c Release
-.\web\node_modules\.bin\vitest.cmd run tests/exchange.test.ts
+.\web\node_modules\.bin\vitest.cmd run tests/exchange.test.ts tests/lookup.test.ts --exclude "work/**"
 node tests/exchange-worker.mjs
 node tests/pdf/smoke.mjs
 node tests/mind/smoke.mjs
