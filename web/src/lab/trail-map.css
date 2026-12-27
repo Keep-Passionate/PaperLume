@@ -1,0 +1,100 @@
+dialog.labSheet.expanded:has(.trailMap){width:min(1190px,97vw)}
+.trailMode{height:32px;padding:0 11px;gap:6px;background:var(--soft);color:var(--accent);font-size:13px;white-space:nowrap}
+.trailMode svg,.trailMap button svg,.trailMap .branchLegend svg{width:15px;height:15px;flex:none}
+.trailMode:hover,.trailMap button:not(:disabled):hover{background-color:var(--hover);color:var(--accent)}
+.labSheetBody:has(.trailMap) .trailLead{padding-bottom:0;gap:7px}
+.labSheetBody:has(.trailMap) .trailLead p{font-size:13.5px}
+.trailMap{display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);gap:clamp(19px,2.3vw,35px);align-items:start;
+ --branch:color-mix(in srgb,var(--accent) 44%,var(--muted));--branch-line:color-mix(in srgb,var(--accent) 22%,var(--line))}
+.branchCanvas{position:relative;min-width:0;border-radius:17px;overflow:hidden;padding:17px;
+ background:radial-gradient(circle, color-mix(in srgb,var(--accent) 15%,transparent) .8px,transparent .9px) center / 18px 18px,
+ radial-gradient(ellipse at center,color-mix(in srgb,var(--accent) 9%,var(--surface)),transparent 68%),var(--bg);
+ border:1px solid var(--line)}
+.branchLegend,.branchLabel,.branchNotes header,.branchNode small,.branchStop span,.branchBasis>div,.branchCross>div{display:flex;align-items:center;gap:7px}
+.branchLegend,.branchLabel,.branchNotes header,.branchNotes header small{font-size:12px;color:var(--sub)}
+.branchLegend{padding-inline:3px;margin-bottom:5px}
+.branchLabel{justify-content:space-between;text-align:center;padding-top:8px}
+.branchLabel button{width:30px;height:29px;border:1px solid var(--line);background:var(--surface)}
+.branchSpace{position:relative}
+.branchSpace>svg{width:100%;height:100%;position:absolute;overflow:visible;pointer-events:none;inset:0}
+.branchSpace path{stroke:var(--branch-line);stroke-width:1.35;fill:none;vector-effect:non-scaling-stroke}
+.branchSpace path.done{stroke:var(--branch)}
+.branchSpace path.chosen{stroke:var(--accent);stroke-width:2.1;stroke-linecap:round;animation:drawBranch .35s ease-out}
+@keyframes drawBranch{from{stroke-dasharray:0 360}to{stroke-dasharray:360 360}}
+.branchCore,.branchNode{position:absolute;display:flex;flex-direction:column;align-items:stretch;background:var(--surface);border:1px solid var(--line);box-shadow:0 3px 8px #0e25220a}
+.branchCore{left:50%;top:50%;translate:-50% -50%;align-items:center;width:clamp(66px,7vw,86px);aspect-ratio:1;border-radius:50%;color:var(--accent);
+ outline:1px dashed var(--branch-line);outline-offset:6px;box-shadow:0 0 0 10px color-mix(in srgb,var(--surface) 50%,transparent),0 8px 38px #0f546117}
+.branchCore b{font-size:13px;font-variant-numeric:tabular-nums}
+.trailMap .branchCore svg{width:21px;height:21px}
+.branchNode{left:0;translate:0 -50%;width:36.5%;text-align:left;gap:6px;min-height:66px;border-radius:12px;padding:10px 13px;transition:border-color .14s,box-shadow .14s,translate .18s var(--rise)}
+.branchNode.right{left:auto;right:0}
+.branchNode small,.branchStop span{font-size:12px;font-variant-numeric:tabular-nums;color:var(--sub)}
+.branchNode small{white-space:nowrap;overflow:hidden}
+.branchNode strong{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:570}
+.branchNode[aria-pressed=true]{border-color:var(--branch);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 9%,transparent)}
+.branchNode[aria-pressed=true] :is(small,strong){color:var(--accent)}
+.branchNode:hover{translate:0 calc(-50% - 2px)}
+.branchNotes{min-width:0;padding:3px 0;animation:branchAppear .18s var(--rise);overflow-wrap:anywhere}
+@keyframes branchAppear{from{opacity:.6;transform:translateY(3px)}}
+.branchNotes header{gap:5px}
+.branchNotes header button,.branchBasis button{gap:4px;font-size:12px;padding:5px 7px;color:var(--accent)}
+.branchNotes h3{font:600 22px/1.4 var(--editorial);letter-spacing:-.02em;margin:7px 0 3px}
+.branchTitle{font:15px/1.55 Georgia,'Times New Roman',var(--editorial);color:var(--sub);user-select:text}
+.branchStop{margin-top:11px;padding:12px 15px;display:block;width:100%;text-align:left;font-size:13.5px;line-height:1.8;background:var(--soft);border-radius:12px;color:var(--text)}
+.branchStop span{color:var(--accent);margin-bottom:4px;gap:6px}
+.branchStop strong{font-size:14px;font-weight:600;line-height:1.6;margin-inline:5px auto;flex:1}
+.branchCross{margin-top:13px;padding-top:9px;border-top:1px solid var(--hair)}
+.branchCross>div{flex-wrap:wrap;font-size:12px;color:var(--sub);padding-block:3px;gap:5px}
+.branchCross span{padding-right:4px}
+.branchCross button{display:inline-block;max-width:100%;font-size:12px;border-radius:7px;padding:5px 8px;color:var(--text);background:var(--mild);text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.branchCross em{font-style:normal;color:var(--sub);margin-right:5px}
+.branchCross button[aria-pressed=true]{background:var(--soft);box-shadow:inset 0 0 0 1px var(--branch);color:var(--accent)}
+.branchBasis,.branchSummary{font-size:13px;color:var(--sub);line-height:1.75;margin-top:10px;user-select:text}
+.branchBasis>div{margin-top:5px;flex-wrap:wrap;gap:1px}
+@media(max-width:1030px){
+ .branchCanvas{padding:12px}
+ .branchNode{padding:9px 10px}
+ .branchNode strong{font-size:13.5px}
+ .branchNode small{gap:4px;font-size:11px}
+ .branchNotes header{flex-wrap:wrap}
+ .branchNotes header button{padding-inline:4px}
+}
+@media(max-width:870px){
+ .trailMap{grid-template-columns:1fr;gap:14px}
+ .branchSpace{max-width:590px;margin:auto}
+ .branchLabel{padding-top:2px}
+}
+@media(prefers-reduced-motion:reduce){
+ .branchNotes,.branchSpace path.chosen{animation:none}
+ .branchNode:hover{translate:0 -50%}
+}
+
+.trailMap{--guideTone:#12695f;--crossTone:#86542e}
+:root[data-theme=dark] .trailMap{--guideTone:#9ed5e8;--crossTone:#e4bd8b;--branch:#79b7cc;--branch-line:#36454f}
+:root[data-theme=dark] .branchCanvas{
+ background:radial-gradient(circle,#9fdeb420 .8px,transparent .9px) center/18px 18px,
+ radial-gradient(ellipse at 52% 44%,#1e3741 0%,#121b24 42%,#0b1018 94%)}
+:root[data-theme=dark] .branchNode{background:#151e28;border-color:#303e49;box-shadow:0 6px 12px #05080b23}
+:root[data-theme=dark] .branchNode[aria-pressed=true]{background:#1d3240;border-color:#8ac5d6;box-shadow:0 0 0 4px #92cde413,0 4px 20px #1c668a35}
+:root[data-theme=dark] .branchNode[aria-pressed=true] :is(small,strong){color:#c1eafa}
+:root[data-theme=dark] .branchCore{background:radial-gradient(ellipse at top,#304859,#172632);box-shadow:0 0 0 10px #0b192052,0 0 50px #1f7eaa35;outline-color:#668d9d}
+.trailMap .branchCore,.trailMap .branchSpace .chosen{color:var(--guideTone)}
+.trailMap .branchSpace path.chosen{stroke:var(--guideTone)}
+.trailMap .branchCore svg{color:var(--crossTone)}
+.branchCross>div[data-kind=compare] button[aria-pressed=true]{
+ color:var(--crossTone);background:color-mix(in srgb,var(--crossTone) 9%,var(--surface));box-shadow:inset 0 0 0 1px var(--crossTone)}
+.trailMap .branchStop span{color:var(--guideTone)}
+:root[data-theme=dark] .trailMap .branchStop{background:linear-gradient(105deg,#1c2d36,#1e252b 85%);box-shadow:inset 0 0 0 1px #34434a}
+:root[data-theme=dark] .trailMap .branchStop:hover{box-shadow:inset 0 0 0 1px var(--guideTone)}
+.branchMore{margin-top:12px;font-size:13px;color:var(--sub);line-height:1.75}
+.branchMore summary{width:fit-content;cursor:pointer;color:var(--guideTone)}
+.branchMore p{user-select:text;margin-top:6px}
+@media(max-height:760px) and (min-width:871px){
+ .labSheet:has(.trailMap){--gap:16px}
+ .labSheet:has(.trailMap) .labSheetBar{min-height:58px;padding-block:10px}
+ .labSheet:has(.trailMap) .labSheetFoot{padding-block:9px}
+ .labSheet:has(.trailMap) .labSheetBody{gap:12px}
+ .labSheet:has(.trailMap) .trailLead{padding-top:0;gap:4px}
+ .labSheet:has(.trailMap) .trailLead h3{font-size:20px}
+ .labSheet:has(.trailMap) .trailLead p{line-height:1.6}
+}

@@ -8,6 +8,8 @@ import {prepareReader} from '../screens'
 import {lab,useDesk,age,ticket,type Checkpoint,type RouteSeed,type Trail,type TrailHead,type Stop} from './types'
 import {Blank,Busy,Sheet,useAction} from './Sheet'
 import './trails.css'
+import {TrailMap} from './TrailMap'
+import {ListOrdered,Network} from 'lucide-react'
 
 function Meter({route:r}:{route:TrailHead}){
  return <div className="trailMeter" role="progressbar" aria-label="已完成的阅读位置" aria-valuenow={r.done} aria-valuemax={r.total}>
@@ -50,6 +52,7 @@ export function TrailView({id,papers}:{id:string;papers:Paper[]}){
  const {catalog}=useContext(Reading)
  const {busy,run,error,report}=useAction()
  const [data,display]=useState<Trail>()
+ const [mapped,diagram]=useState(false)
  const serial=useRef(0)
  useEffect(()=>{
    const seq=++serial.current
@@ -79,6 +82,9 @@ export function TrailView({id,papers}:{id:string;papers:Paper[]}){
  }
  return <Sheet title="精读路线" back={{view:'trails',archived:r.archived}} wide
     actions={<>
+     <button className="trailMode" aria-pressed={mapped} onClick={()=>diagram(!mapped)}>
+       {mapped?<><ListOrdered/>阅读清单</>:<><Network/>路线导图</>}
+     </button>
      <Button label="复制路线链接" onClick={()=>copy(r.link)}><Copy/></Button>
      <Menu label="路线选项" trigger={<Ellipsis/>}>{()=> <>
        <button onClick={()=>show({view:'plan',from:data})}><FilePlus2/>调整后另存</button>
@@ -101,7 +107,7 @@ export function TrailView({id,papers}:{id:string;papers:Paper[]}){
    </div>
    {error}
    {r.available<r.total&&<p className="labHint">有 {r.total-r.available} 处原文暂不可用。请确认论文仍在此项目且带有本地 PDF。</p>}
-   <div className="trailSteps">
+   {mapped?<TrailMap trail={data} papers={papers} jump={travel} disabled={r.archived||busy}/>:<div className="trailSteps">
     {steps.map(s=>{
        const paper=papers.find(t=>t.id===s.paper)
        return <div className={'trailLine'+(s.completed?' done':'')+(s===next?' upcoming':'')} key={s.position}>
@@ -116,7 +122,7 @@ export function TrailView({id,papers}:{id:string;papers:Paper[]}){
         </button>
        </div>
     })}
-   </div>
+   </div>}
  </Sheet>
 }
 

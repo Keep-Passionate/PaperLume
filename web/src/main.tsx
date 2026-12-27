@@ -116,6 +116,7 @@ function App(){
     } catch(e){notify('未能保存，已保持窗口打开。'+explain(e));void call('finishClose',{veto:true})}
  })
  useEvent<{message:string}>('notice',e=>{show(e.message);clearTimeout(toast.current);toast.current=window.setTimeout(()=>show(''),3800)})
+ useEvent('releasePreviews',()=>window.dispatchEvent(new Event('paperlume:trim')))
  useEvent('indexed',()=>{clearTimeout(indexing.current);indexing.current=window.setTimeout(()=>void reload(),130)})
  useEvent<{job:string;done:number;total:number}>('progress',e=>{if(task.current===e.job)setBusy('导入中  '+e.done+' / '+e.total)})
  const patch:Patch=useStable(async(id,patch,project)=>{

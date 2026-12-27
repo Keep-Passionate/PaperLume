@@ -4,6 +4,8 @@
  font:14px/1.55 "Microsoft YaHei UI","Segoe UI",sans-serif;color:var(--text);font-synthesis:weight;-webkit-font-smoothing:antialiased;user-select:none;
 }
 *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 38%,transparent) transparent}
+html{overflow:clip}
+html body{overflow:clip}
 body,.app,#root{width:100vw;height:100dvh;overflow:hidden;background:var(--bg)}
 body,h1,h2,h3,h4,p,blockquote{margin:0}
 button,input,textarea,select{font:inherit;color:inherit;background:none;border:none;outline:none;margin:0;padding:0}

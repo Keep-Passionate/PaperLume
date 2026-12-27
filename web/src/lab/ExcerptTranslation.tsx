@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
-import {Copy,RotateCcw,Square,X} from 'lucide-react'
+import {Copy,CopyPlus,RotateCcw,Square,X} from 'lucide-react'
 import {call,copy,explain,start,useEvent,type Preferences} from '../bridge'
 import type {PdfSelection} from '../pdf/PdfView'
 import {Button} from '../ui'
@@ -45,13 +45,17 @@ export function ExcerptTranslation({paper,selection,prefs,value,save,close}:{
  }
  useEffect(()=>{void request();return stop},[])
  return <aside className="dualTranslation">
-    <header><b>译文 · 第 {selection.page} 页</b><small>{prefs.target}{cached?' · 已缓存':''}</small>
+    <header><b>双语摘录 · 第 {selection.page} 页</b><small>{prefs.target}{cached?' · 已缓存':''}</small>
       <div className="space"/>
+      {value&&<Button label="复制双语摘录" onClick={()=>copy(selection.text+'\n\n'+value)}><CopyPlus/></Button>}
       {busy?<Button label="停止翻译" onClick={()=>{stop();close()}}><Square/></Button>:
        value?<Button label="复制译文" onClick={()=>copy(value)}><Copy/></Button>:
        <Button label="重试翻译" onClick={()=>void request()}><RotateCcw/></Button>}
       <Button label="收起译文" onClick={close}><X/></Button>
     </header>
-    <p className={error?'error':''}>{error||value||partial||'正在翻译选段…'}</p>
+    <div className="dualLanguages">
+      <p className="dualOriginal" dir="auto" aria-label="选段原文">{selection.text}</p>
+      <p className={error?'error':'dualOutput'} dir="auto" aria-label="选段译文">{error||value||partial||'正在翻译选段…'}</p>
+    </div>
  </aside>
 }

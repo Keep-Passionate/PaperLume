@@ -88,8 +88,18 @@ dialog.labSheet.expanded:has(.dualRead){
 
 .dualTranslate{white-space:nowrap;color:var(--tone);padding:6px;flex:none;font-size:12px}
 .dualTranslate:hover,.dualTranslate[aria-pressed=true]{background:var(--hover)}
-.dualTranslation{position:absolute;z-index:7;bottom:52px;inset-inline:17px;background:var(--surface);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow);padding:10px 16px 16px;animation:pop .14s var(--rise)}
+.dualTranslation{background:var(--surface);border-top:1px solid var(--line);padding:7px 15px 11px;flex:none;animation:pop .14s var(--rise)}
+.dualLanguages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+.dualLanguages .dualOriginal{font:15.5px/1.62 Georgia,"Times New Roman",var(--editorial);color:var(--sub);border-right:1px solid var(--line);padding-right:10px}
+.dualTranslation header .icon{width:26px;height:26px}
+.dualTranslation header .icon svg{width:15px;height:15px}
+@container (max-width:485px){
+ .dualTranslation{padding-inline:11px}
+ .dualLanguages{gap:8px}
+ .dualLanguages .dualOriginal,.dualLanguages .dualOutput{font-size:14px}
+ .dualTranslation header{gap:3px}
+}
 .dualTranslation header{display:flex;align-items:center;gap:8px;color:var(--tone);font-size:13px}
 .dualTranslation header small{color:var(--muted);font-size:12px}
-.dualTranslation p{user-select:text;max-height:30dvh;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px;font-size:15px;line-height:1.85}
+.dualTranslation p{user-select:text;max-height:min(215px,24dvh);overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px;font-size:15px;line-height:1.85}
 .dualTranslation p.error{color:var(--warn);font-size:13px}

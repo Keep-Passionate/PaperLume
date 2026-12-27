@@ -219,6 +219,20 @@ internal sealed class Integration(string root)
             Check(store.CachedPage(id,1,"sample")==store.GetTranslation("sample")&&store.CachedPage(id,1,"sample")!=null,"whole page cache survives reusing quote");
             Check(store.CachedPage(id,2,"sample")==null&&store.CachedPage(id,1,"other")==null,"page or glossary mismatch");
             Check(store.CachedPage("other",1,"sample")==null,"page cache is scoped to one paper");
+            store.PutTranslation("current","当前");
+            store.Remember("current",Json(new {paperId=id,page=1,text="example",model="reader",target="中文",kind="page"}),"medium");
+            var oldLog=Call("translationHistory",new {paperId=id}).GetRawText();
+            var exactReading=Json(store.ReadingPage(id,1,"example","中文","sample")!);
+            Check(exactReading.GetProperty("exact").GetBoolean() && Text(exactReading,"text")=="示例","prefer exact version over newest");
+            var priorReading=Json(store.ReadingPage(id,1,"example","中文","different")!);
+            Check(!priorReading.GetProperty("exact").GetBoolean() && Text(priorReading,"text")=="当前" &&
+                Text(priorReading,"effort")=="medium" && Text(priorReading,"model")=="reader","label prior full-page reading");
+            Check(store.ReadingPage(id,2,"example","中文","sample")==null &&
+                  store.ReadingPage(id,1,"example","English","current")==null &&
+                  store.ReadingPage(id,1,"edited","中文","current")==null &&
+                  store.ReadingPage("another",1,"example","中文","current")==null,
+                "reject other source, language, paper or excerpt in linked reader");
+            Check(Call("translationHistory",new {paperId=id}).GetRawText()==oldLog,"read-only linked history");
             var png=Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAE0lEQVR4nGNglXOEI4ao/EI4AgA9KgZ5fipyjAAAAABJRU5ErkJggg==");
             string figure=Figures.Store(dir,png);
             File.WriteAllBytes(Path.Combine(dir,"figures","ignore.png"),png);
@@ -241,6 +255,7 @@ internal sealed class Integration(string root)
             Check(Call("notes").GetArrayLength()==1,"note removal");
             Call("clearTranslations");
             Check(store.GetTranslation("sample")==null,"clear translations");
+            Check(store.ReadingPage(id,1,"example","中文","current")==null,"no linked reading after cache clear");
             Check(Call("translationHistory",new {paperId=id}).GetArrayLength()==0,"clear translations removes history");
             var concurrent = new ConcurrentBag<string>();
             Parallel.For(0,64,new ParallelOptions {MaxDegreeOfParallelism=6},i=>

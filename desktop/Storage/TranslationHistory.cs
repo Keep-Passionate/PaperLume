@@ -13,6 +13,7 @@ public sealed partial class LibraryStore
           kind TEXT NOT NULL, createdAt TEXT NOT NULL, effort TEXT NOT NULL DEFAULT '', PRIMARY KEY(paperId,cacheKey,page)
         );
         CREATE INDEX IF NOT EXISTS by_translation_time ON translation_history(paperId,createdAt DESC);
+        CREATE INDEX IF NOT EXISTS by_translation_page ON translation_history(paperId,page,kind,target);
         """;
     internal void Remember(string key,JsonElement args,string effort="")
     {
@@ -33,6 +34,18 @@ public sealed partial class LibraryStore
           JOIN papers p ON p.id=h.paperId AND p.deletedAt=''
           WHERE h.paperId=@0 AND h.page=@1 AND h.cacheKey=@2 AND h.kind='page'
         """,paper,page,key));
+
+    // A reading aid only. The translator and its cache-only API still require
+    // the exact model, prompt, glossary and effort. A different edition, page,
+    // passage or language must never be displayed as this page's translation.
+    internal object? ReadingPage(string paper,int page,string source,string target,string key)=>Read(s=>s.List("""
+        SELECT t.text,h.model,h.effort,h.cacheKey=@4
+          FROM translation_history h JOIN translations t ON h.cacheKey=t.key
+          JOIN papers p ON p.id=h.paperId AND p.deletedAt=''
+          WHERE h.paperId=@0 AND h.page=@1 AND h.source=@2 AND h.target=@3 AND h.kind='page'
+          ORDER BY h.cacheKey=@4 DESC,h.createdAt DESC,h.rowid DESC LIMIT 1
+        """, r=>new {text=r.GetString(0),model=r.GetString(1),effort=r.GetString(2),exact=r.GetInt64(3)==1},
+        paper,page,source,target,key).SingleOrDefault());
 
     private object History(JsonElement args)
     {

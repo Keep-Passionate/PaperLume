@@ -20,6 +20,14 @@ PaperLume is a local-first research workspace for Windows. Read papers, track ev
 
 切到 **原文结构** 查看目录、批注与手写节点。没有目录时可按页浏览。手工节点保存在本地。按 Esc 或点 **返回阅读** 可继续当前 PDF。核对同一篇的引文时，原有侧栏、缩放和精读路线都会保留。
 
+### 同时看原文和译文
+
+打开一篇 PDF，按 `Alt + B` 进入 **双语联读**。**原版对照** 保留 PDF 排版，向下滚动时跟读所在栏的译文。**双栏文本** 让原文和译文在同一行并排显示。按 `Alt + ↑ / ↓` 逐组移动，点组号可回到 PDF。按 `F11` 仍可同时阅读两种语言。遇到复杂表格，优先核实原件的行列与数字。
+
+切换视图和翻页只查本机。若同一篇、同一页、同一原文和目标语言有旧设置下的整页译文，联读会注明历史版本。要按当前设置重译，须主动点击翻译。详情见 [阅读与缓存](docs/pdf.md)。
+
+打开任意精读路线，点 **路线导图**。同一篇论文的阅读站点放在同一分支。选择分支可查看具体页码、问题和已经记录的引用或方法对照，也可以并排打开两篇原文。**请 Codex 补读** 会生成一条可编辑的请求。
+
 ### 从讨论到稿件
 
 - 按 `Ctrl + K` 搜索当前项目的手稿、批注、论文全文、讨论和补充资料。按 `Ctrl + Shift + K` 可从其他页面呼出。选中一段稿件再打开，能直接用选段检索。
@@ -81,7 +89,7 @@ PaperLume is a local-first research workspace for Windows. Read papers, track ev
 | --- | --- |
 | 工作台 | Alt + Home 回到工作台，Ctrl + K 搜索 |
 | 书库 | Ctrl + O 导入，Ctrl + K 搜索，Ctrl + J 进入写作台 |
-| 阅读器 | Ctrl + F 搜索，Alt + T 翻译，Alt + H 高亮，F11 专注，方向键翻页。悬停页码条查看原页，松开鼠标跳页 |
+| 阅读器 | Ctrl + F 搜索，Alt + T 翻译，Alt + B 双语联读，Alt + ↑ / ↓ 切换对照组，Alt + H 高亮，F11 专注，方向键翻页。悬停页码条查看原页，松开鼠标跳页 |
 | 写作台 | Ctrl + Enter 预览建议请求，Ctrl + S 保存，Ctrl + Shift + F 专注，双击章节标题可改名 |
 | 联动 | 从文献菜单复制研光链接，或从桌面打开 `paperlume://library`、`paperlume://writing`、`paperlume://graph`、`paperlume://zotero` |
 

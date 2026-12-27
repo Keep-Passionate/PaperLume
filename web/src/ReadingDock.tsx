@@ -7,13 +7,13 @@ import './reading-dock.css'
 
 const options=Object.fromEntries(targets.map(t=>[t,t]))
 type DockProps={
- busy:boolean;running:string;pages:number;selected:boolean;manual:boolean;following:boolean
+ compact?:boolean;busy:boolean;running:string;pages:number;selected:boolean;manual:boolean;following:boolean
  actions?:{original:()=>void;save?:()=>void;evidence?:()=>void;route:()=>void}
  prefs:Preferences;setPref:(name:string,value:string)=>Promise<void>
  translate:()=>void;cancel:()=>void;cache:()=>void;history:()=>void;range:()=>void;enter:()=>void;settings:()=>void
 }
 export const readingSize=(prefs:Preferences)=>Math.min(21,Math.max(14,Math.round(Number(prefs.readingSize)||16)))
-export function ReadingDock({actions,busy,running,pages,selected,manual,following,prefs,setPref,translate,cancel,cache,history,range,enter,settings}:DockProps){
+export function ReadingDock({compact,actions,busy,running,pages,selected,manual,following,prefs,setPref,translate,cancel,cache,history,range,enter,settings}:DockProps){
  const [open,expand]=useState(false)
  const host=useRef<HTMLDivElement>(null)
  const doing=busy||!!running
@@ -31,19 +31,20 @@ export function ReadingDock({actions,busy,running,pages,selected,manual,followin
  const choose=(action:()=>void)=>{expand(false);action()}
  return <div className="readingDock" ref={host}>
    <div className="dockRow">
-    {doing?<button className="dockStop" onClick={cancel}><Square/>{running} 停止翻译</button>:
+    {compact?<Button label="本篇译文历史" onClick={history}><History/></Button>:doing?<button className="dockStop" onClick={cancel}><Square/>{running} 停止翻译</button>:
      <button className="primary dockSend" disabled={!pages&&!selected} onClick={translate} title={selected?'翻译选文 · Alt + T':'翻译当前 PDF 页，优先使用本机已有译文'}>
       {selected?<Languages/>:<FileText/>}{selected?'翻译选文':'翻译本页'}
      </button>}
-    {!doing&&<Select label="译文语言" options={options} value={prefs.target} onChange={t=>setPref('target',t)}/>}
+    {!compact&&!doing&&<Select label="译文语言" options={options} value={prefs.target} onChange={t=>setPref('target',t)}/>}
     <div className="space"/>
-    <Button label="查看缓存" onClick={cache} disabled={doing||!pages}><BookOpen/></Button>
+    {!compact&&<Button label="查看缓存" onClick={cache} disabled={doing||!pages}><BookOpen/></Button>}
     <button className="icon cacheFollow" aria-pressed={following} aria-label="随页缓存" disabled={doing}
       title={following?'已开启随页缓存，翻页只查本机。点击关闭':'开启随页缓存，翻页只查本机'}
       onClick={()=>setPref('followPage',following?'off':'on')}><RefreshCw/></button>
     <button className="icon dockToggle" aria-label="翻译工具" title="多页翻译、译文历史和排版" aria-expanded={open} onClick={()=>expand(!open)}><Ellipsis/></button>
    </div>
    {open&&<div className="dockFlyout">
+     {compact&&<div className="dockTarget"><Select label="译文语言" options={options} value={prefs.target} onChange={t=>setPref('target',t)}/><button onClick={()=>choose(translate)}><Languages/>{selected?'翻译选文':'翻译本页'}</button></div>}
      <div>
        <button disabled={doing||!pages} onClick={()=>choose(range)}><Layers3/>多页翻译</button>
        <button disabled={doing} onClick={()=>choose(history)}><History/>译文历史</button>

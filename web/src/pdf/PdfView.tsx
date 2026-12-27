@@ -32,6 +32,8 @@ export interface PdfHandle {
   previewPage(page:number,signal:AbortSignal):Promise<HTMLCanvasElement|null>
   getPageText(page:number):Promise<string>
   getPageParagraphs(page:number):Promise<Paragraph[]>
+  watchLine(page:number,move:(x:number,y:number)=>void):()=>void
+  drawFragment(page:number,region:Rect,canvas:HTMLCanvasElement,signal:AbortSignal):Promise<boolean>
   clearSelection():void
 }
 interface Loaded { session:PdfSession; count:number; base:Size }
@@ -162,6 +164,12 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
       if(file)parkPdf(props.url,file,lastPage.current||firstPage.current)
     }
   },[props.url])
+
+  useEffect(()=>{
+    const release=()=>session.current?.releaseFrames()
+    window.addEventListener('paperlume:trim',release)
+    return ()=>window.removeEventListener('paperlume:trim',release)
+  },[])
 
   const layout=useMemo(()=>loaded && bounds.width
     ? layoutPages(bounds,loaded.count,measured.current,loaded.base,props.zoom):null,
@@ -354,6 +362,42 @@ const DocumentView=forwardRef<PdfHandle,PdfViewProps>(function DocumentView(prop
         return canvas
       }catch{canvas.width=0;return null}
       finally{signal.removeEventListener('abort',stop)}
+    },
+    watchLine(page,move){
+      const host=root.current
+      if(!host)return ()=>{}
+      let frame=0,x=-1
+      const sync=()=>{
+        frame=0
+        const box=geometry.current?.boxes[page-1]
+        if(!box||page!==lastPage.current)return
+        // Follow the column under the pointer. With keyboard scrolling, keep
+        // a stable margin inside the first column rather than the gutter.
+        move(clamp((host.scrollLeft+(x<0?host.clientWidth*.33:x-host.getBoundingClientRect().left)-box.left)/box.width,0,1),
+             clamp((host.scrollTop+host.clientHeight*.24-box.top)/box.height,0,1))
+      }
+      const update=()=>{if(!frame)frame=requestAnimationFrame(sync)}
+      const pointer=(e:PointerEvent)=>{x=e.clientX}
+      host.addEventListener('scroll',update,{passive:true})
+      host.addEventListener('pointermove',pointer,{passive:true})
+      return ()=>{cancelAnimationFrame(frame);host.removeEventListener('scroll',update);host.removeEventListener('pointermove',pointer)}
+    },
+    async drawFragment(n,region,canvas,signal){
+      const file=session.current
+      if(!file||file.stopped||signal.aborted||region.w<=0||region.h<=0)return false
+      const page=await file.page(n)
+      if(signal.aborted)return false
+      const {width,height}=page.getViewport({scale:1})
+      const scale=Math.min(3,1320/(width*region.w),900/(height*region.h))
+      if(!Number.isFinite(scale)||scale<=0)return false
+      const viewport=page.getViewport({scale})
+      canvas.width=Math.ceil(viewport.width*region.w)
+      canvas.height=Math.ceil(viewport.height*region.h)
+      const task=page.render({canvas,viewport,transform:[1,0,0,1,-region.x*viewport.width,-region.y*viewport.height]})
+      const cancel=()=>task.cancel()
+      signal.addEventListener('abort',cancel,{once:true})
+      try{await task.promise;return !signal.aborted}
+      finally{signal.removeEventListener('abort',cancel)}
     },
     async getPageText(page) {
       if (!session.current) throw new Error('PDF 还未打开。')

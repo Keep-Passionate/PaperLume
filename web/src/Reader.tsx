@@ -1,4 +1,6 @@
 import {screen} from './screens'
+import {readingSize} from './ReadingDock'
+import type {LinkedMode} from './LinkedReading'
 import type {Material} from './writing/document'
 import {Reading} from './catalog'
 import {readingCache} from './mind/readingCache'
@@ -43,6 +45,21 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
  const [selection,select]=useState<PdfSelection|null>(null),[color,paint]=useState(colors[0])
  const [zoom,setZoom]=useState<number|'width'|'page'>('width'),[level,scale]=useState(1)
  const [tab,choose]=useState<Tool>(route.note?'批注':'译文'),[side,toggle]=useState(true),[focus,expand]=useState(false),[mind,map]=useState(false)
+ const linked=prefs.linkedReading==='text'||prefs.linkedReading==='paper'
+ const readingTogether=linked&&side&&tab==='译文'
+ const showSide=side&&(!focus||readingTogether)
+ const [hasSpread,spread]=useState(false)
+ function linkMode(mode:LinkedMode|'off'){
+    if(mode!=='off'){choose('译文');toggle(true)}
+    if(mode==='text'){setFind(false);clear()}
+    void setPref('linkedReading',mode)
+ }
+ function toggleLinked(){
+   linkMode(readingTogether?'off':prefs.linkedReading==='paper'?'paper':'text')
+ }
+ function adjustText(by:number){
+    void setPref('readingSize',String(by?Math.max(14,Math.min(21,readingSize(prefs)+by)):16))
+ }
  const mapPanel=useRef<HTMLDivElement>(null)
  const mapButton=useRef<HTMLButtonElement>(null)
  useLayoutEffect(()=>{
@@ -54,6 +71,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
  const [request,send]=useState<TranslationRequest>()
  const [composing,compose]=useState(false)
  const [find,searching]=useState(!!route.query),[query,search]=useState(route.query||''),[matches,found]=useState({current:0,total:0,done:true})
+ const wide=hasSpread&&readingTogether&&!find&&prefs.linkedReading==='text'
  const [width,resize]=useState(()=>panelWidth(prefs.panelWidth))
  const lastPageSent=useRef(initial.current), noteInput=useRef<HTMLTextAreaElement>(null)
  const hydrated=useRef(false)
@@ -104,6 +122,13 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
    clearTimeout(timer.current)
    timer.current=window.setTimeout(()=>mark(undefined),2800)
  })
+ const locateGroup=useStable((n:number,rects:Rect[])=>{
+    tracing.current++
+    clearTimeout(timer.current)
+    go(n,rects[0])
+    mark(rects.length?{page:n,rects}:undefined)
+    if(rects.length)timer.current=window.setTimeout(()=>mark(undefined),2800)
+ })
  const getText=useStable((n:number)=>pdf.current?.getPageText(n)??Promise.resolve(''))
  function go(n:number,r?:Rect){pdf.current?.goTo(Math.max(1,Math.min(n,pages||n)),r)}
  function readAt(n:number,text?:string){
@@ -145,6 +170,7 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
      else if(find)setFind(false)
      else if(editor&&tab==='批注'&&side&&!focus)book.hide()
      else if(focus)expand(false)
+     else if(wide)linkMode('paper')
      else back()
      return
    }
@@ -152,6 +178,8 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
    if(e.ctrlKey&&e.key.toLowerCase()==='f'){e.preventDefault();setFind(true);return}
    if(e.key==='F11'){e.preventDefault();expand(!focus);return}
    if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement)return
+   if(e.altKey&&!e.ctrlKey&&e.key.toLowerCase()==='b'){e.preventDefault();toggleLinked();return}
+   if(wide&&e.ctrlKey&&['+','=','-','0'].includes(e.key)){e.preventDefault();adjustText(e.key==='0'?0:e.key==='-'?-1:1);return}
    if(e.altKey&&['t','h'].includes(e.key.toLowerCase())){e.preventDefault();if(e.key.toLowerCase()==='t')translate();else highlight(color)}
    if(e.ctrlKey&&['+','=','-','0'].includes(e.key)){e.preventDefault();if(e.key==='0')setZoom('width');else zoomBy(e.key==='-'?-.1:.1)}
    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();go(page+(e.key==='ArrowLeft'?-1:1))}
@@ -217,23 +245,27 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
     <input className="pageNo" aria-label="页码" value={number} onFocus={e=>e.target.select()} onChange={e=>editNumber(e.target.value.replace(/\D/g,''))} onBlur={()=>{go(Number(number)||page);editNumber(String(Math.min(pages||page,Number(number)||page)))}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/>
     <span className="total">/ {pages||'–'}</span><Button label="下一页" disabled={page>=pages} onClick={()=>go(page+1)}><ChevronRight/></Button>
     <i className="divider"/>
-    <Button label="缩小" onClick={()=>zoomBy(-.12)}><Minus/></Button>
+    {wide?<><Button label="缩小联读字号" onClick={()=>adjustText(-1)} disabled={readingSize(prefs)<=14}><Minus/></Button>
+      <button className="linkedSize" title="恢复默认字号" onClick={()=>adjustText(0)}>字号 {readingSize(prefs)}</button>
+      <Button label="增大联读字号" onClick={()=>adjustText(1)} disabled={readingSize(prefs)>=21}><Plus/></Button>
+      </>:<><Button label="缩小" onClick={()=>zoomBy(-.12)}><Minus/></Button>
     <Select label="缩放" value={String(zoom)} options={{width:'适合宽度',page:'适合页面',...Object.fromEntries([.5,.75,1,1.25,1.5,1.75,2,2.5,3,...typeof zoom==='number'?[zoom]:[]].map(v=>[String(v),Math.round(v*100)+'%']))}} onChange={v=>setZoom(v==='width'||v==='page'?v:Number(v))}/>
-    <Button label="放大" onClick={()=>zoomBy(.12)}><Plus/></Button>
+    <Button label="放大" onClick={()=>zoomBy(.12)}><Plus/></Button></>}
    </div>
    <div className="reader-actions reader-modes" role="group" aria-label="阅读工具">
+    <button className="lineBtn reader-linked" title="双语联读 · Alt + B" aria-label="双语联读" aria-pressed={readingTogether} onClick={toggleLinked}><Languages/><span>双语联读</span></button>
     <button ref={mapButton} className="lineBtn reader-map" onFocus={prepareMind} onPointerEnter={prepareMind} disabled={!pages} onClick={event=>{event.currentTarget.blur();clear();map(true)}}><Network/>思维导图</button>
     <i className="divider"/>
     <Button cls="reader-label" label="标为已读" active={p.status==='read'} onClick={()=>patch(p.id,{status:p.status==='read'?'reading':'read'})}><BookCheck/><span>{p.status==='read'?'已读':'标为已读'}</span></Button>
     <Button cls="reader-label" label="专注阅读 F11" active={focus} onClick={()=>expand(!focus)}>{focus?<Minimize2/>:<Maximize2/>}<span>{focus?'退出专注':'专注'}</span></Button>
-    <Button label="显示或隐藏侧栏" active={side&&!focus} onClick={()=>{if(focus)expand(false);toggle(!side||focus)}}><PanelRight/></Button>
+    <Button label="显示或隐藏侧栏" active={showSide} onClick={()=>{if(focus&&!showSide)expand(false);toggle(!showSide)}}><PanelRight/></Button>
    </div>
   </div>
-  {route.study&&<TrailBar hidden={focus} ready={!!pages&&prefs.preloadPage!=='off'} viewWidth={()=>side&&!focus?pdf.current?.width()||0:0} study={route.study} paper={p.id} go={go} selection={selection}/>}
-  <div className="readerBody">
-   <div className="canvasArea">
+  {route.study&&<TrailBar hidden={focus} ready={!!pages&&prefs.preloadPage!=='off'} viewWidth={()=>showSide?pdf.current?.width()||0:0} study={route.study} paper={p.id} go={go} selection={selection}/>}
+  <div className={'readerBody'+(wide?' hasSpread':'')+(readingTogether?' linkedOn':'')} style={{'--side-width':width+'px'} as React.CSSProperties}>
+   <div className="canvasArea" inert={wide}>
     {pages>0&&<PageTrail pdf={pdf} pages={pages} page={page} guide={guide} outline={outline} notes={notes} go={go}/>}
-    <PdfView ref={pdf} covered={mind} cue={cue} passage={passage} highlight={find?undefined:passage?.text??route.highlight} url={'https://papers.paperlume.invalid/'+p.id+'.pdf'} initialPage={initial.current} zoom={zoom} notes={notes}
+    <PdfView ref={pdf} covered={mind||wide} cue={cue} passage={passage} highlight={find?undefined:passage?.text??route.highlight} url={'https://papers.paperlume.invalid/'+p.id+'.pdf'} initialPage={initial.current} zoom={zoom} notes={notes}
       onPage={onPage} onReady={r=>{setPages(r.pages);toc(r.outline);if(r.pages!==p.pages)void patch(p.id,{pages:r.pages})}}
       onSelect={select} onNote={id=>{const n=notes.find(t=>t.id===id);if(n)chooseNote(n)}}
       onError={notify} onZoom={setZoom} onSearch={found} onZoomLevel={scale} onExternalLink={url=>call('link',{url})}/>
@@ -244,11 +276,12 @@ export default function Reader({extract,origin,paper:p,route,info,prefs,patch,sh
      <Button label="结束查找" onClick={()=>setFind(false)}><X/></Button></div>}
     {selectedTool}
    </div>
-   <aside className="tools" style={{width,display:side&&!focus?'flex':'none'}}>
+   <aside className="tools" style={{width,display:showSide?'flex':'none'}}>
     <div className="sash" onPointerDown={drag}/>
     <div className="tabs" data-active={tab}>{(['译文','批注','目录','研读'] as const).map((t,i)=><button key={t} aria-pressed={tab===t} className={tab===t?'active':''} onClick={()=>choose(t)}>{[<Languages/>,<NotebookPen/>,<ListTree/>,<BookOpenText/>][i]}{t}{i===1&&notes.length>0?<small>{notes.length}</small>:null}{i===1&&drafts.length>0&&<i className="draft-badge" title={'保留了 '+drafts.length+' 份草稿'}/>}</button>)}</div>
     <div className="pane" hidden={tab!=='译文'}>
-     <TranslatePanel trace={trace} shown={side&&tab==='译文'&&!focus&&!mind} paperId={p.id} page={page} pages={pages} available={info.keyAvailable} prefs={prefs} selection={selection} request={request}
+     <TranslatePanel trace={trace} shown={showSide&&tab==='译文'&&!mind}
+       link={linked?{pdf,mode:!find&&prefs.linkedReading==='text'?'text':'paper',change:linkMode,resize:spread,locate:locateGroup}:undefined} paperId={p.id} page={page} pages={pages} available={info.keyAvailable} prefs={prefs} selection={selection} request={request}
        guide={guide} abstract={p.abstract} getText={getText} setPref={setPref} settings={()=>show({kind:'settings'})} goTo={n=>go(n)} save={(s,text)=>{if(loaded)void book.quickSave(emptyNote(p.id,s,color,text));else notify('请等待批注加载完成。')}}/>
     </div>
     {tab==='研读'&&<ReadingRoom paper={p} page={page} selection={selection} go={readAt}/>}

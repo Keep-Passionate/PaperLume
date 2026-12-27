@@ -258,14 +258,19 @@ export class PdfSession {
     return true
   }
 
+  releaseFrames() {
+    for(const canvas of this.frames.values()) canvas.width=0
+    this.frames.clear()
+    this.pixels=0
+  }
+
   dispose() {
     if (this.stopped) return
     this.stopped=true
     this.cancelStaging()
     this.textCache.clear()
     this.readyPages.clear()
-    for (const canvas of this.frames.values()) canvas.width=0
-    this.frames.clear()
+    this.releaseFrames()
     // Let in-flight worker messages finish before terminating their document
     // transport. Destroying the message channel mid-reply can reject unrelated
     // requests on the same worker when repeatedly switching tabs.
@@ -301,6 +306,18 @@ function clearOpening(){
   window.clearTimeout(entry.timer)
   entry.file.dispose()
 }
+
+// Only speculative and closed files are retired here. Mounted PDFs keep
+// their page, selection, search and visible canvases during a minimize.
+if(typeof window!=='undefined')window.addEventListener('paperlume:trim',()=>{
+ clearOpening()
+ for(const url of recentFiles.keys()) removeRecent(url)?.dispose()
+ if(users===0&&parser){
+    window.clearTimeout(retirement)
+    parser.destroy()
+    parser=undefined
+ }
+})
 
 // Once a reader enters a route, prepare at most one explicit next stop. Keep
 // this separate from open history, reading position, selection and user notes.

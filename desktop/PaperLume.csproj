@@ -8,7 +8,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationIcon>App.ico</ApplicationIcon>
     <AssemblyName>PaperLume</AssemblyName>
-    <Version>1.2.1</Version>
+    <Version>1.3.0</Version>
     <Product>研光 PaperLume</Product>
     <Description>研光 PaperLume · 本地论文阅读与写作</Description>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

@@ -257,6 +257,7 @@ internal sealed partial class ReaderWindow : Form
             var zk=new ZoteroCredentials(root);
             zotero=new ZoteroBridge(db,new ZoteroTransport(zk.Read,zk.Keep));
             var core = view.CoreWebView2;
+            ManageInactiveWindow(core);
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsZoomControlEnabled = false;
@@ -476,6 +477,12 @@ internal sealed partial class ReaderWindow : Form
             case "writing":
                 var assistant=new WritingAssistant(keyStore.Value,db.FindAnswer,db.RememberAnswer);
                 return await Task.Run(()=>assistant.Run(a,n=>Send(new {evt="writingProgress",job=id,count=n}),ct),ct);
+            case "readingPage":
+                return await Task.Run(()=>{
+                    var identity=Translation.Prepare(a);
+                    return db.ReadingPage(Str(a,"paperId"),a.GetProperty("page").GetInt32(),
+                        identity.input,Str(a,"target").Trim(),identity.hash);
+                },ct);
             case "cachedPage":
                 return await Task.Run(()=>{
                     var identity=Translation.Prepare(a);
